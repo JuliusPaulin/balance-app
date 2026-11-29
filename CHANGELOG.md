@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.19.0
+
+Balance AI opens from a bar at the top of every page. Click it or press ⌘L, and the chat drops down under it. It is centred and grows with the window up to a set width. Esc or a click outside closes it, and the conversation stays for next time. ⌘1 to ⌘9 switch tabs and ⌘, opens Settings. Hold ⌘ to see the shortcuts beside each tab.
+
+Each Dashboard card has its own period. A stepper in the card's header steps through months or ranges, and its menu lists ranges and single months. Set all, in the page header, points every card at one period. Clicking a month in Monthly Overview opens it in both category cards. The heatmap's year selector matches.
+
+Categories have new icons, one for each category. When you add a category, Balance suggests an icon from its name and you can pick another icon and colour. If no keyword fits and the model is already running, the local model picks from the icon list. Nothing leaves your Mac. The category bars now put the name and amount on one line with a thin bar below, so long names are no longer cut.
+
+Hovers, tooltips and menus look the same across the app.
+
 ## 1.18.0
 
 Dark mode is calmer. The background is a near-black with no colour cast, and cards and fields step up in plain grey. The palette is muted, and the accent is a mint, #6cc59a, so charts, buttons and positive amounts stay clear without glowing. Light mode is unchanged.
