@@ -11,8 +11,8 @@ def start_server():
     app.run(port=SERVER_PORT, use_reloader=False)
 
 
-TITLEBAR_H = 28.0      # the strip the window controls and the drag region sit in
-CONTROLS_W = 92.0      # how much of it the buttons occupy, and must not drag
+TITLEBAR_H = 32.0      # the strip the controls and drag region sit in; must agree with --titlebar-h
+CONTROLS_W = 96.0      # what the buttons occupy, and must not drag: 20 padding + 3 * --wc-size + 2 * --wc-gap, plus slack
 
 
 def _browser_view(window):

@@ -54,10 +54,10 @@ function categoryRow(c) {
             <div style="font-size:11px;color:var(--text-tertiary)">${used}</div>
         </div>
         <div class="btn-group">
-            <button class="btn-icon" onclick="editCategory(${c.id},${escapeHtml(JSON.stringify(String(c.name)))},${escapeHtml(JSON.stringify(String(c.type)))})" title="Edit">
+            <button class="btn-icon" onclick="editCategory(${c.id},${escapeHtml(JSON.stringify(String(c.name)))},${escapeHtml(JSON.stringify(String(c.type)))})" data-tip-delay="fast" title="Edit">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
             </button>
-            <button class="btn-icon" onclick="deleteCategory(${c.id},${escapeHtml(JSON.stringify(String(c.name)))})" title="Delete">
+            <button class="btn-icon" onclick="deleteCategory(${c.id},${escapeHtml(JSON.stringify(String(c.name)))})" data-tip-delay="fast" title="Delete">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
             </button>
         </div>
@@ -78,9 +78,8 @@ function openCatColorPicker(catId, anchor) {
     pop.innerHTML = swatches +
         `<button class="import-link-btn" style="font-size:11px" onclick="setCategoryColor(${catId}, null)">Auto</button>`;
     document.body.appendChild(pop);
-    const r = anchor.getBoundingClientRect();
-    pop.style.top = `${r.bottom + 6 + window.scrollY}px`;
-    pop.style.left = `${Math.max(8, r.left + window.scrollX - 8)}px`;
+    placeBelowOrAbove(pop, anchor, 6, -8);
+    popIn(pop, anchor);
     setTimeout(() => document.addEventListener("click", function close(e) {
         if (!pop.contains(e.target)) { pop.remove(); document.removeEventListener("click", close); }
     }), 0);

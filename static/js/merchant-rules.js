@@ -82,13 +82,13 @@ function filterMerchantRulesView() {
                     <span class="rule-hit-badge ${dead ? "dead" : ""}" title="${last ? escapeHtml(`Last match: ${r.last_match}`) : "No matches in history"}">${hits} hit${hits !== 1 ? "s" : ""}</span>
                     <span class="match-type-badge ${r.match_type}">${r.match_type}</span>
                     <div class="btn-group">
-                        <button class="btn-icon" onclick="applyRuleToHistory(${r.id})" title="Re-apply to historical transactions">
+                        <button class="btn-icon" onclick="applyRuleToHistory(${r.id})" data-tip-delay="fast" title="Re-apply to historical transactions">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 12a9 9 0 11-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
                         </button>
-                        <button class="btn-icon" onclick="editMerchantRule(${r.id})" title="Edit">
+                        <button class="btn-icon" onclick="editMerchantRule(${r.id})" data-tip-delay="fast" title="Edit">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                         </button>
-                        <button class="btn-icon" onclick="deleteMerchantRule(${r.id})" title="Delete">
+                        <button class="btn-icon" onclick="deleteMerchantRule(${r.id})" data-tip-delay="fast" title="Delete">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
                         </button>
                     </div>

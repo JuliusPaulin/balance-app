@@ -331,7 +331,7 @@ function chartOptions() {
         // (charts are re-created on each tab switch, so the intro replays).
         animation: { duration: 400, easing: "easeOutQuart" },
         animations: { x: { duration: 0 } },
-        interaction: { mode: "index", intersect: false },
+        interaction: { mode: "index", intersect: true },
         plugins: {
             legend: {
                 labels: {
@@ -339,14 +339,6 @@ function chartOptions() {
                     font: { size: 11, family: "-apple-system, BlinkMacSystemFont, sans-serif" },
                     color: t.text,
                 },
-            },
-            tooltip: {
-                backgroundColor: t.tooltipBg,
-                titleColor: t.tooltipText, bodyColor: t.tooltipText,
-                titleFont: { size: 12, family: "-apple-system, BlinkMacSystemFont, sans-serif", weight: 600 },
-                bodyFont:  { size: 12, family: "-apple-system, BlinkMacSystemFont, sans-serif" },
-                padding: 10, cornerRadius: 8,
-                borderColor: t.tooltipBorder, borderWidth: 0.5,
             },
         },
         scales: {

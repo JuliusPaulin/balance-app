@@ -338,28 +338,19 @@ function planningMarkerPlugin(rows, retAge) {
 
 function planningChartOptions(rows) {
     const theme = chartTheme();
-    const dark = document.documentElement.getAttribute("data-theme") === "dark";
     return {
         responsive: true, maintainAspectRatio: false, animation: false,
-        interaction: { mode: "index", intersect: false },
+        interaction: { mode: "index", intersect: true },
         layout: { padding: { top: 22 } },
         plugins: { legend: { display: false },
-            tooltip: Object.assign({
-                backgroundColor: theme.tooltipBg,
-                padding: 10, cornerRadius: 8,
-            }, dark ? {
-                titleColor: theme.tooltipText,
-                bodyColor: theme.tooltipText,
-                borderColor: theme.tooltipBorder,
-                borderWidth: 0.5,
-            } : {}, { callbacks: {
+            tooltip: { callbacks: {
                     title: items => {
                         const r = rows[items[0].dataIndex];
                         const marks = [...r.marks, ...r.minor];
                         return `Age ${r.age} · ${r.year}${marks.length ? " · " + marks.join(", ") : ""}`;
                     },
-                    label: c => ` ${c.dataset.label}: ${fmt(c.raw)}`,
-                } }),
+                    label: c => `${c.dataset.label}: ${fmt(c.raw)}`,
+                } },
         },
         scales: {
             x: { grid: { display: false }, ticks: { color: cssVar("--text-tertiary"), maxRotation: 0, autoSkip: true, autoSkipPadding: 12 } },

@@ -106,8 +106,8 @@ function nwAccountRow(a) {
                 placeholder="${escapeHtml(carry)}" title="Leave blank to keep the current balance"
                 style="width:150px;text-align:right;padding:6px 8px;font-size:13px"></td>`;
     const closeBtn = closed
-        ? `<button class="btn btn-ghost btn-sm" onclick="reopenNetWorthAccount(${a.id})" title="Reopen this account">↩</button>`
-        : `<button class="btn btn-ghost btn-sm" onclick="closeNetWorthAccount(${a.id})" title="Sold or paid off — set to zero and close, keeping history">⊘</button>`;
+        ? `<button class="btn btn-ghost btn-sm" onclick="reopenNetWorthAccount(${a.id})" title="Reopen this account" aria-label="Reopen this account">↩</button>`
+        : `<button class="btn btn-ghost btn-sm" onclick="closeNetWorthAccount(${a.id})" title="Sold or paid off — set to zero and close, keeping history" aria-label="Close this account">⊘</button>`;
     return `
         <tr data-account-id="${a.id}" data-account-name="${escapeHtml(a.name)}"
             class="nw-account-row${closed ? " nw-account-closed" : ""}">
@@ -118,7 +118,7 @@ function nwAccountRow(a) {
             <td style="text-align:center">${status}</td>
             ${balanceCell}
             <td style="white-space:nowrap">${closeBtn}<button class="btn btn-ghost btn-sm"
-                onclick="deleteNetWorthAccount(${a.id})" title="Delete for good, including history">✕</button></td>
+                onclick="deleteNetWorthAccount(${a.id})" title="Delete for good, including history" aria-label="Delete this account">✕</button></td>
         </tr>`;
 }
 
@@ -163,7 +163,7 @@ async function toggleHoldings(accountId) {
             <td style="text-align:right" class="${pctCls}">${pctTxt}</td>
             <td style="text-align:right;width:34px"><button class="btn btn-ghost btn-sm"
                 onclick="deleteHolding(${h.id}, '${data.as_of}', this)"
-                title="Remove from this snapshot">✕</button></td>
+                title="Remove from this snapshot" aria-label="Remove from this snapshot">✕</button></td>
         </tr>`;
     }).join("");
     tr.querySelector("td").innerHTML = `

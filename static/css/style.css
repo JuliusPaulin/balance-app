@@ -54,6 +54,12 @@ html.loading .loading-overlay {
 :root {
     color-scheme: light;
 
+    /* Hover popups: tooltip, chart card, category card (core.js popShow) */
+    --pop-in: 160ms cubic-bezier(0.2, 0, 0, 1);
+    --pop-out: 110ms ease-in;
+    --pop-out-time: 110ms;      /* keeps visibility on until the fade ends */
+    --pop-glide: 140ms ease-out;
+
     /* Fintech — Light palette (source: docs/mockups/ui-01-light-fintech.html) */
     --bg: #ffffff;            /* card / surface */
     --bg-secondary: #f6f7f9;  /* app canvas */
@@ -82,9 +88,10 @@ html.loading .loading-overlay {
     --accent-soft: rgba(0, 160, 107, 0.08);
     --accent-softer: rgba(0, 160, 107, 0.04);
     --accent-ring: rgba(0, 160, 107, 0.18);
+    /* Hover = one neutral grey. Accent colour marks selected/active, never hover. */
     --hover-overlay: rgba(13, 19, 32, 0.04);
+    --hover-overlay-strong: rgba(13, 19, 32, 0.07);
     --row-stripe: #f6f7f9;
-    --row-hover: rgba(0, 160, 107, 0.07);
     /* heatmap ramp (low → high spend) */
     --heat-0: rgba(0, 160, 107, 0.08);
     --heat-1: rgba(0, 160, 107, 0.30);
@@ -99,6 +106,11 @@ html.loading .loading-overlay {
     --shadow-md: 0 4px 12px rgba(16, 24, 40, 0.06);
     --shadow-lg: 0 10px 30px rgba(16, 24, 40, 0.08);
     --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 6px 18px rgba(16, 24, 40, 0.05);
+    /* Every floating hover surface (cards, chart tips, app tips) uses these,
+       so they all match and stand off the page. */
+    --popover-bg: #ffffff;
+    --popover-border: rgba(13, 19, 32, 0.12);
+    --popover-shadow: 0 1px 2px rgba(13, 19, 32, 0.06), 0 12px 32px rgba(13, 19, 32, 0.16);
 
     /* Apple HIG Radii */
     --radius-xs: 6px;
@@ -124,6 +136,9 @@ html.loading .loading-overlay {
     --text-caption: 11px;
 
     --transition: 0.2s ease;
+    /* A hover appears at once and fades out over this, so the highlight never
+       trails behind the pointer. */
+    --hover-out: 120ms ease-out;
     --transition-spring: 0.35s cubic-bezier(0.25, 1, 0.5, 1);
 
     /* Sidebar */
@@ -138,17 +153,18 @@ html.loading .loading-overlay {
     --chart-grid: rgba(60,60,67,0.06);
     --chart-grid-zero: rgba(60,60,67,0.22);
     --chart-muted: #9aa1b1;
-    --tooltip-bg: rgba(28,28,30,0.92);
-    --tooltip-text: #ffffff;
-    --tooltip-border: rgba(255,255,255,0.08);
     --toast-bg: rgba(28,28,30,0.92);
     --toast-fg: #ffffff;
 
     /* The strip at the top of a frameless window: the window buttons sit in
        it and the rest of it drags the window. Only ever applied under
        `.desktop-shell`. Matches TITLEBAR_H in main.py, which sizes the drag
-       region — the two have to agree or the buttons and the drag overlap. */
-    --titlebar-h: 28px;
+       region — the two have to agree or the buttons and the drag overlap.
+       `--wc-size` and `--wc-gap` size the buttons; main.py's CONTROLS_W is
+       built from them, so change all of them together. */
+    --titlebar-h: 32px;
+    --wc-size: 14px;
+    --wc-gap: 9px;
 }
 
 /* ── Dark palette ───────────────────────────────────────────────────
@@ -191,8 +207,8 @@ html.loading .loading-overlay {
     --accent-softer: rgba(108, 197, 154, 0.07);
     --accent-ring: rgba(108, 197, 154, 0.28);
     --hover-overlay: rgba(255, 255, 255, 0.05);
+    --hover-overlay-strong: rgba(255, 255, 255, 0.09);
     --row-stripe: rgba(255, 255, 255, 0.03);
-    --row-hover: rgba(108, 197, 154, 0.10);
     --heat-0: rgba(108, 197, 154, 0.14);
     --heat-1: rgba(108, 197, 154, 0.32);
     --heat-2: rgba(108, 197, 154, 0.50);
@@ -207,15 +223,16 @@ html.loading .loading-overlay {
     --shadow-md: none;
     --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.45);
     --shadow-card: none;
+    /* A step above the #1a1a1a card surface so it lifts off it. */
+    --popover-bg: #242424;
+    --popover-border: rgba(255, 255, 255, 0.12);
+    --popover-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 16px 40px rgba(0, 0, 0, 0.6);
 
     --sidebar-bg: #0c0c0c;
 
     --chart-grid: rgba(255,255,255,0.06);
     --chart-grid-zero: rgba(255,255,255,0.16);
     --chart-muted: #9a9a9a;
-    --tooltip-bg: #2a2a2a;
-    --tooltip-text: #e8e8e6;
-    --tooltip-border: rgba(255,255,255,0.10);
     --toast-bg: #2a2a2a;
     --toast-fg: #e8e8e6;
 }
@@ -236,12 +253,6 @@ html.loading .loading-overlay {
     background: var(--bg-tertiary);
     box-shadow: 0 0 0 3px var(--accent-ring);
 }
-:root[data-theme="dark"] .btn-icon:hover,
-:root[data-theme="dark"] .note-btn:hover,
-:root[data-theme="dark"] .card-fs-btn:hover {
-    background: var(--hover-overlay);
-}
-:root[data-theme="dark"] .drop-zone:hover,
 :root[data-theme="dark"] .drop-zone.drag-over {
     background: var(--accent-softer);
 }
@@ -295,7 +306,7 @@ body {
 
 .desktop-shell .window-controls {
     display: flex;
-    gap: 8px;
+    gap: var(--wc-gap);
     height: var(--titlebar-h);
     align-items: center;
     padding: 0 20px;
@@ -303,19 +314,19 @@ body {
 }
 .desktop-shell .main { padding-top: calc(28px + var(--titlebar-h)); }
 
-/* 12px circles at macOS's own spacing, so the muscle memory still works.
+/* 14px circles, the size current macOS draws; the size lives in `--wc-size`.
    They only show their glyphs when the pointer is over the group, which is
    what the real ones do. */
 .wc {
-    width: 12px;
-    height: 12px;
+    width: var(--wc-size);
+    height: var(--wc-size);
     border: none;
     border-radius: 50%;
     padding: 0;
     cursor: default;
     display: grid;
     place-items: center;
-    font-size: 9px;
+    font-size: 10px;
     line-height: 1;
     color: rgba(0, 0, 0, 0.55);
     transition: filter var(--transition);
@@ -327,7 +338,7 @@ body {
 .wc-close { background: #ff5f57; }
 .wc-min   { background: #febc2e; }
 .wc-zoom  { background: #28c840; }
-.wc-close::before { content: "\00d7"; font-size: 11px; }
+.wc-close::before { content: "\00d7"; font-size: 12px; }
 .wc-min::before   { content: "\2212"; }
 .wc-zoom::before  { content: "\002b"; }
 
@@ -383,7 +394,7 @@ body {
     font-size: var(--text-subhead);
     font-weight: 500;
     cursor: pointer;
-    transition: all var(--transition);
+    transition: background-color var(--hover-out), color var(--hover-out);
     border: none;
     background: none;
     width: 100%;
@@ -393,6 +404,7 @@ body {
 .nav-item:hover {
     background: var(--hover-overlay);
     color: var(--text-primary);
+    transition-duration: 0s;
 }
 
 .nav-item.active {
@@ -490,11 +502,6 @@ body {
     border-radius: var(--radius);
     padding: 20px;
     box-shadow: var(--shadow-card);
-    transition: box-shadow var(--transition);
-}
-
-.card:hover {
-    box-shadow: var(--shadow-sm);
 }
 
 .card-title {
@@ -564,10 +571,17 @@ body {
     font-weight: 500;
     font-family: var(--font);
     cursor: pointer;
-    transition: all var(--transition);
+    transition: background-color var(--hover-out), color var(--hover-out),
+                opacity var(--hover-out), transform var(--transition);
     border: none;
     text-decoration: none;
     min-height: 30px;
+}
+
+/* Durations follow the property order above: the colours land at once on
+   hover, the press scale keeps its own timing. */
+.btn:hover {
+    transition-duration: 0s, 0s, 0s, 0.2s;
 }
 
 .btn:active {
@@ -616,7 +630,7 @@ body {
 }
 
 .btn-ghost:hover {
-    background: var(--accent-soft);
+    background: var(--hover-overlay);
 }
 
 .btn-icon {
@@ -626,14 +640,15 @@ body {
     color: var(--text-quaternary);
     cursor: pointer;
     border-radius: var(--radius-xs);
-    transition: all var(--transition);
+    transition: background-color var(--hover-out), color var(--hover-out);
     display: inline-flex;
     align-items: center;
     justify-content: center;
 }
 
 .btn-icon:hover {
-    background: rgba(0, 0, 0, 0.04);
+    transition-duration: 0s;
+    background: var(--hover-overlay);
     color: var(--text-secondary);
 }
 
@@ -666,7 +681,8 @@ body {
     font-family: var(--font);
     color: var(--text-primary);
     background: var(--bg);
-    transition: all var(--transition);
+    transition: background-color var(--transition), border-color var(--transition),
+                box-shadow var(--transition);
     outline: none;
 }
 
@@ -708,8 +724,13 @@ tbody td {
     border-bottom: 0.5px solid var(--separator);
 }
 
+tbody tr {
+    transition: background-color var(--hover-out);
+}
+
 tbody tr:hover {
     background: var(--hover-overlay);
+    transition-duration: 0s;
 }
 
 tbody tr:last-child td {
@@ -726,8 +747,13 @@ tbody tr:last-child td {
 }
 
 /* Keep hover visible over the stripes (equal specificity, so declared last) */
+#transactions-body tr {
+    transition: background-color var(--hover-out);
+}
+
 #transactions-body tr:hover {
-    background: var(--row-hover);
+    background: var(--hover-overlay-strong);
+    transition-duration: 0s;
 }
 
 .amount {
@@ -1030,12 +1056,17 @@ tbody tr:last-child td {
     padding: 48px;
     text-align: center;
     cursor: pointer;
-    transition: all var(--transition);
+    transition: border-color var(--transition), background-color var(--transition);
 }
 
-.drop-zone:hover, .drop-zone.drag-over {
+.drop-zone:hover {
     border-color: var(--accent);
-    background: rgba(0, 136, 255, 0.03);
+    background: var(--hover-overlay);
+}
+
+.drop-zone.drag-over {
+    border-color: var(--accent);
+    background: var(--accent-softer);
 }
 
 .drop-zone svg {
@@ -1196,22 +1227,19 @@ tbody tr:last-child td {
 }
 
 /* ── Horizon Filter — segmented control ──────────────────────────── */
-/* Five of these live in the app: the dashboard horizon, the category-breakdown
-   scope, both Trends ranges and the Net Worth range. They share the styling so
-   the selected one is marked the same way everywhere. */
-.horizon-btn,
-.breakdown-scope-btn,
+/* Three of these live in the app: both Trends ranges and the Net Worth range.
+   They share the styling so the selected one is marked the same way
+   everywhere. (The Dashboard cards use the stepper in period.js instead.) */
 .trends-period-btn,
 .trends-toptx-btn,
 .nw-period-btn {
     min-width: 36px;
     text-align: center;
-    transition: all var(--transition);
+    transition: background-color var(--hover-out), color var(--hover-out),
+                border-color var(--hover-out);
     border-radius: var(--radius-xs);
 }
 
-.horizon-btn.active,
-.breakdown-scope-btn.active,
 .trends-period-btn.active,
 .trends-toptx-btn.active,
 .nw-period-btn.active {
@@ -1291,9 +1319,9 @@ tbody tr:last-child td {
     letter-spacing: 0;
     cursor: pointer;
     opacity: 0;
-    transition: opacity var(--transition);
+    transition: opacity var(--hover-out);
 }
-.rail-sec:hover .rail-clear { opacity: 1; }
+.rail-sec:hover .rail-clear { opacity: 1; transition-duration: 0s; }
 .rail-clear:hover { text-decoration: underline; }
 
 .rail-seg { width: 100%; margin-bottom: 8px; }
@@ -1313,8 +1341,9 @@ tbody tr:last-child td {
     color: var(--text-secondary);
     cursor: pointer;
     text-align: left;
+    transition: background-color var(--hover-out), color var(--hover-out);
 }
-.rail-item:hover { background: var(--bg-secondary); color: var(--text-primary); }
+.rail-item:hover { background: var(--hover-overlay); color: var(--text-primary); transition-duration: 0s; }
 .rail-item.sel { color: var(--text-primary); font-weight: 640; }
 .rail-item.empty { color: var(--text-quaternary); }
 .rail-item.empty .rail-bar { background: var(--separator); }
@@ -1466,8 +1495,9 @@ tbody tr:last-child td {
     font-size: 14px;
     line-height: 1;
     cursor: pointer;
+    transition: background-color var(--hover-out), color var(--hover-out);
 }
-.tx-token-x:hover { background: var(--bg-tertiary); color: var(--text-primary); }
+.tx-token-x:hover { background: var(--hover-overlay); color: var(--text-primary); transition-duration: 0s; }
 
 /* Wide enough for the rail: it is always open, so the button that would
    open it has nothing to do. */
@@ -1505,6 +1535,7 @@ tbody tr:last-child td {
 .cat-bar-row:hover .cat-bar-label,
 .cat-bar-row:focus-visible .cat-bar-label {
     color: var(--accent);
+    transition-duration: 0s;
 }
 
 .cat-bar-label {
@@ -1520,6 +1551,7 @@ tbody tr:last-child td {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    transition: color var(--hover-out);
 }
 .cat-bar-label .category-icon {
     width: 18px;
@@ -1601,15 +1633,69 @@ tbody tr:last-child td {
     z-index: 9001;
     width: min(340px, calc(100vw - 24px));
     padding: 14px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--popover-border);
     border-radius: var(--radius);
-    background: var(--bg);
+    background: var(--popover-bg);
     color: var(--text-primary);
-    box-shadow: var(--shadow-lg, 0 12px 36px rgba(0, 0, 0, 0.2));
+    box-shadow: var(--popover-shadow);
     max-height: calc(100vh - 24px);
     overflow-y: auto;
+    left: 0;
+    top: 0;
 }
 .breakdown-hover-card[hidden] { display: none; }
+.breakdown-hover-card.on { pointer-events: auto; }
+
+/* ── Hover popups: one appear, glide and fade (core.js popShow/popHide) ──
+   Position is a transform so a neighbour's popup can glide there. Hidden
+   state sits a few px toward the trigger, so it rises out of that side. */
+.app-tip,
+.chart-card-tip,
+.breakdown-hover-card {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translate(var(--pop-x, 0px), var(--pop-y, 0px))
+               translate(var(--pop-dx, 0px), var(--pop-dy, 4px)) scale(0.98);
+    transform-origin: var(--pop-origin, 50% 100%);
+    transition: opacity var(--pop-out), transform var(--pop-out),
+                visibility 0s linear var(--pop-out-time);
+}
+.app-tip.on,
+.chart-card-tip.on,
+.breakdown-hover-card.on {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(var(--pop-x, 0px), var(--pop-y, 0px));
+    transition: opacity var(--pop-in), transform var(--pop-in), visibility 0s;
+}
+.app-tip.on.glide,
+.chart-card-tip.on.glide,
+.breakdown-hover-card.on.glide {
+    transition: opacity var(--pop-in), transform var(--pop-glide), visibility 0s;
+}
+.app-tip.snap,
+.chart-card-tip.snap,
+.breakdown-hover-card.snap { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+    .app-tip,
+    .chart-card-tip,
+    .breakdown-hover-card {
+        transform: translate(var(--pop-x, 0px), var(--pop-y, 0px));
+        transition: opacity 90ms linear, visibility 0s linear var(--pop-out-time);
+    }
+    .app-tip.on,
+    .chart-card-tip.on,
+    .breakdown-hover-card.on,
+    .app-tip.on.glide,
+    .chart-card-tip.on.glide,
+    .breakdown-hover-card.on.glide {
+        transition: opacity 90ms linear, visibility 0s;
+    }
+    .app-tip.snap,
+    .chart-card-tip.snap,
+    .breakdown-hover-card.snap { transition: none; }
+}
 .breakdown-hover-head {
     display: flex;
     align-items: flex-start;
@@ -1714,11 +1800,12 @@ tbody tr:last-child td {
     background: var(--bg-secondary);
     font-weight: 600;
     cursor: pointer;
-    transition: background var(--transition);
+    transition: background-color var(--hover-out);
 }
 
 #summary-table .row-year:hover {
-    background: var(--bg-tertiary);
+    background: var(--hover-overlay-strong);
+    transition-duration: 0s;
 }
 
 #summary-table .row-year td {
@@ -1727,7 +1814,11 @@ tbody tr:last-child td {
 }
 
 #summary-table .row-month {
-    transition: all 0.2s ease;
+    transition: background-color var(--hover-out);
+}
+
+#summary-table .row-month:hover {
+    transition-duration: 0s;
 }
 
 #summary-table .row-month.hidden {
@@ -1781,7 +1872,8 @@ tbody tr:last-child td {
     background: var(--bg-secondary);
     color: var(--text-primary);
     outline: none;
-    transition: all var(--transition);
+    transition: background-color var(--transition), border-color var(--transition),
+                box-shadow var(--transition);
 }
 
 .search-text-input:focus {
@@ -1804,10 +1896,10 @@ tbody tr:last-child td {
     align-items: center;
     justify-content: center;
     padding: 0;
-    transition: background var(--transition);
+    transition: background-color var(--hover-out);
 }
 
-.search-clear:hover { background: var(--text-tertiary); }
+.search-clear:hover { background: var(--text-tertiary); transition-duration: 0s; }
 
 .search-results-count {
     font-size: var(--text-subhead);
@@ -1848,7 +1940,6 @@ tbody tr:last-child td {
     border-radius: var(--radius);
     box-shadow: 0 8px 30px rgba(0,0,0,0.12), 0 0 0 0.5px var(--separator);
     z-index: 200;
-    animation: modalIn 0.2s var(--transition-spring);
 }
 
 .trend-options {
@@ -1864,11 +1955,12 @@ tbody tr:last-child td {
     padding: 7px 12px;
     font-size: var(--text-subhead);
     cursor: pointer;
-    transition: background var(--transition);
+    transition: background-color var(--hover-out);
 }
 
 .trend-option:hover {
-    background: var(--bg-secondary);
+    background: var(--hover-overlay);
+    transition-duration: 0s;
 }
 
 .trend-option input[type="checkbox"] {
@@ -1891,11 +1983,12 @@ tbody tr:last-child td {
     cursor: pointer;
     user-select: none;
     white-space: nowrap;
-    transition: color var(--transition);
+    transition: color var(--hover-out);
 }
 
 .tx-th:hover {
     color: var(--text-primary);
+    transition-duration: 0s;
 }
 
 .tx-th.sort-active {
@@ -1910,199 +2003,201 @@ tbody tr:last-child td {
     opacity: 0.8;
 }
 
-/* ── Period Selector Dropdown ────────────────────────────────────── */
-.period-selector {
-    position: relative;
-}
 
-.period-selector-btn {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    white-space: nowrap;
-}
-
-.period-selector-btn.active-period {
-    background: var(--accent-soft) !important;
-    color: var(--accent) !important;
-}
-
-.period-dropdown {
-    position: absolute;
-    top: calc(100% + 6px);
-    right: 0;
-    width: 220px;
-    background: var(--bg);
-    border-radius: var(--radius);
-    box-shadow: 0 8px 30px rgba(0,0,0,0.12), 0 0 0 0.5px var(--separator);
-    z-index: 300;
-    animation: modalIn 0.2s var(--transition-spring);
-    max-height: 380px;
-    overflow-y: auto;
-}
-
-.period-clear-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 8px 12px;
-    font-size: var(--text-subhead);
-    font-weight: 500;
-    color: var(--accent);
-    cursor: pointer;
-    border-bottom: 0.5px solid var(--separator);
-    transition: background var(--transition);
-}
-
-.period-clear-row:hover {
-    background: var(--accent-softer);
-}
-
-.period-year-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 7px 10px 7px 12px;
-    font-size: var(--text-subhead);
-    font-weight: 600;
-    border-bottom: 0.5px solid var(--separator);
-    color: var(--text-primary);
-    background: var(--bg-secondary);
-}
-
-.period-year-text {
-    flex: 1;
-    cursor: pointer;
-    padding: 2px 0;
-}
-
-.period-year-text:hover {
-    color: var(--accent);
-}
-
-.period-cb-label {
-    display: flex;
-    align-items: center;
-    cursor: pointer;
-    flex-shrink: 0;
-}
-
-.period-checkbox {
-    width: 14px;
-    height: 14px;
-    accent-color: var(--accent);
-    cursor: pointer;
-    flex-shrink: 0;
-}
-
-.period-year-chevron {
-    font-size: 9px;
-    transition: transform 0.2s ease;
-    color: var(--text-tertiary);
-    cursor: pointer;
-    padding: 2px 4px;
-    flex-shrink: 0;
-}
-
-.period-year-chevron.open {
-    transform: rotate(180deg);
-}
-
-.period-months {
-    overflow: hidden;
-}
-
-.period-month-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 12px 6px 20px;
-    font-size: var(--text-subhead);
-    color: var(--text-secondary);
-    transition: background var(--transition);
-    border-bottom: 0.5px solid var(--separator);
-    cursor: pointer;
-}
-
-.period-month-row:hover {
-    background: var(--bg-secondary);
-    color: var(--text-primary);
-}
-
-.period-month-row.selected {
-    color: var(--accent);
-    background: var(--accent-softer);
-}
-
-.period-month-row:last-child {
-    border-bottom: none;
-}
-
-/* ── Dashboard: floating period pill ─────────────────────────────
-   The page header scrolls away for good; past it the horizon buttons and
-   the period picker re-form here. period.js MOVES the controls in and out, so
-   there is only ever one of each in the DOM. */
+/* ── Dashboard: per-card periods ─────────────────────────────────
+   Each card that has a period carries a stepper (‹ label ▾ ›) in its header
+   and a menu behind the label. period.js builds both. "Set all" sits in the
+   page header where the old horizon buttons were. */
 .header-controls {
     display: flex;
     align-items: center;
     gap: 8px;
 }
 
-.float-dock {
-    position: fixed;
-    top: 14px;
-    left: var(--sidebar-width);
-    right: 0;
-    z-index: 60;
-    display: flex;
-    justify-content: center;
-    pointer-events: none;   /* the gap either side stays click-through */
+.card-head {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+.card-head > .card-period,
+.card-head > .card-head-right { margin-left: auto; }
+
+.card-period,
+.dash-setall {
+    position: relative;
+    display: inline-flex;
 }
 
-.float-pill {
-    display: flex;
+.card-stepper {
+    display: inline-flex;
+    align-items: stretch;
+    min-height: 26px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xs);
+    background: var(--bg);
+    overflow: hidden;
+}
+
+.cp-arrow,
+.cp-label {
+    display: inline-flex;
     align-items: center;
-    gap: 8px;
-    padding: 7px 10px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--bg) 88%, transparent);
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
-    backdrop-filter: blur(20px) saturate(180%);
-    border: 0.5px solid var(--separator);
-    box-shadow: var(--shadow-lg);
+    justify-content: center;
+    border: none;
+    background: none;
+    color: var(--text-secondary);
+    font-family: var(--font);
+    font-size: var(--text-caption);
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color var(--hover-out), color var(--hover-out);
+}
+.cp-arrow { width: 26px; padding: 0; }
+.cp-label {
+    min-width: 120px;
+    gap: 6px;
+    padding: 4px 10px;
+    color: var(--text-primary);
+    border-left: 1px solid var(--separator);
+    border-right: 1px solid var(--separator);
+}
+.cp-arrow:hover,
+.cp-label:hover {
+    background: var(--hover-overlay);
+    transition-duration: 0s;
+}
+.cp-arrow:hover { color: var(--text-primary); }
+.cp-label svg { color: var(--text-tertiary); flex: none; }
+
+.btn-setall {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    min-height: 26px;
+    border: none;
+    border-radius: var(--radius-xs);
+    background: none;
+    color: var(--text-secondary);
+    font-family: var(--font);
+    font-size: var(--text-caption);
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color var(--hover-out), color var(--hover-out);
+}
+.btn-setall:hover {
+    background: var(--hover-overlay);
+    transition-duration: 0s;
+}
+
+.setall-note {
+    font-size: var(--text-caption);
+    color: var(--text-tertiary);
     opacity: 0;
-    transform: translateY(-14px) scale(0.96);
-    transition: opacity var(--transition-spring), transform var(--transition-spring);
+    transition: opacity 200ms ease;
     pointer-events: none;
 }
+.setall-note.on { opacity: 1; }
 
-.float-dock.shown .float-pill {
-    opacity: 1;
-    transform: none;
-    pointer-events: auto;
+/* The menu: the look the other dropdowns have, on the popover tokens */
+.cp-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 300;
+    width: 240px;
+    max-height: 320px;
+    overflow-y: auto;
+    padding: 4px 0;
+    background: var(--popover-bg);
+    border: 1px solid var(--popover-border);
+    border-radius: var(--radius);
+    box-shadow: var(--popover-shadow);
+    text-align: left;
 }
 
-/* The period list must drop out of the pill, not out of a page header */
-.float-pill .period-dropdown { top: calc(100% + 8px); }
+.cp-head {
+    padding: 8px 12px 4px;
+    font-size: var(--text-footnote);
+    font-weight: 600;
+    color: var(--text-tertiary);
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+}
+
+.cp-sep {
+    height: 1px;
+    margin: 4px 0;
+    background: var(--separator);
+}
+
+.cp-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    padding: 7px 12px;
+    border: none;
+    background: none;
+    color: var(--text-primary);
+    font-family: var(--font);
+    font-size: var(--text-subhead);
+    text-align: left;
+    cursor: pointer;
+    transition: background-color var(--hover-out);
+}
+.cp-item:hover {
+    background: var(--hover-overlay);
+    transition-duration: 0s;
+}
+.cp-check {
+    display: inline-flex;
+    width: 14px;
+    flex: none;
+    color: var(--accent);
+}
+
+.cp-custom {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 4px 12px 10px;
+}
+.cp-custom[hidden] { display: none; }
+.cp-custom label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: var(--text-caption);
+    color: var(--text-tertiary);
+}
+.cp-custom .form-select {
+    padding: 4px 6px;
+    font-size: var(--text-caption);
+}
+.cp-custom .btn { grid-column: 1 / -1; }
+
+/* A wash of the accent on a card a click elsewhere just moved */
+@keyframes card-flash {
+    from { background: var(--accent-soft); }
+    to   { background: var(--bg); }
+}
+.card.card-flash { animation: card-flash 900ms ease-out; }
+
+/* Set by openDropdownMenu() when the menu would run off the bottom of the window */
+.trend-dropdown.pop-up,
+.cp-menu.pop-up { top: auto; bottom: calc(100% + 6px); }
 
 @media (prefers-reduced-motion: reduce) {
-    .float-pill { transition: opacity var(--transition); transform: none; }
-    .float-dock.shown .float-pill { transform: none; }
+    .card.card-flash { animation: none; }
     .modal-overlay, .modal, .toast, .chat-step { animation: none; }
-}
-
-@media (max-width: 1024px) {
-    /* No fixed sidebar below this width, and the 52px mobile top bar owns
-       the top of the screen — clear it, notch included. */
-    .float-dock {
-        left: 0;
-        top: calc(62px + env(safe-area-inset-top));
-    }
 }
 
 /* ── Monthly Summary: a row opens that month ─────────────────────── */
 #summary-table tbody tr.row-clickable { cursor: pointer; }
-#summary-table tbody tr.row-clickable:hover { background: var(--row-hover); }
+#summary-table tbody tr.row-clickable:hover { background: var(--hover-overlay-strong); transition-duration: 0s; }
 
 /* A chevron on hover only — the table stays quiet at rest */
 #summary-table tbody tr.row-clickable .row-go {
@@ -2110,9 +2205,9 @@ tbody tr:last-child td {
     margin-left: 8px;
     color: var(--text-tertiary);
     font-size: var(--text-caption);
-    transition: opacity var(--transition);
+    transition: opacity var(--hover-out);
 }
-#summary-table tbody tr.row-clickable:hover .row-go { opacity: 1; }
+#summary-table tbody tr.row-clickable:hover .row-go { opacity: 1; transition-duration: 0s; }
 
 /* ── Merchant Rules ───────────────────────────────────────────────── */
 .merchant-rule-row {
@@ -2232,8 +2327,9 @@ tbody tr:last-child td {
     cursor: pointer;
     padding: 2px 4px;
     border-radius: var(--radius-xs);
+    transition: background-color var(--hover-out);
 }
-.import-link-btn:hover { background: var(--accent-soft); }
+.import-link-btn:hover { background: var(--hover-overlay); transition-duration: 0s; }
 
 .import-day { border-bottom: 1px solid var(--separator); }
 .import-day:last-child { border-bottom: 0; }
@@ -2262,8 +2358,9 @@ tbody tr:last-child td {
     align-items: center;
     gap: 12px;
     padding: 6px 20px;
+    transition: background-color var(--hover-out);
 }
-.staging-row:hover { background: var(--accent-softer); }
+.staging-row:hover { background: var(--hover-overlay); transition-duration: 0s; }
 .staging-row.split-child { background: var(--accent-soft); }
 .staging-row.split-child .cell-store-wrap { padding-left: 18px; position: relative; }
 .staging-row.split-child .cell-store-wrap::before {
@@ -2293,8 +2390,9 @@ tbody tr:last-child td {
     border: 1px solid transparent;
     border-radius: var(--radius-xs);
     padding: 4px 6px;
+    transition: background-color var(--hover-out), border-color var(--hover-out);
 }
-.cell-input:hover { border-color: var(--border); background: var(--bg); }
+.cell-input:hover { border-color: var(--border); background: var(--bg); transition-duration: 0s; }
 .cell-input:focus { outline: none; border-color: var(--accent); background: var(--bg); }
 .cell-input.cell-date {
     font-variant-numeric: tabular-nums;
@@ -2340,9 +2438,10 @@ tbody tr:last-child td {
     padding: 5px 11px;
     cursor: pointer;
     text-align: left;
+    transition: border-color var(--hover-out);
 }
 .cat-chip-btn.bulk { width: 190px; flex: 0 0 auto; }
-.cat-chip-btn:hover { border-color: var(--border); }
+.cat-chip-btn:hover { border-color: var(--border); transition-duration: 0s; }
 .cat-chip-btn:focus-visible {
     outline: none;
     border-color: var(--accent);
@@ -2433,10 +2532,12 @@ tbody tr:last-child td {
     padding: 7px 10px;
     cursor: pointer;
     text-align: left;
+    transition: background-color var(--hover-out), color var(--hover-out);
 }
 .cat-pop-item .n { overflow: hidden; text-overflow: ellipsis; }
-.cat-pop-item:hover,
-.cat-pop-item.on { background: var(--accent-soft); color: var(--accent); }
+.cat-pop-item:hover { background: var(--hover-overlay); transition-duration: 0s; }
+.cat-pop-item.on,
+.cat-pop-item.on:hover { background: var(--accent-soft); color: var(--accent); transition-duration: 0s; }
 .cat-pop-item .tick { margin-left: auto; color: var(--accent); font-weight: 700; }
 .cat-pop-empty {
     padding: 20px 14px;
@@ -2487,9 +2588,9 @@ tbody tr:last-child td {
 }
 .cell-amount .sign { flex-shrink: 0; }
 
-.staging-actions { display: flex; justify-content: flex-end; gap: 2px; opacity: 0; transition: opacity 0.15s; }
+.staging-actions { display: flex; justify-content: flex-end; gap: 2px; opacity: 0; transition: opacity var(--hover-out); }
 .staging-row:hover .staging-actions,
-.staging-row:focus-within .staging-actions { opacity: 1; }
+.staging-row:focus-within .staging-actions { opacity: 1; transition-duration: 0s; }
 
 .import-footer {
     display: flex;
@@ -2539,8 +2640,9 @@ tbody tr:last-child td {
     cursor: pointer;
     flex-shrink: 0;
     padding: 0;
+    transition: box-shadow var(--hover-out);
 }
-.cat-swatch:hover { box-shadow: 0 0 0 2px var(--accent); }
+.cat-swatch:hover { box-shadow: 0 0 0 2px var(--accent); transition-duration: 0s; }
 
 .cat-color-pop {
     position: absolute;
@@ -2561,8 +2663,9 @@ tbody tr:last-child td {
     border: 2px solid transparent;
     cursor: pointer;
     padding: 0;
+    transition: box-shadow var(--hover-out), border-color var(--hover-out);
 }
-.cat-swatch-opt:hover { transform: scale(1.15); }
+.cat-swatch-opt:hover { box-shadow: 0 0 0 2px var(--accent); transition-duration: 0s; }
 .cat-swatch-opt.on { border-color: var(--text-primary); }
 
 /* Rule groups collapse to headers by default (design #22) */
@@ -2582,7 +2685,8 @@ tbody tr:last-child td {
     .category-row .btn-group .btn-icon,
     .merchant-rule-row .btn-group .btn-icon {
         opacity: 0;
-        transition: opacity 0.15s;
+        transition: opacity var(--hover-out), background-color var(--hover-out),
+                    color var(--hover-out);
     }
     .tx-row:hover .tx-actions-cell .btn-icon,
     .tx-row:focus-within .tx-actions-cell .btn-icon,
@@ -2591,6 +2695,7 @@ tbody tr:last-child td {
     .merchant-rule-row:hover .btn-group .btn-icon,
     .merchant-rule-row:focus-within .btn-group .btn-icon {
         opacity: 1;
+        transition-duration: 0s;
     }
 }
 
@@ -2684,7 +2789,7 @@ tbody tr:last-child td {
     border: none;
     cursor: pointer;
     border-radius: var(--radius-xs);
-    transition: all var(--transition);
+    transition: background-color var(--hover-out), color var(--hover-out);
     display: inline-flex;
     align-items: center;
     color: var(--text-quaternary);
@@ -2692,8 +2797,9 @@ tbody tr:last-child td {
 }
 
 .note-btn:hover {
-    background: rgba(0,0,0,0.04);
+    background: var(--hover-overlay);
     color: var(--text-secondary);
+    transition-duration: 0s;
 }
 
 .note-btn.has-note {
@@ -2712,7 +2818,7 @@ tbody tr:last-child td {
     background: var(--bg);
     resize: vertical;
     outline: none;
-    transition: all var(--transition);
+    transition: border-color var(--transition), box-shadow var(--transition);
     line-height: 1.5;
 }
 
@@ -2770,7 +2876,7 @@ tbody tr:last-child td {
     height: 12px;
     border-radius: 2px;
     background: var(--bg-secondary);
-    transition: outline-color 0.15s;
+    transition: outline-color var(--hover-out);
     outline: 1px solid transparent;
     cursor: default;
 }
@@ -2786,7 +2892,7 @@ tbody tr:last-child td {
 .heatmap-cell[data-level="3"] { background: var(--heat-3); }
 .heatmap-cell[data-level="4"] { background: var(--accent); }
 
-.heatmap-cell:hover { outline-color: var(--text-primary); }
+.heatmap-cell:hover { outline-color: var(--text-primary); transition-duration: 0s; }
 
 .heatmap-legend {
     display: flex;
@@ -2845,13 +2951,14 @@ tbody tr:last-child td {
     cursor: pointer;
     border-radius: var(--radius-xs);
     color: var(--text-tertiary);
-    transition: background var(--transition), color var(--transition);
+    transition: background-color var(--hover-out), color var(--hover-out);
     display: inline-flex;
     align-items: center;
     justify-content: center;
 }
 .card-fs-btn:hover {
-    background: rgba(0,0,0,0.05);
+    transition-duration: 0s;
+    background: var(--hover-overlay);
     color: var(--text-secondary);
 }
 
@@ -2956,16 +3063,18 @@ body.fs-active { overflow: hidden; }
     line-height: 1;
     padding: 4px 6px;
     border-radius: 6px;
-    transition: background 0.15s, color 0.15s;
+    transition: background-color var(--hover-out), color var(--hover-out);
 }
 .recurring-hide:hover {
+    transition-duration: 0s;
     background: rgba(255, 56, 48, 0.10);
     color: var(--red);
 }
 /* The move button sits beside the hide button and does something reversible,
    so it must not borrow the destructive red on hover. */
 .recurring-move:hover {
-    background: var(--accent-soft);
+    transition-duration: 0s;
+    background: var(--hover-overlay);
     color: var(--accent);
 }
 
@@ -3065,9 +3174,9 @@ body.fs-active { overflow: hidden; }
     background: transparent;
     cursor: pointer;
     font: inherit;
-    transition: background 0.15s, border-color 0.15s;
+    transition: background-color var(--hover-out), border-color var(--hover-out);
 }
-.sub-move-opt:hover { background: var(--bg-grouped); }
+.sub-move-opt:hover { background: var(--hover-overlay); transition-duration: 0s; }
 .sub-move-opt.active {
     border-color: var(--accent);
     background: var(--accent-soft);
@@ -3100,11 +3209,12 @@ body.fs-active { overflow: hidden; }
     color: var(--text-secondary);
     padding: 7px 18px;
     border-radius: 6px;
-    transition: background 0.15s, color 0.15s;
+    transition: background-color var(--hover-out), color var(--hover-out);
 }
 .theme-seg-btn:hover,
 .seg-btn:hover {
     color: var(--text-primary);
+    transition-duration: 0s;
 }
 .theme-seg-btn.active,
 .seg-btn.active {
@@ -3160,10 +3270,11 @@ body.fs-active { overflow: hidden; }
     padding: 10px 12px;
     cursor: pointer;
     font-family: var(--font);
-    transition: border-color 0.15s, background 0.15s;
+    transition: border-color var(--hover-out), background-color var(--hover-out);
 }
 .palette-opt:hover {
     background: var(--hover-overlay);
+    transition-duration: 0s;
 }
 .palette-opt.active {
     border-color: var(--accent);
@@ -3535,7 +3646,7 @@ body.fs-active { overflow: hidden; }
         /* leave room on the right for the colored amount */
         padding-right: 110px;
     }
-    #transactions-body tr.tx-row:active { background: var(--row-hover) !important; }
+    #transactions-body tr.tx-row:active { background: var(--hover-overlay-strong) !important; }
 
     #transactions-body tr.tx-row td {
         border: none;
@@ -3607,12 +3718,13 @@ body.fs-active { overflow: hidden; }
     }
 
     /* ── Dropdown menus: keep on-screen ───────────────────────────── */
-    .trend-dropdown,
-    .period-dropdown {
+    .trend-dropdown {
         width: min(280px, calc(100vw - 28px));
         right: auto;
         left: 0;
     }
+    .cp-menu { width: min(260px, calc(100vw - 56px)); }
+    .dash-setall .cp-menu { right: auto; left: 0; }
 
     /* ── Modals → near-full-width sheet ───────────────────────────── */
     .modal {
@@ -3729,8 +3841,8 @@ body.fs-active { overflow: hidden; }
     background: var(--bg-secondary);
     color: var(--text-tertiary);
 }
-.nw-account-closed { opacity: 0.6; }
-.nw-account-closed:hover { opacity: 1; }
+.nw-account-closed { opacity: 0.6; transition: opacity var(--hover-out); }
+.nw-account-closed:hover { opacity: 1; transition-duration: 0s; }
 
 .nw-hint {
     margin: -4px 0 12px;
@@ -3765,9 +3877,10 @@ body.fs-active { overflow: hidden; }
     user-select: none;
 }
 .nw-caret {
-    transition: transform 0.15s ease, color 0.15s ease;
+    transition: transform 0.15s ease, color var(--hover-out);
 }
-.nw-caret:hover { color: var(--accent); }
+/* Two values, in the order above: the rotation keeps its timing. */
+.nw-caret:hover { color: var(--accent); transition-duration: 0.15s, 0s; }
 .nw-caret-spacer { display: inline-block; width: 16px; }
 
 /* Holdings drill-down: an inset, accent-tinted panel nested under its account
@@ -3802,7 +3915,10 @@ body.fs-active { overflow: hidden; }
     font-weight: 600;
 }
 .nw-holdings-table tbody tr:last-child td { border-bottom: none; }
-.nw-holdings-table tbody tr:hover td { background: var(--hover-overlay); }
+.nw-holdings-table tbody tr td {
+    transition: background-color var(--hover-out), color 0.2s ease, border-color 0.2s ease;
+}
+.nw-holdings-table tbody tr:hover td { background: var(--hover-overlay); transition-duration: 0s, 0.2s, 0.2s; }
 .nw-holdings-table td:first-child { color: var(--text-primary); font-weight: 500; }
 .nw-holdings-table td.income { color: var(--green); font-weight: 600; }
 .nw-holdings-table td.expense { color: var(--red, var(--text-primary)); font-weight: 600; }
@@ -3993,9 +4109,9 @@ body.fs-active { overflow: hidden; }
     color: var(--text-secondary);
     border-radius: var(--radius-sm);
     cursor: pointer;
-    transition: background var(--transition), color var(--transition);
+    transition: background-color var(--hover-out), color var(--hover-out);
 }
-.chat-icon-btn:hover { background: var(--hover-overlay); color: var(--text-primary); }
+.chat-icon-btn:hover { background: var(--hover-overlay); color: var(--text-primary); transition-duration: 0s; }
 .chat-icon-btn svg { width: 17px; height: 17px; }
 
 .chat-log {
@@ -4052,9 +4168,10 @@ body.fs-active { overflow: hidden; }
     gap: 5px;
     padding: 2px 0;
     user-select: none;
+    transition: color var(--hover-out);
 }
 .chat-sources summary::-webkit-details-marker { display: none; }
-.chat-sources summary:hover { color: var(--text-secondary); }
+.chat-sources summary:hover { color: var(--text-secondary); transition-duration: 0s; }
 .chat-sources summary svg { width: 12px; height: 12px; flex-shrink: 0; }
 .chat-sources[open] summary svg.chev { transform: rotate(90deg); }
 .chat-sources summary svg.chev { transition: transform var(--transition); }
@@ -4134,10 +4251,11 @@ body.fs-active { overflow: hidden; }
     font-size: var(--text-subhead);
     font-family: inherit;
     cursor: pointer;
-    transition: background var(--transition), border-color var(--transition);
+    transition: background-color var(--hover-out), border-color var(--hover-out);
 }
 .chat-suggestion:hover {
-    background: var(--accent-softer);
+    transition-duration: 0s;
+    background: var(--hover-overlay);
     border-color: var(--accent-ring);
 }
 
@@ -4205,9 +4323,9 @@ body.fs-active { overflow: hidden; }
     background: var(--accent);
     color: var(--on-accent);
     cursor: pointer;
-    transition: background var(--transition), opacity var(--transition);
+    transition: background-color var(--hover-out), opacity var(--transition);
 }
-.chat-send:hover:not(:disabled) { background: var(--accent-hover); }
+.chat-send:hover:not(:disabled) { background: var(--accent-hover); transition-duration: 0s, 0.2s; }
 .chat-send:disabled { opacity: 0.35; cursor: default; }
 .chat-send svg { width: 16px; height: 16px; }
 
@@ -4265,9 +4383,14 @@ body.fs-active { overflow: hidden; }
     cursor: pointer;
     box-shadow: 0 6px 20px rgba(16, 24, 40, 0.18), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
     transition: transform var(--transition-spring), opacity var(--transition),
-                background var(--transition), visibility var(--transition-spring);
+                background-color var(--hover-out), visibility var(--transition-spring);
 }
-.chat-fab:hover { background: var(--accent-hover); transform: translateY(-2px); }
+/* The background lands at once; the others keep the timing that brings the
+   button back when the panel closes (same order as above). */
+.chat-fab:hover {
+    background: var(--accent-hover);
+    transition-duration: 0.35s, 0.2s, 0s, 0.35s;
+}
 .chat-fab svg { width: 22px; height: 22px; }
 
 /* Out of the way while the panel is open — same switch as the panel itself, so
@@ -4458,3 +4581,93 @@ input[type=range].pl-range { width: 100%; accent-color: var(--accent); height: 4
 @media (prefers-reduced-motion: reduce) {
     .pl-switch, .pl-switch::after { transition: none; }
 }
+
+
+/* ── App tooltip (core.js) ───────────────────────────────────────── */
+.app-tip {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 1300;          /* above modals (1000) and .cat-pop (1100) */
+    max-width: 280px;
+    padding: 5px 8px;
+    background: var(--popover-bg);
+    color: var(--text-primary);
+    border: 1px solid var(--popover-border);
+    border-radius: 6px;
+    box-shadow: var(--popover-shadow);
+    font-size: 12px;
+    line-height: 1.35;
+    font-weight: 500;
+    pointer-events: none;
+}
+.app-tip-kbd {
+    margin-left: 6px;
+    padding: 0 4px;
+    font: inherit;
+    font-size: 11px;
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    border: 1px solid var(--popover-border);
+    border-radius: 4px;
+}
+
+
+/* ── Chart tooltip card (core.js chartCardTooltip) ───────────────── */
+.chart-card-tip {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 9001;          /* same as the breakdown hover card */
+    min-width: 180px;
+    max-width: 300px;
+    padding: 12px 14px;
+    background: var(--popover-bg);
+    color: var(--text-primary);
+    border: 1px solid var(--popover-border);
+    border-radius: var(--radius);
+    box-shadow: var(--popover-shadow);
+    pointer-events: none;
+}
+.chart-card-tip > :first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.chart-tip-title {
+    font-size: var(--text-subhead);
+    font-weight: 600;
+    color: var(--text-primary);
+}
+.chart-tip-rows,
+.chart-tip-foot {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+}
+.chart-tip-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: var(--text-subhead);
+    color: var(--text-secondary);
+}
+.chart-tip-row + .chart-tip-row { margin-top: 6px; }
+.chart-tip-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    align-self: center;
+    border-radius: 50%;
+}
+.chart-tip-label { min-width: 0; overflow-wrap: anywhere; }
+.chart-tip-value {
+    margin-left: auto;
+    padding-left: 8px;
+    color: var(--text-primary);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.chart-tip-note {
+    margin: 2px 0 0 16px;
+    font-size: var(--text-caption);
+    color: var(--text-tertiary);
+}
+.chart-tip-foot .chart-tip-row { font-size: 12px; }
