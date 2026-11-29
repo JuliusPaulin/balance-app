@@ -258,7 +258,7 @@ function renderFilterTokens(active) {
     const el = document.getElementById("tx-tokens");
     if (!el) return;
     el.innerHTML = active.map(t =>
-        `<span class="tx-token">${escapeHtml(t.label)}<button class="tx-token-x" onclick="${t.clear}" title="Remove this filter">×</button></span>`
+        `<span class="tx-token">${escapeHtml(t.label)}<button class="tx-token-x" onclick="${t.clear}" title="Remove this filter" aria-label="Remove this filter">×</button></span>`
     ).join("");
     el.style.display = active.length ? "flex" : "none";
     const clearBtn = document.getElementById("tx-clear-all");
@@ -394,10 +394,10 @@ async function loadTransactions() {
             <td data-label="Amount" class="amount ${t.type}">${t.type === "income" ? "+" : "−"}${fmt2(t.amount)}</td>
             <td class="tx-actions-cell" onclick="event.stopPropagation()">
                 <div class="btn-group">
-                    <button class="btn-icon" onclick="openEditTransaction(${t.id})" title="Edit">
+                    <button class="btn-icon" onclick="openEditTransaction(${t.id})" data-tip-delay="fast" title="Edit">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                     </button>
-                    <button class="btn-icon" onclick="deleteTransaction(${t.id})" title="Delete">
+                    <button class="btn-icon" onclick="deleteTransaction(${t.id})" data-tip-delay="fast" title="Delete">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
                     </button>
                 </div>

@@ -435,13 +435,7 @@ function closeCatPicker() {
 }
 
 function positionCatPop(el, anchor) {
-    const r = anchor.getBoundingClientRect();
-    const w = el.offsetWidth, h = el.offsetHeight;
-    el.style.left = Math.max(8, Math.min(r.left + window.scrollX,
-                                         window.scrollX + window.innerWidth - w - 12)) + "px";
-    const fitsBelow = r.bottom + h + 12 < window.innerHeight;
-    el.style.top = (fitsBelow ? r.bottom + window.scrollY + 6
-                              : Math.max(window.scrollY + 8, r.top + window.scrollY - h - 6)) + "px";
+    return placeBelowOrAbove(el, anchor);
 }
 
 function openCatPicker(anchor, currentId, onPick) {
@@ -511,6 +505,7 @@ function openCatPicker(anchor, currentId, onPick) {
     draw();
     positionCatPop(el, anchor);
     el.style.visibility = "";
+    popIn(el, anchor);
     input.focus({ preventScroll: true });
 
     const onDocDown = ev => {
@@ -592,7 +587,7 @@ function renderStagingRow(item) {
     const partBadge = isPart
         ? `<span class="split-part-badge">SPLIT</span>` : "";
     const splitBtn = isPart ? "" :
-        `<button class="btn-icon" onclick="openSplitModal('${item.id}')" title="Split transaction">
+        `<button class="btn-icon" onclick="openSplitModal('${item.id}')" data-tip-delay="fast" title="Split transaction">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5M8 3H3v5M3 16v5h5m13-5v5h-5"/><path d="M21 3L3 21"/></svg>
         </button>`;
 
@@ -623,7 +618,7 @@ function renderStagingRow(item) {
         </span>
         <span class="staging-actions">
             ${splitBtn}
-            <button class="btn-icon" onclick="removeStagingItem('${item.id}')" title="Remove">
+            <button class="btn-icon" onclick="removeStagingItem('${item.id}')" data-tip-delay="fast" title="Remove">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M18 6L6 18M6 6l12 12"/></svg>
             </button>
         </span>
@@ -799,7 +794,7 @@ function splitRowHtml(idx, amount, catOpts) {
         <input type="text" inputmode="decimal" class="form-input split-amount-input" step="0.01" min="0.01" value="${amount}"
                style="width:110px;flex-shrink:0" oninput="onSplitAmountInput(this)">
         <select class="form-select split-cat-select" style="flex:1">${catOpts}</select>
-        ${idx > 1 ? `<button class="btn-icon" onclick="this.closest('.split-row').remove();updateSplitRemaining()">
+        ${idx > 1 ? `<button class="btn-icon" data-tip="Remove this part" data-tip-delay="fast" aria-label="Remove this part" onclick="this.closest('.split-row').remove();updateSplitRemaining()">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>` : ""}
     </div>`;

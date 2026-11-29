@@ -48,100 +48,56 @@ async function saveNote(month) {
 // CHART_COLORS (the active category palette) is defined with the palette
 // registry near the top of the file and is user-selectable in Settings.
 
-let dashboardHorizon = "ytd";
-let selectedPeriods = new Set(); // Set of "YYYY-MM" strings
-let breakdownMonths = [];        // active months shown in the category bar chart
-let periodYearExpanded = {};     // which years are expanded in the dropdown
 let yearViewCollapsed = {};
 let showYearView = false;
 let cachedMonthly = [];
+// The months each category card last drew, by type, so a click on a bar opens
+// a drill-down over the same months the bar was measured over.
+const breakdownMonthsByType = { expense: [], income: [] };
 
-// ── Data filter ─────────────────────────────────────────────────────
-function filterData(monthly) {
-    if (selectedPeriods.size > 0) {
-        return monthly.filter(r => selectedPeriods.has(r.month));
-    }
-    const allMonths = [...new Set(monthly.map(r => r.month))].sort();
-    if (!dashboardHorizon || dashboardHorizon === "0") return monthly;
-    if (dashboardHorizon === "ytd") {
-        const year = new Date().getFullYear().toString();
-        return monthly.filter(r => r.month.startsWith(year));
-    }
-    const n = parseInt(dashboardHorizon);
-    const cutoff = allMonths.slice(-n);
-    return monthly.filter(r => cutoff.includes(r.month));
-}
-
-function filterByHorizon(monthly) { return filterData(monthly); }
-
+// Every card on this page owns its own period (state in period.js,
+// `cardPeriods`). loadDashboard() loads the data, then draws each card from its
+// own state; setCardPeriod() redraws one card.
 async function loadDashboard() {
     const [monthly, topExpenses] = await Promise.all([
         api("/api/dashboard/monthly-summary"),
         api("/api/dashboard/top-expenses"),
     ]);
 
-    // The breakdown waits for the monthly rows: it is asked for the months the
-    // period controls currently cover, and those months come from this data.
     cachedMonthly = monthly;
-    const filtered = filterData(monthly);
-    const catBreakdown = await api(expenseBreakdownUrl());
-
     await loadMonthsWithNotes();
+    renderAllCardPeriods();
 
-    renderSummaryCards(filtered);
-    renderMonthlyChart(filtered);
-    renderCategoryBars(catBreakdown);
+    const [expenseBreakdown, incomeBreakdown] = await Promise.all([
+        api(breakdownUrl("expense")),
+        api(breakdownUrl("income")),
+    ]);
+
+    const rows = overviewRows();
+    renderSummaryCards(rows);
+    renderMonthlyChart(rows);
+    renderCategoryBars(expenseBreakdown);
     renderTrendsChart(topExpenses);
     renderSummaryTable(monthly);
-
-    await loadIncomeBreakdown(catBreakdown);
+    renderIncomeBars(incomeBreakdown);
     await loadHeatmap();
 }
 
-// Both breakdown cards open on the latest month alone, and while they do they
-// ignore the period controls at the top of the page. Switch either to Period
-// and both follow those controls like every other card. One scope for the two
-// of them: they answer the same question about the same months, and a pair that
-// could disagree is the bug this whole function exists to prevent.
-let breakdownScope = "latest";   // "latest" | "period"
-
-async function setBreakdownScope(scope) {
-    breakdownScope = scope;
-    const catBreakdown = await api(expenseBreakdownUrl());
-    renderCategoryBars(catBreakdown);
-    await loadIncomeBreakdown(catBreakdown);
+// The monthly rows inside the Monthly Overview card's period.
+function overviewRows() {
+    const months = periodMonths(cardPeriods.overview);
+    return cachedMonthly.filter(r => months.includes(r.month));
 }
 
-// Which months the two cards currently describe. On "latest", the latest month
-// there is data for — not the latest month the period covers. Otherwise the
-// explicit month picks if there are any, else every month the horizon covers.
-// Empty only before the monthly rows have loaded, where the endpoint's own
-// fallback (the latest month with data) is the best guess available.
-function breakdownPeriodMonths() {
-    if (breakdownScope === "latest") {
-        return [...new Set(cachedMonthly.map(r => r.month))].sort().slice(-1);
-    }
-    if (selectedPeriods.size > 0) return [...selectedPeriods].sort();
-    if (!cachedMonthly.length) return [];
-    return [...new Set(filterData(cachedMonthly).map(r => r.month))].sort();
-}
-
-// The expense card decides the period; the income card is pinned to it.
-function expenseBreakdownUrl() {
-    const months = breakdownPeriodMonths();
-    let url = "/api/dashboard/category-breakdown";
-    if (months.length) url += `?months=${months.join(",")}`;
-    return url;
-}
-
-// Income is pinned to whatever period the expense card resolved to, so the
-// two cards can never end up describing different months.
-async function loadIncomeBreakdown(expenseBreakdown) {
-    const params = new URLSearchParams({ type: "income" });
-    const months = breakdownPeriodMonths();
-    if (months.length)               params.set("months", months.join(","));
-    else if (expenseBreakdown.month) params.set("month", expenseBreakdown.month);
-    renderIncomeBars(await api(`/api/dashboard/category-breakdown?${params}`));
+// The breakdown request for one category card. An empty month list (no data
+// yet) leaves the endpoint's own fallback, the latest month, to answer.
+function breakdownUrl(type) {
+    const months = periodMonths(cardPeriods[type]);
+    const params = new URLSearchParams();
+    if (type === "income") params.set("type", "income");
+    if (months.length) params.set("months", months.join(","));
+    const qs = params.toString();
+    return "/api/dashboard/category-breakdown" + (qs ? `?${qs}` : "");
 }
 
 function renderSummaryCards(monthly) {
@@ -196,8 +152,19 @@ function renderMonthlyChart(monthly) {
     const barSizing = months.length === 1
         ? { barThickness: 72 }
         : { maxBarThickness: 72 };
+    // Room for the net-difference badges, kept BETWEEN the legend and the bars.
+    // Layout padding sits outside the legend and pushes it down the card, so the
+    // legend's own fitted height grows by the same amount instead.
+    const BADGE_ROOM = 44;
     const diffPlugin = {
         id: "monthlyDiffLabels",
+        beforeLayout(chart) {
+            const lg = chart.legend;
+            if (!lg || lg._badgeRoom) return;
+            lg._badgeRoom = true;
+            const fit = lg.fit;
+            lg.fit = function () { fit.call(this); this.height += BADGE_ROOM; };
+        },
         afterDatasetsDraw(chart) {
             const { ctx: c, scales } = chart;
             const m0 = chart.getDatasetMeta(0);
@@ -273,7 +240,19 @@ function renderMonthlyChart(monthly) {
         },
         options: {
             ...chartOptions(),
-            layout: { padding: { top: 44 } },
+            // A click on a month's bars points both category cards at that
+            // month. Only a click ON a bar counts (intersect), the same rule
+            // the hover already follows, so the empty space stays inert.
+            onClick(evt, _els, chart) {
+                const hit = chart.getElementsAtEventForMode(evt, "index", { intersect: true }, false);
+                if (!hit.length) return;
+                const month = months[hit[0].index];
+                if (month) setCategoryCardsMonth(month);
+            },
+            onHover(evt, _els, chart) {
+                const hit = chart.getElementsAtEventForMode(evt, "index", { intersect: true }, false);
+                chart.canvas.style.cursor = hit.length ? "pointer" : "default";
+            },
             scales: {
                 x: { grid: { display: false }, ticks: { font: { size: 11, family: "-apple-system, BlinkMacSystemFont, sans-serif" }, color: theme.tick }, border: { display: false } },
                 y: { display: false, max: yMax },
@@ -281,13 +260,12 @@ function renderMonthlyChart(monthly) {
             plugins: {
                 ...chartOptions().plugins,
                 tooltip: {
-                    ...chartOptions().plugins.tooltip,
                     callbacks: {
-                        afterBody(items) {
+                        footer(items) {
                             const i = items[0]?.dataIndex;
                             if (i === undefined) return "";
                             const diff = diffData[i];
-                            return `\nDifference: ${diff >= 0 ? "+" : ""}${fmt(diff)}`;
+                            return `Difference: ${diff >= 0 ? "+" : ""}${fmt(diff)}`;
                         },
                     },
                 },
@@ -304,9 +282,7 @@ function renderIncomeBars(breakdown)   { renderBreakdownBars("income-bars",   br
 function renderBreakdownBars(containerId, breakdown, type) {
     dismissBreakdownHoverCard();
     // Capture which months this breakdown covers so drill-down can match
-    breakdownMonths = breakdown.months || (breakdown.month ? [breakdown.month] : []);
-    document.querySelectorAll(".breakdown-scope-btn").forEach(b =>
-        b.classList.toggle("active", b.dataset.scope === breakdownScope));
+    breakdownMonthsByType[type] = breakdown.months || (breakdown.month ? [breakdown.month] : []);
 
     const container = document.getElementById(containerId);
     if (!container) return;
@@ -333,9 +309,9 @@ function renderBreakdownBars(containerId, breakdown, type) {
         // on both sides, and the wrong id would drill into the wrong category.
         const catId = categories.find(c => c.name === item.name && c.type === type)?.id ?? "";
         const { tick, delta, hot } = baselineMarks(item, max, type);
-        const accessibleName = `${item.name}, ${fmt2(item.total)}, ${pct}% of ${type} total. Press Enter or Space to view transactions.`;
+        const accessibleName = `${item.name}, ${fmt(item.total)}, ${pct}% of ${type} total. Press Enter or Space to view transactions.`;
         return `<div class="cat-bar-row" role="button" tabindex="0" aria-label="${escapeHtml(accessibleName)}" data-breakdown-row="${index}">
-        <div class="cat-bar-label">${categoryIcon({ id: catId, name: item.name })}${escapeHtml(item.name)}</div>
+        <div class="cat-bar-label">${categoryIcon({ id: catId, name: item.name })}<span class="cat-bar-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</span></div>
             <div class="cat-bar-track"><div class="cat-bar-fill${hot ? " over" : ""}" style="width:${width}%${hot ? "" : `;background:${fill}`}"></div>${tick}</div>
             <div class="cat-bar-amount">${fmt(item.total)} <span class="cat-bar-pct-inline">· ${pct}%</span>${delta}</div>
         </div>`;
@@ -345,12 +321,15 @@ function renderBreakdownBars(containerId, breakdown, type) {
         const item = breakdown.items[index];
         const catId = categories.find(c => c.name === item.name && c.type === type)?.id ?? "";
         row._breakdownHover = { item, type, total, period, months, catId };
-        row.addEventListener("mouseenter", () => {
+        row.addEventListener("pointermove", event => { breakdownPointerX = event.clientX; });
+        row.addEventListener("mouseenter", event => {
+            breakdownPointerX = event.clientX;
             clearTimeout(breakdownHoverHideTimer);
-            showBreakdownHoverCard(row);
+            requestBreakdownHoverCard(row);
         });
         row.addEventListener("mouseleave", scheduleBreakdownHoverCardDismissal);
         row.addEventListener("focus", () => {
+            if (!row.matches(":hover")) breakdownPointerX = null;
             clearTimeout(breakdownHoverHideTimer);
             showBreakdownHoverCard(row);
         });
@@ -376,7 +355,7 @@ function renderBreakdownBars(containerId, breakdown, type) {
         });
         row.addEventListener("click", () => {
             dismissBreakdownHoverCard();
-            if (catId) openCategoryDrilldown(catId, item.name);
+            if (catId) openCategoryDrilldown(catId, item.name, months);
         });
     });
 }
@@ -385,6 +364,17 @@ let breakdownHoverCardNode = null;
 let breakdownHoverActiveRow = null;
 let breakdownHoverDismissListenersAttached = false;
 let breakdownHoverHideTimer = null;
+let breakdownHoverShowTimer = null;
+let breakdownPointerX = null;   // last clientX over a row; null for keyboard-only shows
+
+// A cold card waits like the other popups; a warm one swaps at once.
+function requestBreakdownHoverCard(row) {
+    clearTimeout(breakdownHoverShowTimer);
+    if (hoverWarm(row.parentElement)) { showBreakdownHoverCard(row); return; }
+    breakdownHoverShowTimer = setTimeout(() => {
+        if (row.isConnected && row.matches(":hover")) showBreakdownHoverCard(row);
+    }, HOVER_CARD_DELAY);
+}
 
 function ensureBreakdownHoverCard() {
     if (!breakdownHoverCardNode || !breakdownHoverCardNode.isConnected) {
@@ -411,7 +401,7 @@ function ensureBreakdownHoverCard() {
             window.addEventListener("scroll", dismissBreakdownHoverCardOnScroll, true);
             window.addEventListener("resize", dismissBreakdownHoverCard);
             document.addEventListener("click", event => {
-                if (event.target.closest(".breakdown-scope-btn, .nav-item[data-page]")) dismissBreakdownHoverCard();
+                if (event.target.closest(".nav-item[data-page]")) dismissBreakdownHoverCard();
             });
             // Capture Escape and stop the fullscreen card handler from also
             // closing its card when the user only meant to dismiss this popup.
@@ -444,6 +434,7 @@ function breakdownPeriodLabel(breakdown, months, year) {
 }
 
 function showBreakdownHoverCard(row) {
+    clearTimeout(breakdownHoverShowTimer);
     const card = ensureBreakdownHoverCard();
     const { item, type, total, period, months, catId } = row._breakdownHover;
     if (breakdownHoverActiveRow && breakdownHoverActiveRow !== row) {
@@ -454,7 +445,7 @@ function showBreakdownHoverCard(row) {
     const share = total > 0 ? amount / total * 100 : 0;
     card.querySelector(".breakdown-hover-category").innerHTML = `${categoryIcon({ id: catId, name: item.name })}<strong>${escapeHtml(item.name)}</strong>`;
     card.querySelector(".breakdown-hover-period").textContent = period;
-    card.querySelector(".breakdown-hover-total").textContent = fmt2(amount);
+    card.querySelector(".breakdown-hover-total").textContent = fmt(amount);
     card.querySelector(".breakdown-hover-share").textContent = `${share.toLocaleString("fi-FI", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 
     const comparison = card.querySelector(".breakdown-hover-comparison");
@@ -477,7 +468,7 @@ function showBreakdownHoverCard(row) {
         const tone = difference === 0 ? "neutral"
             : (type === "income" ? difference > 0 : difference < 0) ? "good" : "bad";
         comparison.className = `breakdown-hover-comparison ${tone}`;
-        comparison.innerHTML = `<strong>${difference === 0 ? "At median" : `${difference > 0 ? "+" : "−"}${fmt2(Math.abs(difference))}`}</strong><span>${difference === 0 ? "" : direction}</span><em>${fmt2(median)} median</em>`;
+        comparison.innerHTML = `<strong>${difference === 0 ? "At median" : `${difference > 0 ? "+" : "−"}${fmt(Math.abs(difference))}`}</strong><span>${difference === 0 ? "" : direction}</span><em>${fmt(median)} median</em>`;
         label.textContent = "Compared with monthly median";
         note.textContent = median === 0
             ? "Six prior calendar months; a zero median can still include active months."
@@ -488,39 +479,46 @@ function showBreakdownHoverCard(row) {
     card.setAttribute("aria-hidden", "false");
     row.setAttribute("aria-describedby", card.id);
     positionBreakdownHoverCard(card, row);
+    hoverShown(row.parentElement);
     card.scrollTop = 0;
 }
 
 function positionBreakdownHoverCard(card, row) {
-    card.style.visibility = "hidden";
-    card.style.left = "12px";
-    card.style.top = "12px";
+    // offsetWidth/Height ignore the scale mid-animation; getBoundingClientRect would not.
     card.style.maxHeight = `${Math.max(0, window.innerHeight - 24)}px`;
     const rect = row.getBoundingClientRect();
-    const popup = card.getBoundingClientRect();
+    const popupWidth = card.offsetWidth, popupHeight = card.offsetHeight;
     const margin = 12;
-    const left = Math.max(margin, Math.min(rect.left, window.innerWidth - popup.width - margin));
+    let anchorX = rect.left;
+    if (breakdownPointerX !== null) anchorX = breakdownPointerX - 16;
+    else {
+        const fill = row.querySelector(".cat-bar-fill");
+        if (fill) anchorX = fill.getBoundingClientRect().right - 16;
+    }
+    const left = Math.max(margin, Math.min(anchorX, window.innerWidth - popupWidth - margin));
     const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - 10 - margin);
     const spaceAbove = Math.max(0, rect.top - 10 - margin);
-    const below = popup.height <= spaceBelow || spaceBelow >= spaceAbove;
+    const below = popupHeight <= spaceBelow || spaceBelow >= spaceAbove;
     // Keep long cards beside the row so their pointer surface cannot cover
     // the row's click target. Extra content scrolls inside the card.
     card.style.maxHeight = `${below ? spaceBelow : spaceAbove}px`;
-    const height = card.getBoundingClientRect().height;
+    const height = card.offsetHeight;
     const top = below ? rect.bottom + 10 : rect.top - height - 10;
-    card.style.left = `${left}px`;
-    card.style.top = `${Math.max(margin, top)}px`;
-    card.style.visibility = "visible";
+    const originX = breakdownPointerX !== null ? breakdownPointerX - left : undefined;
+    popShow(card, left, Math.max(margin, top), below ? "below" : "above", originX);
 }
 
 function dismissBreakdownHoverCard() {
     clearTimeout(breakdownHoverHideTimer);
+    clearTimeout(breakdownHoverShowTimer);
     if (breakdownHoverActiveRow) breakdownHoverActiveRow.removeAttribute("aria-describedby");
     breakdownHoverActiveRow = null;
-    if (breakdownHoverCardNode) {
-        breakdownHoverCardNode.hidden = true;
-        breakdownHoverCardNode.setAttribute("aria-hidden", "true");
-        breakdownHoverCardNode.style.visibility = "";
+    const card = breakdownHoverCardNode;
+    if (card) {
+        card.setAttribute("aria-hidden", "true");
+        // Stay in the layout while it fades; a quick re-show cancels this.
+        if (popHide(card, () => { card.hidden = true; })) hoverHidden();
+        else card.hidden = true;
     }
 }
 
@@ -531,6 +529,7 @@ function dismissBreakdownHoverCardOnScroll(event) {
 
 function scheduleBreakdownHoverCardDismissal() {
     clearTimeout(breakdownHoverHideTimer);
+    clearTimeout(breakdownHoverShowTimer);
     breakdownHoverHideTimer = setTimeout(() => {
         const row = breakdownHoverActiveRow;
         if (row && document.activeElement !== row && !row.matches(":hover") && !breakdownHoverCardNode?.matches(":hover")) {
@@ -591,10 +590,10 @@ function baselineMarks(item, max, type) {
     };
 }
 
-async function openCategoryDrilldown(catId, catName) {
+async function openCategoryDrilldown(catId, catName, months = []) {
     if (!catId) return;
     let url = `/api/transactions?category_ids=${catId}&sort=amount&dir=desc&per_page=500`;
-    if (breakdownMonths.length > 0) url += `&months=${breakdownMonths.join(",")}`;
+    if (months.length > 0) url += `&months=${months.join(",")}`;
     const data = await fetchAllDashboardTransactions(url);
     const rows = data.items || [];
     const total = data.sum_expense + data.sum_income;
@@ -687,6 +686,7 @@ async function openMonthDrilldown(month) {
 
 // cached top-5 data and selected category IDs
 let cachedTopExpenses = null;
+let drawnTrendsData = null;     // whichever data the chart last drew, top 5 or a pick
 let selectedTrendCatIds = null;
 
 function renderTrendsChart(data) {
@@ -696,6 +696,7 @@ function renderTrendsChart(data) {
 }
 
 function drawTrendsFromData(data) {
+    drawnTrendsData = data;
     const ctx = document.getElementById("chart-trends");
     if (charts.trends) charts.trends.destroy();
 
@@ -704,20 +705,13 @@ function drawTrendsFromData(data) {
         return;
     }
 
-    // Same precedence as filterData(): an explicit month pick beats the horizon
-    // buttons. A null horizon means the picker is driving, and must not fall
-    // through to the slice — parseInt(null) is NaN, and slice(-NaN) quietly
-    // hands back every month there has ever been while the rest of the page
-    // shows the two the user picked.
-    let months = [...new Set(data.trends.map(r => r.month))].sort();
-    if (selectedPeriods.size > 0) {
-        months = months.filter(m => selectedPeriods.has(m));
-    } else if (dashboardHorizon === "ytd") {
-        const year = new Date().getFullYear().toString();
-        months = months.filter(m => m.startsWith(year));
-    } else if (dashboardHorizon && dashboardHorizon !== "0") {
-        months = months.slice(-parseInt(dashboardHorizon));
-    }
+    // The months come from the card's own period. They are read from the
+    // monthly rows, so a month where none of these categories spent still gets
+    // its place on the axis; before those rows load, fall back to the data's.
+    const inPeriod = periodMonths(cardPeriods.trends);
+    const months = cachedMonthly.length
+        ? inPeriod
+        : [...new Set(data.trends.map(r => r.month))].sort();
 
     // Lines only — overlapping area fills turned to mud where series cross
     // (design #9). Line color = the category's stable identity color (#2),
@@ -767,7 +761,11 @@ function toggleTrendDropdown() {
     const dd = document.getElementById("trend-dropdown");
     const open = dd.style.display === "none";
     dd.style.display = open ? "block" : "none";
-    if (open) { populateTrendDropdown(); document.getElementById("trend-search").focus(); }
+    if (open) {
+        populateTrendDropdown();
+        openDropdownMenu(dd, document.getElementById("trend-selector-btn"));
+        document.getElementById("trend-search").focus({ preventScroll: true });
+    }
 }
 
 document.addEventListener("click", e => {
@@ -896,21 +894,14 @@ function toggleYear(year) {
 
 // ── Spending Heatmap ────────────────────────────────────────────────
 let heatmapYear = null;
+let heatmapYears = [];
 
-async function loadHeatmap() {
-    const sel = document.getElementById("heatmap-year-select");
-    if (!sel) return;
-    const yr = sel.value || "";
-    const url = yr ? `/api/dashboard/heatmap?year=${yr}` : "/api/dashboard/heatmap";
+async function loadHeatmap(year) {
+    const url = year ? `/api/dashboard/heatmap?year=${year}` : "/api/dashboard/heatmap";
     const data = await api(url);
-
-    if (data.available_years?.length) {
-        const cur = sel.value || data.year;
-        sel.innerHTML = data.available_years.map(y =>
-            `<option value="${y}" ${parseInt(cur) === y ? "selected" : ""}>${y}</option>`
-        ).join("");
-    }
     heatmapYear = data.year;
+    heatmapYears = (data.available_years || []).slice().sort((a, b) => a - b);
+    renderHeatmapYear(heatmapYears, heatmapYear);
     renderHeatmap(data);
 }
 

@@ -94,7 +94,7 @@ function recurringRow(i) {
         ? { fn: `deleteSubscription(${i.manual_id})`, title: "Remove this subscription" }
         : { fn: `dismissRecurring('${encodeURIComponent(i.signature || "")}')`, title: "Hide this series" };
     const move = i.signature
-        ? `<button class="recurring-hide recurring-move" title="Move to another group"
+        ? `<button class="recurring-hide recurring-move" title="Move to another group" aria-label="Move to another group"
               onclick="openMoveRecurring('${encodeURIComponent(i.signature)}')">⇄</button>`
         : "";
     return `<tr>
@@ -105,7 +105,7 @@ function recurringRow(i) {
         <td style="text-align:right;font-weight:600" title="Typical charge: ${fmt(i.avg_amount)}">${fmt(i.monthly_cost)}</td>
         <td>${nextDue}</td>
         <td><span class="recurring-badge ${s.cls}">${s.label}</span></td>
-        <td style="text-align:right;white-space:nowrap">${move}<button class="recurring-hide" title="${remove.title}"
+        <td style="text-align:right;white-space:nowrap">${move}<button class="recurring-hide" title="${remove.title}" aria-label="${remove.title}"
             onclick="${remove.fn}">✕</button></td>
     </tr>`;
 }
@@ -295,9 +295,8 @@ function renderRecurringHistory(months) {
             plugins: {
                 ...chartOptions().plugins,
                 tooltip: {
-                    ...chartOptions().plugins.tooltip,
                     callbacks: {
-                        label: c => ` ${fmt(c.parsed.y)}`,
+                        label: c => `Subscriptions: ${fmt(c.parsed.y)}`,
                         afterLabel: c => months[c.dataIndex].month === thisMonth
                             ? "  this month so far" : "",
                     },

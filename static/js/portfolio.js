@@ -20,7 +20,7 @@ const portfolioAllocationColor = (name, i) => {
     return mandates[name] || colors[hash % colors.length];
 };
 const portfolioEsc = value => typeof escapeHtml === "function" ? escapeHtml(value) : String(value ?? "");
-const portfolioMoney = value => value == null ? "—" : fmt2(Number(value));
+const portfolioMoney = value => value == null ? "—" : fmt(Number(value));
 const portfolioPercent = value => value == null ? "—" : `${(Number(value) * 100).toFixed(1)}%`;
 const portfolioRows = rows => Array.isArray(rows) ? rows : [];
 
@@ -86,7 +86,7 @@ function renderPortfolioValueChart() {
     if (!rows.length || typeof Chart === "undefined") return;
     charts.portfolioValue = new Chart(document.getElementById("chart-portfolio-value"), {
         type: "line", data: { labels: rows.map(r => r.date), datasets: [{ label: "Value", data: rows.map(r => r.value), borderColor: chartTheme().accent, backgroundColor: document.documentElement.getAttribute("data-theme") === "dark" ? rgbaVar("--accent", 0.14) : "rgba(10,132,255,.12)", fill: true, tension: .28, pointRadius: 2 }] },
-        options: { maintainAspectRatio: false, scales: { y: { ticks: { callback: v => fmt(v) }, grid: { color: chartTheme().grid } }, x: { grid: { display: false } } }, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => fmt2(c.raw) } } } }
+        options: { maintainAspectRatio: false, scales: { y: { ticks: { callback: v => fmt(v) }, grid: { color: chartTheme().grid } }, x: { grid: { display: false } } }, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `Value: ${fmt(c.raw)}` } } } }
     });
 }
 
@@ -100,7 +100,7 @@ function renderPortfolioAllocation() {
     if (!rows.length || typeof Chart === "undefined") return;
     charts.portfolioAllocation = new Chart(document.getElementById("chart-portfolio-allocation"), {
         type: "doughnut", data: { labels: rows.map(r => r.name), datasets: [{ data: rows.map(r => r.value), backgroundColor: rows.map((r, i) => portfolioAllocationColor(r.name, i)), borderWidth: 0 }] },
-        options: { maintainAspectRatio: false, cutout: "68%", plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `${c.label}: ${fmt2(c.raw)}` } } } }
+        options: { maintainAspectRatio: false, cutout: "68%", plugins: { legend: { display: false }, tooltip: { callbacks: { title: () => "", label: c => `${c.label}: ${fmt(c.raw)}` } } } }
     });
 }
 
@@ -131,7 +131,7 @@ function renderPortfolioHistory() {
     if (!rows.length || typeof Chart === "undefined") return;
     const names = [...new Set(rows.flatMap(r => portfolioRows(r.allocation?.[basis]).map(x => x.name)))];
     const datasets = names.map((name, i) => ({ label: name, data: rows.map(r => (portfolioRows(r.allocation?.[basis]).find(x => x.name === name)?.weight || 0) * 100), backgroundColor: portfolioAllocationColor(name, i), borderWidth: 0, fill: true, pointRadius: 0 }));
-    charts.portfolioHistory = new Chart(document.getElementById("chart-portfolio-history"), { type: "line", data: { labels: rows.map(r => r.date), datasets }, options: { maintainAspectRatio: false, scales: { y: { stacked: true, min: 0, max: 100, ticks: { callback: v => `${v}%` } }, x: { grid: { display: false } } }, plugins: { legend: { position: "bottom" } }, elements: { line: { tension: .2 } } } });
+    charts.portfolioHistory = new Chart(document.getElementById("chart-portfolio-history"), { type: "line", data: { labels: rows.map(r => r.date), datasets }, options: { maintainAspectRatio: false, scales: { y: { stacked: true, min: 0, max: 100, ticks: { callback: v => `${v}%` } }, x: { grid: { display: false } } }, plugins: { legend: { position: "bottom" }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.parsed.y.toFixed(1)}%` } } }, elements: { line: { tension: .2 } } } });
 }
 
 function renderPortfolioQuality() {

@@ -1,11 +1,46 @@
 """Spending categories: list, create, rename, delete (with reassignment)."""
 
+import re
+
 from flask import Blueprint, request, jsonify
+from ai.icon_suggest import model_icon
 from data import db
+from services import category_icons
 from data.schema import db_conn
 from core import current_user_id, bump_data_version
 
 bp = Blueprint("categories", __name__)
+
+_HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def _check_icon_and_color(data):
+    """An error response for a bad ``icon`` or ``color``, else None.
+
+    Both may be null (icon: pick automatically; color: the palette's).
+    """
+    icon = data.get("icon")
+    if icon is not None and icon not in category_icons.ICONS:
+        return jsonify({"error": f"Unknown icon {icon!r}"}), 400
+    color = data.get("color")
+    if color is not None and not (isinstance(color, str) and _HEX_COLOR.match(color)):
+        return jsonify({"error": "color must be #rrggbb or null"}), 400
+    return None
+
+
+@bp.route("/api/categories/suggest-icon", methods=["POST"])
+def suggest_icon():
+    """Which icon fits a category name: keyword, then the local model, then a default."""
+    data = request.get_json(silent=True) or {}
+    name = str(data.get("name") or "").strip()
+    icon = category_icons.keyword_icon(name) if name else None
+    if icon:
+        return jsonify({"icon": icon, "source": "keyword"})
+    if name:
+        icon = model_icon(name, category_icons.icon_names())
+        if icon:
+            return jsonify({"icon": icon, "source": "model"})
+    return jsonify({"icon": category_icons.FALLBACK, "source": "fallback"})
 
 
 @bp.route("/api/categories")
@@ -35,11 +70,14 @@ def get_categories():
 def create_category():
     uid = current_user_id()
     data = request.json
+    bad = _check_icon_and_color(data)
+    if bad:
+        return bad
     with db_conn() as conn:
         cursor = conn.execute(
-            "INSERT INTO categories (user_id, name, type, is_default, color) "
-            "VALUES (%s, %s, %s, 0, %s) RETURNING id",
-            (uid, data["name"], data["type"], data.get("color")),
+            "INSERT INTO categories (user_id, name, type, is_default, color, icon) "
+            "VALUES (%s, %s, %s, 0, %s, %s) RETURNING id",
+            (uid, data["name"], data["type"], data.get("color"), data.get("icon")),
         )
         new_id = cursor.fetchone()["id"]
         cat = conn.execute(
@@ -53,6 +91,9 @@ def create_category():
 def update_category(cat_id):
     uid = current_user_id()
     data = request.json
+    bad = _check_icon_and_color(data)
+    if bad:
+        return bad
     # Partial update: only fields present in the body change. "color": null
     # clears a stored color (falls back to the palette-derived one).
     sets, params = [], []
@@ -60,6 +101,8 @@ def update_category(cat_id):
         sets.append("name = %s"); params.append(data["name"])
     if "color" in data:
         sets.append("color = %s"); params.append(data["color"])
+    if "icon" in data:
+        sets.append("icon = %s"); params.append(data["icon"])
     if not sets:
         return jsonify({"error": "Nothing to update"}), 400
     with db_conn() as conn:
