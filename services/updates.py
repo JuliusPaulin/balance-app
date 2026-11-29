@@ -20,6 +20,10 @@ import config
 
 
 MAIN_THREAD_TIMEOUT = 5.0
+# The quiet probe: first one shortly after launch (the window has to be up and
+# Sparkle started), then every six hours for as long as the app stays open.
+PROBE_FIRST_DELAY = 20.0
+PROBE_INTERVAL = 6 * 60 * 60.0
 _UNAVAILABLE_MESSAGE = (
     "Automatic updates are available only in the packaged macOS desktop app."
 )
@@ -251,6 +255,27 @@ class NativeUpdateManager:
 
         self._main_dispatch(start)
 
+    def probe(self) -> bool:
+        """Ask Sparkle, with no window, whether a newer version exists.
+
+        The answer arrives through the delegate callbacks that already feed
+        `state`, so `status()` reports it. Skipped (False) while a session is
+        running, when the user turned automatic checks off, or when this
+        Sparkle has no information-only probe.
+        """
+        def start():
+            if not self.updater.automaticallyChecksForUpdates():
+                return False
+            if self.updater.sessionInProgress() or not self.updater.canCheckForUpdates():
+                return False
+            probe = getattr(self.updater, "checkForUpdateInformation", None)
+            if probe is None:
+                return False
+            probe()
+            return True
+
+        return bool(self._main_dispatch(start))
+
     def set_preferences(self, preferences: dict):
         def apply():
             old_checks = bool(self.updater.automaticallyChecksForUpdates())
@@ -291,6 +316,50 @@ class NativeUpdateManager:
                     "Sparkle could not apply the requested update preferences.") from exc
 
         self._main_dispatch(apply)
+
+
+class ProbeScheduler:
+    """Run `manager.probe()` after a delay, then on a fixed interval.
+
+    Timers are daemon threads, so they never hold the app open. A failed probe
+    is logged and the next one still runs.
+    """
+
+    def __init__(self, manager, first_delay: float = PROBE_FIRST_DELAY,
+                 interval: float = PROBE_INTERVAL, timer_factory=threading.Timer):
+        self.manager = manager
+        self.first_delay = first_delay
+        self.interval = interval
+        self._timer_factory = timer_factory
+        self._timer = None
+        self._stopped = False
+        self._lock = threading.Lock()
+
+    def start(self):
+        self._arm(self.first_delay)
+
+    def stop(self):
+        with self._lock:
+            self._stopped = True
+            if self._timer is not None:
+                self._timer.cancel()
+
+    def _arm(self, delay: float):
+        with self._lock:
+            if self._stopped:
+                return
+            timer = self._timer_factory(delay, self._tick)
+            timer.daemon = True
+            self._timer = timer
+        timer.start()
+
+    def _tick(self):
+        try:
+            self.manager.probe()
+        except Exception as exc:
+            print(f"[balance] Sparkle background probe failed: {exc}")
+        finally:
+            self._arm(self.interval)
 
 
 def _queue_on_main(function):
@@ -427,6 +496,7 @@ _manager = None
 _initialization_attempted = False
 _initialization_lock = threading.RLock()
 _initialization_message: str | None = None
+_probe_scheduler: ProbeScheduler | None = None
 
 
 def initialize_native_updater(cleanup=None):
@@ -465,6 +535,9 @@ def initialize_native_updater(cleanup=None):
         print(f"[balance] Sparkle updater could not start: {exc}")
         return None
 
+    global _probe_scheduler
+    _probe_scheduler = ProbeScheduler(manager)
+    _probe_scheduler.start()
     return manager
 
 

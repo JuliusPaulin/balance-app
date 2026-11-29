@@ -292,15 +292,14 @@ document.querySelectorAll(".nav-item[data-page]").forEach(btn => {
         switch (btn.dataset.page) {
             case "dashboard": loadDashboard(); break;
             case "transactions": loadTransactions(); break;
-            case "categories": loadCategories(); break;
             case "trends": loadTrends(); break;
-            case "subscriptions": loadRecurring(); break;
             case "reports": loadReport(); break;
             case "networth": loadNetWorth(); break;
             case "planning": loadPlanning(); break;
             case "portfolio": loadPortfolio(); break;
             case "import": loadBankStatus(); loadImportHistory(); break;
-            case "settings": loadUpdatesSettings(); break;
+            // Categories and merchant rules live in Settings now.
+            case "settings": loadUpdatesSettings(); loadCategories(); break;
         }
 
         // Tapping a nav tab closes the mobile drawer (no-op on desktop).
@@ -717,9 +716,8 @@ function rerenderActivePage() {
     switch (active) {
         case "dashboard":    loadDashboard();    break;
         case "transactions": loadTransactions(); break;
-        case "categories":   loadCategories();   break;
+        case "settings":     loadCategories();   break;
         case "trends":       loadTrends();       break;
-        case "subscriptions": loadRecurring();   break;
         case "reports":      loadReport();       break;
         case "networth":     loadNetWorth();     break;
         case "planning":     loadPlanning();     break;

@@ -41,6 +41,7 @@ function formatUpdateCheckTime(value) {
 
 function renderUpdatesSettings() {
     const state = updatesState;
+    applyUpdateNotice(state);
     const version = document.getElementById("updates-version");
     const status = document.getElementById("updates-status");
     const statusText = document.getElementById("updates-status-text");
@@ -93,6 +94,7 @@ function mergeUpdatesState(data) {
     const fields = [
         "available", "version", "automatic_checks", "automatic_installation",
         "can_check", "checking", "last_check", "message",
+        "update_available", "available_version",
     ];
     const next = { ...(updatesState || {}) };
     let changed = false;
@@ -245,6 +247,91 @@ document.addEventListener("visibilitychange", () => {
     loadUpdatesSettings();
 });
 
+// ── Update notice ─────────────────────────────────────────────────────
+// The packaged app probes Sparkle quietly (services/updates.py) and /api/updates
+// reports what it found. This asks at start-up and every six hours, and shows a
+// pill above "Balance AI" plus a dot on Settings when a version is waiting.
+// Source runs and plain browsers answer "unavailable": nothing shows, nothing
+// is logged. The × hides the notice until the next version.
+const UPDATE_NOTICE_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const UPDATE_NOTICE_WARMUP_MS   = 30 * 1000;   // the first probe runs ~20s after launch
+const UPDATE_NOTICE_WARMUP_TRIES = 10;
+const UPDATE_DISMISSED_KEY = "balance.updateDismissed";
+let updateNoticeVersion = null;
+let updateNoticeTimer = null;
+let updateNoticeTries = 0;
+
+function dismissedUpdateVersion() {
+    try { return localStorage.getItem(UPDATE_DISMISSED_KEY); } catch (e) { return null; }
+}
+
+function applyUpdateNotice(state) {
+    const found = state && state.available === true && state.update_available === true &&
+        state.available_version ? String(state.available_version) : null;
+    updateNoticeVersion = found;
+    const show = !!found && dismissedUpdateVersion() !== found;
+    const pill = document.getElementById("update-pill");
+    const dot  = document.getElementById("settings-update-dot");
+    if (pill) {
+        pill.hidden = !show;
+        const text = document.getElementById("update-pill-text");
+        if (text && found) text.textContent = `Update to ${found}`;
+    }
+    if (dot) dot.hidden = !show;
+}
+
+function dismissUpdateNotice() {
+    if (updateNoticeVersion) {
+        try { localStorage.setItem(UPDATE_DISMISSED_KEY, updateNoticeVersion); } catch (e) { /* private mode */ }
+    }
+    applyUpdateNotice(updatesState || { available: false });
+}
+
+// Sparkle's own user-initiated flow, the same call the Updates card makes. It
+// shows Sparkle's install dialog.
+async function startUpdateFromPill() {
+    try {
+        await api("/api/updates/check", { method: "POST" });
+    } catch (error) {
+        toast(`Couldn't start the update: ${error.message}`);
+    }
+}
+
+async function refreshUpdateNotice() {
+    let data = null;
+    try {
+        // Plain fetch: a quiet background question must not raise the loading
+        // overlay or a toast if it fails.
+        const res = await fetch("/api/updates", { cache: "no-store" });
+        if (res.ok) data = await res.json();
+    } catch (e) { /* offline: nothing to say */ }
+    if (data && data.available === true) {
+        updatesState = { ...(updatesState || {}), ...data };
+        applyUpdateNotice(data);
+    } else {
+        applyUpdateNotice(null);
+    }
+    return data;
+}
+
+// Ask now, and again every six hours. Until the app's first probe has answered
+// (update_available is null) ask again every 30s, ten times at most.
+async function pollUpdateNotice() {
+    clearTimeout(updateNoticeTimer);
+    const data = await refreshUpdateNotice();
+    let delay = UPDATE_NOTICE_INTERVAL_MS;
+    if (data && data.available === true && data.update_available === null &&
+        updateNoticeTries < UPDATE_NOTICE_WARMUP_TRIES) {
+        updateNoticeTries += 1;
+        delay = UPDATE_NOTICE_WARMUP_MS;
+    }
+    updateNoticeTimer = setTimeout(pollUpdateNotice, delay);
+}
+
+function startUpdateNotice() {
+    pollUpdateNotice();
+}
+
 // ── Import currency ──────────────────────────────────────────────────
 async function loadImportCurrency() {
     const data = await api("/api/import/preferences");
@@ -322,12 +409,12 @@ const GUIDE_SLIDES = [
     {
         title: "Categories & Merchant Rules",
         icon: `<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.5"><path d="M7 7h.01M7 3h5a1.99 1.99 0 011.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.99 1.99 0 013 12V7a4 4 0 014-4z"/></svg>`,
-        body: "Go to <strong>Categories</strong> to manage your expense and income groups. <em>Merchant Rules</em> automatically assign a category to a store — so \"K-Market\" always maps to Groceries. Press <strong>Rebuild rules</strong> to regenerate them from your transaction history (this also happens automatically after each import).",
+        body: "Go to <strong>Settings → Categories</strong> to manage your expense and income groups. <em>Merchant Rules</em> automatically assign a category to a store — so \"K-Market\" always maps to Groceries. Press <strong>Rebuild rules</strong> to regenerate them from your transaction history (this also happens automatically after each import).",
     },
     {
         title: "Dashboard & Trends",
         icon: `<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.5"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>`,
-        body: "The <strong>Dashboard</strong> gives you a monthly overview — expenses vs income, top categories, and daily totals. Click any bar in the category chart to drill into individual transactions. <strong>Trends</strong> lets you compare categories across months.",
+        body: "The <strong>Dashboard</strong> gives you a monthly overview — expenses vs income, top categories, and daily totals. Click any bar in the category chart to drill into individual transactions. <strong>Trends</strong> opens on all your spending and narrows to one category; its <strong>Subscriptions</strong> view lists your recurring charges.",
     },
     {
         title: "Reports",

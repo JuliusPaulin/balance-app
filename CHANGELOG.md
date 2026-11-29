@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.20.0
+
+Balance tells you when a new version is out. A quiet pill at the bottom of the sidebar says "Update to" the new version, and Settings gets a small dot. Click the pill to install it, or close it until the next version. Balance checks shortly after it opens and then every six hours.
+
+Trends opens on all your spending instead of an empty page. A Categories card lists your top spending categories, each with a line over the last 12 full months, the total and the change from the period before. Click one to narrow every chart to that category. Subscriptions has moved into Trends, beside Spending.
+
+Categories and their merchant rules have moved into Settings, below the general settings. Each category list scrolls on its own, and each card has its own Add button. The shortcuts now run from ⌘1 to ⌘8, and Portfolio has one.
+
 ## 1.19.0
 
 Balance AI opens from a bar at the top of every page. Click it or press ⌘L, and the chat drops down under it. It is centred and grows with the window up to a set width. Esc or a click outside closes it, and the conversation stays for next time. ⌘1 to ⌘9 switch tabs and ⌘, opens Settings. Hold ⌘ to see the shortcuts beside each tab.
