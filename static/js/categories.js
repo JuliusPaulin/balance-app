@@ -83,6 +83,10 @@ function openCatColorPicker(catId, anchor) {
     setTimeout(() => document.addEventListener("click", function close(e) {
         if (!pop.contains(e.target)) { pop.remove(); document.removeEventListener("click", close); }
     }), 0);
+    // The list scrolls under the anchor now; the popover is fixed to the body,
+    // so it closes rather than float away from its row.
+    document.querySelectorAll(".cat-list-scroll").forEach(el =>
+        el.addEventListener("scroll", () => pop.remove(), { once: true }));
 }
 
 async function setCategoryColor(catId, color) {

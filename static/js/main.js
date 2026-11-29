@@ -44,6 +44,26 @@ async function init() {
     injectFullscreenButtons();
     initChat();
     handleBankReturn();
+    handleHashRoute();
+    window.addEventListener("hashchange", handleHashRoute);
+    startUpdateNotice();
+}
+
+// Pages that moved: Categories is a section of Settings, Subscriptions a view of
+// Trends. Old links and bookmarks (#categories, #subscriptions) still land there.
+function handleHashRoute() {
+    const name = (window.location.hash || "").replace(/^#/, "").split(/[?&]/)[0];
+    const go = page => document.querySelector(`.nav-item[data-page="${page}"]`)?.click();
+    if (name === "categories") {
+        go("settings");
+        document.getElementById("settings-categories")?.scrollIntoView({ block: "start" });
+    } else if (name === "subscriptions") {
+        setTrendsView("subscriptions", false);   // the nav click loads it
+        go("trends");
+    } else {
+        return;
+    }
+    history.replaceState(null, "", window.location.pathname);
 }
 
 // What each /#import?bank=<reason> code from the server means to the user.

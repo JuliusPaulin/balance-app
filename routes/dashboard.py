@@ -454,6 +454,17 @@ def trends_category():
         return jsonify({"error": "category_ids must be integers"}), 400
     months_back = request.args.get("months", type=int, default=12)
 
+    # `all=expense` is every expense category: the Trends page opens on it.
+    # The server resolves it so the page does not need the category list first.
+    all_expense = request.args.get("all") == "expense"
+    if all_expense:
+        with db_conn() as conn:
+            cat_ids = [r["id"] for r in conn.execute(
+                "SELECT id FROM categories WHERE user_id = %s AND type = 'expense'",
+                [uid]).fetchall()]
+        if not cat_ids:
+            return jsonify({"error": "category not found"}), 404
+
     if not cat_ids:
         return jsonify({"error": "category_ids required"}), 400
 
@@ -482,7 +493,9 @@ def trends_category():
         if not cats:
             return jsonify({"error": "category not found"}), 404
 
-        if len(cats) == 1:
+        if all_expense:
+            category = {"id": None, "name": "All spending", "type": "expense", "all": True}
+        elif len(cats) == 1:
             category = dict(cats[0])
         else:
             names    = " + ".join(c["name"] for c in cats[:3])
@@ -552,3 +565,97 @@ def trends_category():
             "months_with_data": sum(1 for r in monthly_list if r["count"] > 0),
         },
     })
+
+
+def _shift_month(year, month, delta):
+    """(year, month) moved by `delta` months."""
+    index = year * 12 + (month - 1) + delta
+    return index // 12, index % 12 + 1
+
+
+@bp.route("/api/trends/categories")
+def trends_categories():
+    """The top expense categories over a range, for the Trends overview card.
+
+    Each row carries the range total (partial current month included, as the
+    stat cards do), `previous_total` and `change_pct` (the last N complete
+    months against the N before them; None when that was zero, or when the
+    range is "all"), and the last 12 complete months as a sparkline (the current month is left
+    out of it; the total and change still count it, as the stat cards do). The browser only draws.
+    """
+    uid         = current_user_id()
+    months_back = request.args.get("months", type=int, default=12)
+    limit       = max(1, min(request.args.get("limit", type=int, default=8), 50))
+
+    now_y, now_m = datetime.now().year, datetime.now().month
+    current_ym   = f"{now_y:04d}-{now_m:02d}"
+
+    # The sparkline ends at the last COMPLETE month: the current one is still
+    # filling, and drawing it made every line fall off a cliff at the end.
+    spark_months = []
+    for i in range(12, 0, -1):
+        y, m = _shift_month(now_y, now_m, -i)
+        spark_months.append(f"{y:04d}-{m:02d}")
+
+    if months_back > 0:
+        # The total uses the window the stat cards use: months_back months back
+        # through now, partial current month included.
+        y, m = _shift_month(now_y, now_m, -months_back)
+        from_ym = f"{y:04d}-{m:02d}"
+        # The change compares complete months only: the last N complete months
+        # against the N before them, so a thin current month cannot skew it.
+        y, m = _shift_month(now_y, now_m, -months_back)
+        recent_from = f"{y:04d}-{m:02d}"                  # N complete months...
+        y, m = _shift_month(now_y, now_m, -2 * months_back)
+        prev_from = f"{y:04d}-{m:02d}"                    # ...and the N before
+        floor_ym = min(prev_from, spark_months[0])
+    else:
+        from_ym = recent_from = prev_from = None
+        floor_ym = None
+
+    with db_conn() as conn:
+        params = [uid]
+        floor_cond = ""
+        if floor_ym:
+            floor_cond = "AND substr(t.date, 1, 7) >= %s"
+            params.append(floor_ym)
+        rows = conn.execute(f"""
+            SELECT c.id AS category_id, c.name AS name,
+                   substr(t.date, 1, 7) AS month, SUM(t.amount) AS total
+            FROM transactions t
+            JOIN categories c ON t.category_id = c.id
+            WHERE t.user_id = %s AND c.type = 'expense' {floor_cond}
+            GROUP BY c.id, c.name, substr(t.date, 1, 7)
+        """, params).fetchall()
+
+    by_cat = {}
+    for r in rows:
+        entry = by_cat.setdefault(
+            r["category_id"], {"name": r["name"], "months": {}})
+        entry["months"][r["month"]] = float(r["total"] or 0)
+
+    items = []
+    for cat_id, entry in by_cat.items():
+        mo = entry["months"]
+        if months_back > 0:
+            total = sum(v for k, v in mo.items() if from_ym <= k <= current_ym)
+            recent = sum(v for k, v in mo.items() if recent_from <= k < current_ym)
+            prev = sum(v for k, v in mo.items() if prev_from <= k < recent_from)
+            change = round((recent - prev) / prev * 100, 1) if prev > 0 else None
+        else:
+            total = sum(v for k, v in mo.items() if k <= current_ym)
+            prev, change = None, None
+        if total <= 0:
+            continue
+        items.append({
+            "category_id": cat_id,
+            "name": entry["name"],
+            "total": total,
+            "previous_total": prev,
+            "change_pct": change,
+            "sparkline": [mo.get(k, 0.0) for k in spark_months],
+        })
+
+    items.sort(key=lambda i: i["total"], reverse=True)
+    return jsonify({"months": months_back, "items": items[:limit],
+                    "spark_months": spark_months})

@@ -1,6 +1,8 @@
 // Balance — trends.js
 //
-// The Trends page: the category picker, its charts and its drilldowns.
+// The Trends page: Spending (All spending first, then one category) and the
+// Subscriptions view. The picker, the Categories overview card, the charts and
+// their drilldowns.
 //
 // One of the ordered classic scripts index.html loads. They share one global
 // scope on purpose: index.html wires ~95 inline handlers straight to these
@@ -15,6 +17,13 @@ let trendsForecastAllData = null;
 let trendsForecastKey     = null;
 let trendsTopTxItems      = [];
 let trendsTopTxSort       = { col: "amount", dir: "desc" };
+let trendsView            = "spending";   // "spending" | "subscriptions"
+
+// No category picked means All spending: every expense category. The two
+// helpers say so in each endpoint's own words.
+function trendsIsAll()    { return !trendsSelectedCatIds.length; }
+function trendsCatQuery() { return trendsIsAll() ? "all=expense" : `category_ids=${trendsSelectedCatIds.join(",")}`; }
+function trendsTxFilter() { return trendsIsAll() ? "type=expense" : `category_ids=${trendsSelectedCatIds.join(",")}`; }
 
 // ── Trends category multi-select ─────────────────────────────────────
 function toggleTrendsCatDropdown() {
@@ -46,15 +55,53 @@ async function applyTrendsCats() {
     const checked = [...document.querySelectorAll(".trends-cat-opt input:checked")];
     trendsSelectedCatIds = checked.map(cb => parseInt(cb.value));
     document.getElementById("trends-cat-dropdown").style.display = "none";
-    const btnSpan = document.getElementById("trends-cat-btn").querySelector("span");
-    if (!trendsSelectedCatIds.length) {
-        btnSpan.textContent = "Select categories…";
-    } else if (trendsSelectedCatIds.length === 1) {
-        btnSpan.textContent = checked[0].closest(".trends-cat-opt").dataset.name;
-    } else {
-        btnSpan.textContent = `${trendsSelectedCatIds.length} categories`;
-    }
+    syncTrendsPicker();
     await loadTrendsData();
+}
+
+// Back to every expense category.
+async function showAllSpending() {
+    trendsSelectedCatIds = [];
+    document.getElementById("trends-cat-dropdown").style.display = "none";
+    syncTrendsPicker();
+    await loadTrendsData();
+}
+
+// A row of the Categories card narrows the page to that category.
+async function selectTrendsCategory(id) {
+    trendsSelectedCatIds = [id];
+    syncTrendsPicker();
+    await loadTrendsData();
+}
+
+// The button's words, the ticks in the list and the "← All spending" link all
+// read trendsSelectedCatIds, so they cannot disagree with the charts.
+function syncTrendsPicker() {
+    const ids = trendsSelectedCatIds;
+    document.querySelectorAll(".trends-cat-opt input").forEach(cb => {
+        cb.checked = ids.includes(parseInt(cb.value));
+    });
+    let label = "All spending";
+    if (ids.length === 1) label = (catById(ids[0]) || {}).name || "1 category";
+    else if (ids.length > 1) label = `${ids.length} categories`;
+    document.getElementById("trends-cat-btn").querySelector("span").textContent = label;
+    document.getElementById("trends-all-opt").classList.toggle("selected", !ids.length);
+    document.getElementById("trends-back-all").hidden = !ids.length || trendsView !== "spending";
+}
+
+function setTrendsView(view, load = true) {
+    trendsView = view === "subscriptions" ? "subscriptions" : "spending";
+    const subs = trendsView === "subscriptions";
+    document.querySelectorAll("#trends-view-seg .seg-btn").forEach(b =>
+        b.classList.toggle("active", b.dataset.view === trendsView));
+    document.getElementById("trends-view-spending").style.display = subs ? "none" : "";
+    document.getElementById("trends-view-subscriptions").style.display = subs ? "" : "none";
+    document.getElementById("trends-spending-controls").style.display = subs ? "none" : "flex";
+    document.getElementById("trends-cat-dropdown").style.display = "none";
+    syncTrendsPicker();
+    if (!load) return;
+    if (subs) loadRecurring();
+    else loadTrendsData();
 }
 
 async function loadTrends() {
@@ -74,7 +121,105 @@ async function loadTrends() {
         };
         opts.innerHTML = makeSection("Expenses", expense) + makeSection("Income", income);
     }
-    loadTrendsData();
+    setTrendsView(trendsView);
+}
+
+// ── Categories overview (All spending only) ───────────────────────────
+function trendsSparkline(values) {
+    const w = 96, h = 26, pad = 2;
+    const max = Math.max(...values, 1);
+    const step = (w - 2 * pad) / Math.max(values.length - 1, 1);
+    const pts = values.map((v, i) =>
+        `${(pad + i * step).toFixed(1)},${(h - pad - (v / max) * (h - 2 * pad)).toFixed(1)}`).join(" ");
+    return `<svg class="trends-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true" focusable="false">` +
+        `<polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+// Spending: up is red, down is green. The server did the arithmetic.
+function trendsChangeCell(pct) {
+    if (pct === null || pct === undefined) {
+        return `<span class="trends-cat-change is-flat" title="No earlier period to compare">—</span>`;
+    }
+    const rounded = Math.round(pct);
+    if (rounded === 0) return `<span class="trends-cat-change is-flat">0%</span>`;
+    const up   = rounded > 0;
+    const text = `${up ? "▲" : "▼"} ${Math.min(Math.abs(rounded), 999)}%${Math.abs(rounded) > 999 ? "+" : ""}`;
+    return `<span class="trends-cat-change ${up ? "is-up" : "is-down"}">${text}</span>`;
+}
+
+function renderTrendsCategoriesCard(data) {
+    const list = document.getElementById("trends-categories-list");
+    const note = document.getElementById("trends-categories-note");
+    const items = (data && data.items) || [];
+    note.textContent = "";
+    if (!items.length) {
+        list.innerHTML = '<div style="text-align:center;padding:24px;color:var(--text-tertiary);font-size:13px">No spending in this range</div>';
+        return;
+    }
+    const head = `<div class="trends-cat-head" aria-hidden="true"><span></span><span>Last 12 months</span><span>Total</span><span>vs previous</span></div>`;
+    list.innerHTML = head + items.map(i => `
+        <button type="button" class="trends-cat-row" onclick="selectTrendsCategory(${i.category_id})" title="Show ${escapeHtml(i.name)} only">
+            <span class="trends-cat-name">${categoryIcon({ id: i.category_id, name: i.name })}<span>${escapeHtml(i.name)}</span></span>
+            ${trendsSparkline(i.sparkline)}
+            <span class="trends-cat-total amount">${fmt(i.total)}</span>
+            ${trendsChangeCell(i.change_pct)}
+        </button>`).join("");
+}
+
+async function loadTrendsCategoriesCard() {
+    const card = document.getElementById("trends-categories-card");
+    card.style.display = trendsIsAll() ? "" : "none";
+    if (!trendsIsAll()) return;
+    renderTrendsCategoriesCard(await api(`/api/trends/categories?months=${trendsPeriod}&limit=8`));
+}
+
+async function setTrendsPeriod(p) {
+    trendsPeriod = p;
+    document.querySelectorAll(".trends-period-btn").forEach(b =>
+        b.classList.toggle("active", parseInt(b.dataset.period) === p));
+    await loadTrendsData();
+}
+
+async function setTrendsTopTxPeriod(p) {
+    trendsTopTxPeriod = p;
+    document.querySelectorAll(".trends-toptx-btn").forEach(b =>
+        b.classList.toggle("active", parseInt(b.dataset.period) === p));
+    await loadTrendsTopTx();
+}
+
+async function loadTrendsData() {
+    if (trendsView !== "spending") return;
+    const query = trendsCatQuery();
+    const [data] = await Promise.all([
+        api(`/api/trends/category?${query}&months=${trendsPeriod}`),
+        loadTrendsCategoriesCard(),
+    ]);
+    trendsCachedData = data;
+
+    const fkey = trendsIsAll() ? "all" : JSON.stringify([...trendsSelectedCatIds].sort());
+    if (fkey !== trendsForecastKey) {
+        trendsForecastAllData = await api(`/api/trends/category?${query}&months=0`);
+        trendsForecastKey     = fkey;
+    }
+
+    renderTrendsStatCards(data);
+    renderTrendsMonthlyChart(data);
+    renderTrendsMomChart(data);
+    renderTrendsMerchants(data);
+    renderTrendsFreqChart(data);
+    renderTrendsForecast(trendsForecastAllData);
+    await loadTrendsTopTx();
+}
+
+async function loadTrendsTopTx() {
+    let url = `/api/transactions?${trendsTxFilter()}&sort=amount&dir=desc&per_page=25`;
+    if (trendsTopTxPeriod > 0) {
+        const d = new Date();
+        d.setMonth(d.getMonth() - trendsTopTxPeriod);
+        url += `&date_from=${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-01`;
+    }
+    const data = await api(url);
+    renderTrendsTopTx(data ? data.items : []);
 }
 
 // ── Shared drilldown modal ────────────────────────────────────────────
@@ -112,13 +257,13 @@ function openTrendsDrilldownModal(title, rows, serverTotal = null, serverCount =
 }
 
 async function openTrendsMonthDrilldown(month) {
-    const res     = await fetchAllTrendsTransactions(`/api/transactions?category_ids=${trendsSelectedCatIds.join(",")}&month=${month}&sort=amount&dir=desc&per_page=500`);
+    const res     = await fetchAllTrendsTransactions(`/api/transactions?${trendsTxFilter()}&month=${month}&sort=amount&dir=desc&per_page=500`);
     const catName = trendsCachedData ? trendsCachedData.category.name : "Category";
     openTrendsDrilldownModal(`${catName} — ${monthLabelFull(month)}`, res.items || [], res.sum_expense + res.sum_income, res.total);
 }
 
 async function openTrendsMerchantDrilldown(store) {
-    let url = `/api/transactions?category_ids=${trendsSelectedCatIds.join(",")}&q=${encodeURIComponent(store)}&sort=amount&dir=desc&per_page=500`;
+    let url = `/api/transactions?${trendsTxFilter()}&q=${encodeURIComponent(store)}&sort=amount&dir=desc&per_page=500`;
     if (trendsPeriod > 0) {
         const d = new Date();
         d.setMonth(d.getMonth() - trendsPeriod);
@@ -332,8 +477,8 @@ function renderTrendsMerchants(data) {
     container.innerHTML = data.top_merchants.map(m => {
         const width = Math.max(2, (m.total / max) * 100).toFixed(1);
         const safe  = escapeHtml(JSON.stringify(String(m.store)));
-        return `<div class="cat-bar-row" style="cursor:pointer" title="Click to view transactions" onclick="openTrendsMerchantDrilldown(${safe})">
-            <div class="cat-bar-label" title="${escapeHtml(m.store)}">${escapeHtml(m.store)}</div>
+        return `<div class="cat-bar-row cat-bar-row--plain" style="cursor:pointer" title="Click to view transactions" onclick="openTrendsMerchantDrilldown(${safe})">
+            <div class="cat-bar-label"><span class="cat-bar-name" title="${escapeHtml(m.store)}">${escapeHtml(m.store)}</span></div>
             <div class="cat-bar-track"><div class="cat-bar-fill" style="width:${width}%;background:${rgbaVar("--accent", 0.55)}"></div></div>
             <div class="cat-bar-amount">${fmt(m.total)} <span class="cat-bar-pct-inline">· ${m.count}×</span></div>
         </div>`;
@@ -405,6 +550,7 @@ function renderTrendsForecast(data) {
     if (charts.trendsForecast) charts.trendsForecast.destroy();
     const ctx  = document.getElementById("chart-trends-forecast");
     const hist = trimTrailingZeros(data.monthly);
+    if (!hist.length) return;
     const totals = hist.map(r => r.total);
     const n = totals.length;
     const { slope, intercept } = linReg(totals);
