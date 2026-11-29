@@ -10,7 +10,6 @@ import os
 import re
 from types import SimpleNamespace
 
-import pytest
 
 import ai.icon_suggest as icon_suggest
 from data import db
