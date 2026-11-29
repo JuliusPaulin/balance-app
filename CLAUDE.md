@@ -118,7 +118,8 @@ area per file, loaded in order by `index.html`.
 | File | Covers |
 |------|--------|
 | `core.js` | the plumbing every area shares: `api()`, the CSRF fetch wrapper, the loading overlay, `toast()`, `confirmDialog()`, navigation, theme, chart theming, the category palette, `fmt()`, card fullscreen |
-| `categories.js` | the Categories tab |
+| `category-icons.js` | **generated** — the Lucide icon set (`CATEGORY_ICONS`), built by `scripts/build_category_icons.py`; loaded before `core.js` |
+| `categories.js` | the Categories tab, and the Add/Edit Category modal (icon, colour) |
 | `merchant-rules.js` | the store-name patterns |
 | `transactions.js` | the list, the filter rail, the facet counts |
 | `import.js` | CSV + bank import, the review ledger, the category picker, bulk select, split, import history |
@@ -213,7 +214,7 @@ shows the right drill-down under the wrong total.
 | Table | Key fields |
 |-------|-----------|
 | `transactions` | id, date, store, category_id (FK), amount, type (expense/income), import_batch_id (FK, nullable — the import that created it, NULL if typed by hand or imported before the column) |
-| `categories` | id, name, type, is_default |
+| `categories` | id, name, type, is_default, color (nullable), icon (nullable Lucide name; NULL = pick from the name) |
 | `merchant_rules` | id, pattern, category_id (FK), match_type (exact/contains/smart) |
 | `import_staging` | id, date, store, suggested_category, amount, type, confirmed, final_category_id, import_batch_id |
 | `import_batches` | id, filename, imported_at, status (pending/completed/undone) |
@@ -272,6 +273,19 @@ so nothing opens, nothing closes, and the table never moves.
 
 ### Categories
 - CRUD with reassignment of transactions on delete
+- **Icons** are Lucide (ISC, `licences/Lucide-ISC.txt`), about 190 of them,
+  built once by `scripts/build_category_icons.py` into
+  `static/icons/category-icons.json` (read by the server) and
+  `static/js/category-icons.js` (read by the browser). The app never fetches
+  them at run time. A category's icon is its stored `icon`, else the one its
+  name points to, else `circle-ellipsis`. A name is placed by keyword first
+  (`services/category_icons.py` and `keywordCategoryIcon` in `core.js` follow
+  the same rules); if no keyword fits, `POST /api/categories/suggest-icon`
+  asks the local model to choose from the fixed list in `ai/icon_suggest.py`,
+  only when that model is already running (it never downloads or starts one,
+  and never uses the cloud backend), and falls back to `circle-ellipsis`.
+  The Add/Edit modal shows the suggestion and lets you change the icon and
+  colour; saving stores the icon, so it does not change later.
 - Predefined expense categories (28): Car charging, Car maintenance, Car parking, Car payment, Clothing, Condo fees, Debt, Dog, Electronics, Entertainment, Exercise, Gas, Gifts, Going out, Groceries, Home maintenance, Insurance, Investments, Lunch, Medical, Other, Public transportation, Rent, Restaurant, Telecom, Travel, Utilities, Work
 - Predefined income categories (6): Job, Side project, Kela, Expense reimbursement, Other, Investments
 
@@ -1314,8 +1328,10 @@ narrowing the list, because those are the ones you cannot see when it is shut.
 ## API Surface
 
 ```
-GET/POST   /api/categories
-PUT/DELETE /api/categories/<id>
+GET/POST   /api/categories            POST/PUT take name, type, color, icon
+PUT/DELETE /api/categories/<id>        (icon must be in the set; null clears it)
+POST       /api/categories/suggest-icon  (body: {name, type}) -> {icon, source}
+                                         source = keyword | model | fallback
 
 GET/POST   /api/merchant-rules
 PUT/DELETE /api/merchant-rules/<id>

@@ -92,30 +92,173 @@ async function setCategoryColor(catId, color) {
     toast(color ? "Color updated" : "Color reset to automatic");
 }
 
+// What the open Add/Edit Category modal is holding. `iconAuto` is true while
+// the icon may still follow the name; picking one by hand turns it off.
+let catModal = null;
+
+// The first palette colour no category of this type already uses, else null (Auto).
+function defaultNewCategoryColor(type) {
+    const used = new Set(categories.filter(c => c.type === type && c.color)
+        .map(c => c.color.toLowerCase()));
+    return CHART_COLORS.find(col => !used.has(col.toLowerCase())) || null;
+}
+
+function catModalColor() {
+    if (catModal.color) return catModal.color;
+    return catModal.id ? catDotColor(catModal.id) : "var(--accent)";
+}
+
+function renderCatModalPreview() {
+    const m = catModal;
+    document.getElementById("cat-preview-icon").innerHTML = categoryIconSvg(m.icon, catModalColor());
+    const name = document.getElementById("modal-cat-name").value.trim();
+    const el = document.getElementById("cat-preview-name");
+    el.textContent = name || "Category name";
+    el.classList.toggle("is-empty", !name);
+    el.style.color = name ? catModalColor() : "";
+    document.getElementById("cat-preview-note").textContent = m.suggested && m.icon !== CATEGORY_ICON_FALLBACK ? "✦ Suggested" : "";
+    document.querySelectorAll("#cat-icon-grid .cat-icon-opt").forEach(b =>
+        b.classList.toggle("on", b.dataset.icon === m.icon));
+}
+
+function renderCatModalSwatches() {
+    const m = catModal;
+    document.getElementById("cat-color-opts").innerHTML = CHART_COLORS.map(col =>
+        `<button type="button" class="cat-swatch-opt ${m.color === col ? "on" : ""}" style="background:${col}"
+                 onclick="pickCatModalColor('${col}')" title="${col}"></button>`
+    ).join("") + `<button type="button" class="import-link-btn ${m.color ? "" : "cat-auto-on"}"
+                 style="font-size:12px" onclick="pickCatModalColor(null)">Auto</button>`;
+}
+
+function pickCatModalColor(color) {
+    catModal.color = color;
+    catModal.colorPicked = true;
+    renderCatModalSwatches();
+    renderCatModalPreview();
+}
+
+function pickCatModalIcon(icon) {
+    catModal.icon = icon;
+    catModal.iconAuto = false;
+    catModal.suggested = false;
+    catModal.seq++;
+    renderCatModalPreview();
+}
+
+function filterCatModalIcons() {
+    const q = normaliseCategoryName(document.getElementById("cat-icon-search").value);
+    const words = q.split(" ").filter(Boolean);
+    document.querySelectorAll("#cat-icon-grid .cat-icon-opt").forEach(b => {
+        b.hidden = !words.every(w => b.dataset.search.includes(w));
+    });
+}
+
+// The name changed: the keyword answer is instant and local; only a name the
+// keywords cannot place goes to the server (and so to the model), after a pause.
+function onCatModalNameInput() {
+    const m = catModal;
+    renderCatModalPreview();
+    if (!m.iconAuto) return;
+    clearTimeout(m.timer);
+    const name = document.getElementById("modal-cat-name").value.trim();
+    const mySeq = ++m.seq;
+    if (!name) {
+        m.icon = CATEGORY_ICON_FALLBACK; m.suggested = false;
+        renderCatModalPreview();
+        return;
+    }
+    const kw = keywordCategoryIcon(name);
+    if (kw) {
+        m.icon = kw; m.suggested = true;
+        renderCatModalPreview();
+        return;
+    }
+    m.timer = setTimeout(async () => {
+        let res = null;
+        try {
+            res = await api("/api/categories/suggest-icon", { method: "POST", body: { name, type: document.getElementById("modal-cat-type").value } });
+        } catch (e) { /* the fallback below is the answer */ }
+        // A newer keystroke, or a hand-picked icon, or a closed modal, wins.
+        if (catModal !== m || m.seq !== mySeq || !m.iconAuto
+            || !document.getElementById("cat-preview-icon")) return;
+        m.icon = res && CATEGORY_ICONS[res.icon] ? res.icon : CATEGORY_ICON_FALLBACK;
+        m.suggested = true;
+        renderCatModalPreview();
+    }, 350);
+}
+
+function onCatModalTypeChange() {
+    if (catModal.id || catModal.colorPicked) return;
+    catModal.color = defaultNewCategoryColor(document.getElementById("modal-cat-type").value);
+    renderCatModalSwatches();
+    renderCatModalPreview();
+}
+
 function openCategoryModal(id = null, name = "", type = "expense") {
     const isEdit = id !== null;
-    const html = `<div class="modal-overlay" onclick="if(event.target===this)this.remove()">
-        <div class="modal">
+    const existing = isEdit ? catById(id) : null;
+    catModal = {
+        id: isEdit ? id : null,
+        icon: existing ? categoryIconName(existing) : CATEGORY_ICON_FALLBACK,
+        // An edit keeps a stored icon; one never chosen may still follow the name.
+        iconAuto: !(existing && existing.icon),
+        suggested: false,
+        color: isEdit ? (existing?.color || null) : defaultNewCategoryColor(type),
+        colorPicked: isEdit,
+        seq: 0,
+        timer: null,
+    };
+    const grid = Object.keys(CATEGORY_ICONS).sort().map(n =>
+        `<button type="button" class="cat-icon-opt" data-icon="${n}" title="${n}"
+                 data-search="${escapeHtml(normaliseCategoryName(n + " " + CATEGORY_ICONS[n].keywords.join(" ")))}"
+                 onclick="pickCatModalIcon('${n}')">${categoryIconSvg(n, "currentColor")}</button>`
+    ).join("");
+    const html = `<div class="modal-overlay" onclick="if(event.target===this){clearTimeout(catModal?.timer);this.remove()}">
+        <div class="modal cat-modal">
             <div class="modal-title">${isEdit ? "Edit" : "Add"} Category</div>
+            <div class="cat-preview">
+                <span id="cat-preview-icon"></span>
+                <span id="cat-preview-name"></span>
+                <span id="cat-preview-note" class="cat-suggest-note"></span>
+            </div>
             <div class="form-group">
                 <label class="form-label">Name</label>
-        <input class="form-input" id="modal-cat-name" value="${escapeHtml(name)}">
+                <input class="form-input" id="modal-cat-name" value="${escapeHtml(name)}" autocomplete="off"
+                       oninput="onCatModalNameInput()"
+                       onkeydown="if(event.key==='Enter'){event.preventDefault();saveCategory(${id})}">
             </div>
             <div class="form-group">
                 <label class="form-label">Type</label>
-                <select class="form-select" id="modal-cat-type" ${isEdit ? "disabled" : ""}>
+                <select class="form-select" id="modal-cat-type" ${isEdit ? "disabled" : ""} onchange="onCatModalTypeChange()">
                     <option value="expense" ${type === "expense" ? "selected" : ""}>Expense</option>
                     <option value="income" ${type === "income" ? "selected" : ""}>Income</option>
                 </select>
             </div>
+            <div class="form-group">
+                <label class="form-label">Icon</label>
+                <input class="form-input cat-icon-search" id="cat-icon-search" type="search" placeholder="Search icons" autocomplete="off" oninput="filterCatModalIcons()">
+                <div class="cat-icon-grid" id="cat-icon-grid">${grid}</div>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Color</label>
+                <div class="cat-color-opts" id="cat-color-opts"></div>
+            </div>
             <div class="modal-actions">
-                <button class="btn btn-secondary" onclick="this.closest('.modal-overlay').remove()">Cancel</button>
+                <button class="btn btn-secondary" onclick="clearTimeout(catModal?.timer);this.closest('.modal-overlay').remove()">Cancel</button>
                 <button class="btn btn-primary" onclick="saveCategory(${id})">Save</button>
             </div>
         </div>
     </div>`;
     document.body.insertAdjacentHTML("beforeend", html);
-    document.getElementById("modal-cat-name").focus();
+    renderCatModalSwatches();
+    renderCatModalPreview();
+    const selected = document.querySelector("#cat-icon-grid .cat-icon-opt.on");
+    const gridEl = document.getElementById("cat-icon-grid");
+    if (selected) gridEl.scrollTop = Math.max(0, selected.offsetTop - gridEl.clientHeight / 2);
+    const input = document.getElementById("modal-cat-name");
+    input.focus();
+    // A new name starts empty; an edit may be unplaced by keyword, so ask once.
+    if (isEdit && catModal.iconAuto) onCatModalNameInput();
 }
 
 function editCategory(id, name, type) {
@@ -125,12 +268,14 @@ function editCategory(id, name, type) {
 async function saveCategory(id) {
     const name = document.getElementById("modal-cat-name").value.trim();
     const type = document.getElementById("modal-cat-type").value;
-    if (!name) return;
+    if (!name || !catModal) return;
+    clearTimeout(catModal.timer);
+    const { icon, color } = catModal;
 
     if (id) {
-        await api(`/api/categories/${id}`, { method: "PUT", body: { name } });
+        await api(`/api/categories/${id}`, { method: "PUT", body: { name, icon, color } });
     } else {
-        await api("/api/categories", { method: "POST", body: { name, type } });
+        await api("/api/categories", { method: "POST", body: { name, type, icon, color } });
     }
     closeTopOverlay();
     await loadCategories();

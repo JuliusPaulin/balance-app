@@ -97,6 +97,7 @@ CREATE TABLE IF NOT EXISTS categories (
     type       TEXT NOT NULL CHECK (type IN ('expense', 'income')),
     is_default INTEGER NOT NULL DEFAULT 1,
     color      TEXT,
+    icon       TEXT,
     created_at TEXT NOT NULL DEFAULT {_NOW_SQLITE},
     updated_at TEXT NOT NULL DEFAULT {_NOW_SQLITE}
 );
@@ -355,6 +356,8 @@ def _ensure_sqlite_columns():
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(categories)").fetchall()}
         if "color" not in cols:
             conn.execute("ALTER TABLE categories ADD COLUMN color TEXT")
+        if "icon" not in cols:
+            conn.execute("ALTER TABLE categories ADD COLUMN icon TEXT")
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(transactions)").fetchall()}
         if "import_batch_id" not in cols:
             # Rows imported before this column stay NULL: there is no way to

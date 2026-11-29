@@ -311,7 +311,7 @@ function renderBreakdownBars(containerId, breakdown, type) {
         const { tick, delta, hot } = baselineMarks(item, max, type);
         const accessibleName = `${item.name}, ${fmt(item.total)}, ${pct}% of ${type} total. Press Enter or Space to view transactions.`;
         return `<div class="cat-bar-row" role="button" tabindex="0" aria-label="${escapeHtml(accessibleName)}" data-breakdown-row="${index}">
-        <div class="cat-bar-label">${categoryIcon({ id: catId, name: item.name })}${escapeHtml(item.name)}</div>
+        <div class="cat-bar-label">${categoryIcon({ id: catId, name: item.name })}<span class="cat-bar-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</span></div>
             <div class="cat-bar-track"><div class="cat-bar-fill${hot ? " over" : ""}" style="width:${width}%${hot ? "" : `;background:${fill}`}"></div>${tick}</div>
             <div class="cat-bar-amount">${fmt(item.total)} <span class="cat-bar-pct-inline">· ${pct}%</span>${delta}</div>
         </div>`;

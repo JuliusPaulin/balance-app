@@ -1,0 +1,93 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Category icons</title>
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/duotone/style.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,500,1,0">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<style>
+body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;background:#f6f7f9;color:#0d1320;margin:0;padding:24px}
+h2{margin:0 0 2px;font-size:17px} p.sub{margin:0 0 14px;color:#667;font-size:13px}
+.opt{background:#fff;border-radius:14px;padding:18px 20px;margin-bottom:18px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.cols{display:grid;grid-template-columns:1.2fr 1fr;gap:28px}
+.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:10px 6px}
+.cell{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10px;color:#556;text-align:center}
+.bars .row{display:flex;align-items:center;gap:10px;margin:9px 0;font-size:13px}
+.bars .name{width:110px} .bars .amt{width:60px;text-align:right;font-variant-numeric:tabular-nums}
+.track{flex:1;height:8px;background:#eef0f3;border-radius:4px;overflow:hidden}.fill{height:100%;border-radius:4px}
+/* A: Lucide line */
+.a svg{width:22px;height:22px;stroke-width:1.75}
+/* A2: tinted square */
+.a2 .ic{width:30px;height:30px;border-radius:8px;display:grid;place-items:center}
+.a2 svg{width:18px;height:18px;stroke-width:2}
+/* A3: neutral ink */
+.a3 svg{width:20px;height:20px;stroke-width:1.5;color:#5b6472}
+.a3 .ic{position:relative;display:inline-grid}
+.a3 .dot{position:absolute;right:-3px;bottom:-1px;width:7px;height:7px;border-radius:50%;border:1.5px solid #fff}
+.modal{display:flex;gap:28px}.field{border:1px solid #dde1e6;border-radius:8px;padding:8px 10px;font-size:14px;width:220px;display:flex;align-items:center;gap:8px}
+.sug{font-size:12px;color:#00a06b;margin:6px 0 14px}.pick{display:grid;grid-template-columns:repeat(10,30px);gap:6px}
+.pick span{width:30px;height:30px;border-radius:7px;display:grid;place-items:center;color:#5b6472}.pick span.on{background:#00a06b1f;color:#00a06b;outline:1.5px solid #00a06b}
+.pick svg{width:18px;height:18px;stroke-width:1.75}
+/* B: Phosphor duotone in soft circle */
+.b .ic{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:19px}
+/* C: Material Symbols filled in solid tile */
+.c .ic{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:#fff}
+.c .material-symbols-rounded{font-size:19px}
+</style></head><body>
+<div id="out"></div>
+<script>
+const P=["#00a06b","#3b82f6","#f59e0b","#ef4444","#8b5cf6","#14b8a6","#ec4899","#64748b","#f97316","#0ea5e9","#84cc16","#a855f7"];
+// [name, lucide, phosphor, material]
+const C=[
+["Car charging","plug-zap","charging-station","ev_station"],
+["Car maintenance","wrench","wrench","build"],
+["Car parking","square-parking","garage","local_parking"],
+["Car payment","car","car","directions_car"],
+["Clothing","shirt","t-shirt","checkroom"],
+["Condo fees","building-2","buildings","apartment"],
+["Debt","hand-coins","hand-coins","credit_card"],
+["Dog","dog","dog","pets"],
+["Electronics","laptop","laptop","devices"],
+["Entertainment","clapperboard","film-slate","movie"],
+["Exercise","dumbbell","barbell","fitness_center"],
+["Gas","fuel","gas-pump","local_gas_station"],
+["Gifts","gift","gift","redeem"],
+["Going out","wine","wine","nightlife"],
+["Groceries","shopping-cart","shopping-cart","shopping_cart"],
+["Home maintenance","hammer","hammer","handyman"],
+["Insurance","shield-check","shield-check","verified_user"],
+["Investments","trending-up","trend-up","trending_up"],
+["Lunch","sandwich","hamburger","lunch_dining"],
+["Medical","pill","first-aid-kit","medication"],
+["Other","circle-ellipsis","dots-three-circle","more_horiz"],
+["Public transport","tram-front","train","tram"],
+["Rent","house","house","home"],
+["Restaurant","utensils-crossed","fork-knife","restaurant"],
+["Telecom","smartphone","device-mobile","smartphone"],
+["Travel","plane","airplane-tilt","flight"],
+["Utilities","zap","lightning","bolt"],
+["Work","briefcase","briefcase","work"],
+["Job (income)","banknote","money","payments"],
+["Side project","lightbulb","lightbulb","lightbulb"],
+["Kela","landmark","bank","account_balance"],
+["Reimbursement","receipt","receipt","receipt_long"],
+];
+const BARS=[["Rent",637],["Groceries",412],["Restaurant",188],["Car charging",96],["Travel",74],["Dog",52]];
+const OPTS=[
+ {k:"a",t:"A1 · Coloured line, no container",s:"Icon in the category colour, sitting free. Lightest touch.",
+  ic:(r,c)=>`<i data-lucide="${r[1]}" style="color:${c}"></i>`},
+ {k:"a2",t:"A2 · Coloured line in a soft tinted square",s:"Same icon, a faint tile behind it (12% of the colour), heavier stroke. Rows line up neatly and the icon reads at small sizes.",
+  ic:(r,c)=>`<span class="ic" style="background:${c}1f;color:${c}"><i data-lucide="${r[1]}"></i></span>`},
+ {k:"a3",t:"A3 · Grey line, colour as a small dot",s:"Icons stay neutral; the colour lives in a dot and in the bar. Calmest, most Apple-like. Colour never fights the bars.",
+  ic:(r,c)=>`<span class="ic"><i data-lucide="${r[1]}"></i><span class="dot" style="background:${c}"></span></span>`},
+];
+const col=n=>P[C.findIndex(r=>r[0]===n)%P.length];
+document.getElementById("out").innerHTML=OPTS.map(o=>`
+<div class="opt ${o.k}"><h2>${o.t}</h2><p class="sub">${o.s}</p><div class="cols">
+<div class="grid">${C.map((r,i)=>`<div class="cell">${o.ic(r,P[i%P.length])}<span>${r[0]}</span></div>`).join("")}</div>
+<div class="bars"><b style="font-size:13px">Expenses by Category</b>${BARS.map(([n,v])=>{const r=C.find(x=>x[0]===n);return `<div class="row">${o.ic(r,col(n))}<span class="name">${n}</span><div class="track"><div class="fill" style="width:${v/6.37}%;background:${col(n)}"></div></div><span class="amt">${v} €</span></div>`}).join("")}</div>
+</div></div>`).join("");
+const PICK=["mountain","bike","baby","book-open","coffee","music","paw-print","scissors","sprout","tent","gamepad-2","graduation-cap","heart","palette","camera","shirt","car","house","gift","circle-ellipsis"];
+document.getElementById("out").insertAdjacentHTML("beforeend",`<div class="opt"><h2>New category — how the icon gets picked</h2><p class="sub">Typed "Climbing". Keywords found nothing, so the local model chose from the icon list. You can still tap another.</p>
+<div class="field"><i data-lucide="mountain" style="width:18px;color:#00a06b"></i>Climbing</div><div class="sug">✦ Suggested: mountain</div>
+<div class="pick">${PICK.map((n,i)=>`<span class="${i?"":"on"}"><i data-lucide="${n}"></i></span>`).join("")}</div></div>`);
+lucide.createIcons();
+</script></body></html>

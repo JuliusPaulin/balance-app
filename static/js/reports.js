@@ -172,7 +172,7 @@ function renderReportCategoryBars(data) {
             delta = `<span class="${diff <= 0 ? "yoy-positive" : "yoy-negative"}" style="font-size:var(--text-caption)">${diff >= 0 ? "+" : "−"}${dPct}%</span>`;
         }
         return `<div class="cat-bar-row">
-            <div class="cat-bar-label" title="${escapeHtml(item.name)}">${categoryIcon(cat || { name: item.name })}${escapeHtml(item.name)}</div>
+            <div class="cat-bar-label" title="${escapeHtml(item.name)}">${categoryIcon(cat || { name: item.name })}<span class="cat-bar-name">${escapeHtml(item.name)}</span></div>
             <div class="cat-bar-track"><div class="cat-bar-fill" style="width:${width}%;background:${rgbaVar("--accent", 0.55)}"></div></div>
             <div class="cat-bar-amount">${fmt(item.total)} <span class="cat-bar-pct-inline">· ${pct}%</span> ${delta}</div>
         </div>`;
@@ -284,7 +284,7 @@ function renderReportIncomeBars(data) {
         const width = Math.max(2, (item.total / max) * 100).toFixed(1);
         const cat = categories.find(c => c.name === item.name && c.type === "income");
         return `<div class="cat-bar-row">
-            <div class="cat-bar-label" title="${escapeHtml(item.name)}">${categoryIcon(cat || { name: item.name })}${escapeHtml(item.name)}</div>
+            <div class="cat-bar-label" title="${escapeHtml(item.name)}">${categoryIcon(cat || { name: item.name })}<span class="cat-bar-name">${escapeHtml(item.name)}</span></div>
             <div class="cat-bar-track"><div class="cat-bar-fill" style="width:${width}%;background:${rgbaVar("--green", 0.55)}"></div></div>
             <div class="cat-bar-amount">${fmt(item.total)} <span class="cat-bar-pct-inline">· ${pct}%</span></div>
         </div>`;
