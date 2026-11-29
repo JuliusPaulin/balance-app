@@ -22,7 +22,8 @@ function toggleTrendsCatDropdown() {
     const open = dd.style.display !== "none";
     dd.style.display = open ? "none" : "block";
     if (!open) {
-        document.getElementById("trends-cat-search").focus();
+        openDropdownMenu(dd, document.getElementById("trends-cat-btn"));
+        document.getElementById("trends-cat-search").focus({ preventScroll: true });
         setTimeout(() => document.addEventListener("click", _closeTrendsCatDd, true), 0);
     }
 }
@@ -206,9 +207,8 @@ function renderTrendsMonthlyChart(data) {
             plugins: {
                 ...chartOptions().plugins,
                 tooltip: {
-                    ...chartOptions().plugins.tooltip,
                     callbacks: {
-                        label: ctx => ` ${fmt(ctx.parsed.y)}`,
+                        label: ctx => `${ctx.dataset.label}: ${fmt(ctx.parsed.y)}`,
                         afterLabel: ctx => ctx.datasetIndex === 0 && counts[ctx.dataIndex] > 0 ? `  ${counts[ctx.dataIndex]} transactions — click to view` : "",
                     },
                 },
@@ -294,14 +294,13 @@ function renderTrendsMomChart(data) {
             plugins: {
                 ...chartOptions().plugins,
                 tooltip: {
-                    ...chartOptions().plugins.tooltip,
                     callbacks: {
                         title: ctxArr => ctxArr[0].label,
                         label: ctx => {
-                            if (ctx.datasetIndex === 1) return ` 3M avg: ${ctx.parsed.y.toFixed(1)}%`;
+                            if (ctx.datasetIndex === 1) return `3M avg: ${ctx.parsed.y.toFixed(1)}%`;
                             const i   = ctx.dataIndex;
                             const sgn = changes[i] >= 0 ? "+" : "";
-                            return [` Change: ${sgn}${changes[i].toFixed(1)}%`, ` Previous: ${fmt(prevAmts[i])}`, ` Current:  ${fmt(currAmts[i])}`];
+                            return [`Change: ${sgn}${changes[i].toFixed(1)}%`, `Previous: ${fmt(prevAmts[i])}`, `Current: ${fmt(currAmts[i])}`];
                         },
                     },
                 },
@@ -379,9 +378,8 @@ function renderTrendsFreqChart(data) {
             plugins: {
                 ...chartOptions().plugins,
                 tooltip: {
-                    ...chartOptions().plugins.tooltip,
                     callbacks: {
-                        label: ctx => ` ${ctx.parsed.y} transactions`,
+                        label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y}`,
                         afterLabel: ctx => ctx.datasetIndex === 0 && counts[ctx.dataIndex] > 0 ? "  click to view" : "",
                     },
                 },
@@ -475,8 +473,7 @@ function renderTrendsForecast(data) {
             plugins: {
                 ...chartOptions().plugins,
                 tooltip: {
-                    ...chartOptions().plugins.tooltip,
-                    callbacks: { label: ctx => ctx.parsed.y != null ? ` ${fmt(ctx.parsed.y)}` : "" },
+                    callbacks: { label: ctx => ctx.parsed.y != null ? `${ctx.dataset.label}: ${fmt(ctx.parsed.y)}` : "" },
                 },
             },
         },

@@ -41,12 +41,12 @@ hiddenimports += ['core', 'config', 'ai', 'data', 'services', 'routes'] + [
         'transactions', 'portfolio',
     )
 ] + [
-    'ai.' + m for m in ('backends', 'chat', 'tools', 'runtime')
+    'ai.' + m for m in ('backends', 'chat', 'tools', 'runtime', 'icon_suggest')
 ] + [
     'data.' + m for m in ('db', 'sqlite', 'schema')
 ] + [
     'services.' + m for m in (
-        'networth', 'planning', 'recurring', 'investment_import', 'enable_banking',
+        'category_icons', 'networth', 'planning', 'recurring', 'investment_import', 'enable_banking',
         'exchange_rates',
         'portfolio', 'portfolio_catalog', 'portfolio_market', 'portfolio_math',
         'updates',

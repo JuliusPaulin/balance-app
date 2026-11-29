@@ -1,0 +1,48 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Category labels</title>
+<script>const CATEGORY_ICONS={"house": {"svg": "<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\" /><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\" />"}, "trending-up": {"svg": "<polyline points=\"22 7 13.5 15.5 8.5 10.5 2 17\" /><polyline points=\"16 7 22 7 22 13\" />"}, "shopping-cart": {"svg": "<circle cx=\"8\" cy=\"21\" r=\"1\" /><circle cx=\"19\" cy=\"21\" r=\"1\" /><path d=\"M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12\" />"}, "wine": {"svg": "<path d=\"M8 22h8\" /><path d=\"M7 10h10\" /><path d=\"M12 15v7\" /><path d=\"M12 15a5 5 0 0 0 5-5c0-2-.5-4-2-8H9c-1.5 4-2 6-2 8a5 5 0 0 0 5 5Z\" />"}, "tram-front": {"svg": "<rect width=\"16\" height=\"16\" x=\"4\" y=\"3\" rx=\"2\" /><path d=\"M4 11h16\" /><path d=\"M12 3v8\" /><path d=\"m8 19-2 3\" /><path d=\"m18 22-2-3\" /><path d=\"M8 15h.01\" /><path d=\"M16 15h.01\" />"}, "hand-coins": {"svg": "<path d=\"M11 15h2a2 2 0 1 0 0-4h-3c-.6 0-1.1.2-1.4.6L3 17\" /><path d=\"m7 21 1.6-1.4c.3-.4.8-.6 1.4-.6h4c1.1 0 2.1-.4 2.8-1.2l4.6-4.4a2 2 0 0 0-2.75-2.91l-4.2 3.9\" /><path d=\"m2 16 6 6\" /><circle cx=\"16\" cy=\"9\" r=\"2.9\" /><circle cx=\"6\" cy=\"5\" r=\"3\" />"}, "hammer": {"svg": "<path d=\"m15 12-8.373 8.373a1 1 0 1 1-3-3L12 9\" /><path d=\"m18 15 4-4\" /><path d=\"m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172V7l-2.26-2.26a6 6 0 0 0-4.202-1.756L9 2.96l.92.82A6.18 6.18 0 0 1 12 8.4V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5\" />"}, "dog": {"svg": "<path d=\"M11.25 16.25h1.5L12 17z\" /><path d=\"M16 14v.5\" /><path d=\"M4.42 11.247A13.152 13.152 0 0 0 4 14.556C4 18.728 7.582 21 12 21s8-2.272 8-6.444a11.702 11.702 0 0 0-.493-3.309\" /><path d=\"M8 14v.5\" /><path d=\"M8.5 8.5c-.384 1.05-1.083 2.028-2.344 2.5-1.931.722-3.576-.297-3.656-1-.113-.994 1.177-6.53 4-7 1.923-.321 3.651.845 3.651 2.235A7.497 7.497 0 0 1 14 5.277c0-1.39 1.844-2.598 3.767-2.277 2.823.47 4.113 6.006 4 7-.08.703-1.725 1.722-3.656 1-1.261-.472-1.855-1.45-2.239-2.5\" />"}, "receipt": {"svg": "<path d=\"M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z\" /><path d=\"M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8\" /><path d=\"M12 17.5v-11\" />"}};</script>
+<style>
+:root{--text:#0d1320;--sub:#8a93a0;--track:#f1f3f6;--green:#9fd3b8}
+body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;background:#f6f7f9;color:var(--text);margin:0;padding:24px}
+.opt{background:#fff;border-radius:14px;padding:18px 20px;margin-bottom:18px;box-shadow:0 1px 3px rgba(0,0,0,.06);max-width:720px}
+h2{margin:0 0 2px;font-size:16px}p.sub{margin:0 0 14px;color:#667;font-size:13px}
+svg.ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.row{display:flex;align-items:center;gap:12px;margin:7px 0;font-size:14px;font-weight:500}
+.track{flex:1;height:22px;background:var(--track);border-radius:6px;overflow:hidden;min-width:60px}
+.fill{height:100%;background:var(--green);border-radius:6px}.fill.hot{background:#e8a3aa}
+.amt{width:150px;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}.amt span{color:var(--sub);font-size:12px}
+.name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+/* 1 now */
+.o1 .lab{width:150px;display:flex;justify-content:flex-end;align-items:center;gap:6px;flex:none;min-width:0}
+/* 2 icon column, left-aligned name */
+.o2 .lab{width:170px;display:flex;align-items:center;gap:8px;flex:none;min-width:0}
+/* 3 icon pinned left, name flush to bar */
+.o3 .lab{width:170px;display:flex;align-items:center;gap:8px;flex:none;min-width:0}.o3 .lab .name{margin-left:auto}
+/* 4 stacked */
+.o4 .row{display:grid;grid-template-columns:18px 1fr auto;grid-template-rows:auto 8px;column-gap:10px;row-gap:5px;margin:12px 0}
+.o4 .row svg{grid-row:1/3;align-self:center}.o4 .track{grid-column:2/4;height:8px;border-radius:4px}.o4 .fill{border-radius:4px}
+.o4 .amt{width:auto;text-align:right}
+/* 5 icon chip column */
+.o5 .lab{width:180px;display:flex;align-items:center;gap:10px;flex:none;min-width:0}
+.o5 .chip{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;flex:none}
+.o5 svg.ic{width:16px;height:16px}
+</style></head><body><div id="out"></div>
+<script>
+const D=[["Rent","house","#e0556a",650,"23.8%"],["Investments","trending-up","#e0556a",410,"15.0%"],["Groceries","shopping-cart","#4b5bd6",340,"12.4%"],["Going out","wine","#3b82f6",253,"9.3%"],["Public transportation","tram-front","#a855f7",184,"6.7%",1],["Debt","hand-coins","#f59e0b",177,"6.5%"],["Home maintenance","hammer","#6366f1",38,"1.4%",1],["Dog","dog","#84cc16",30,"1.1%"],["Expense reimbursement","receipt","#0ea5e9",22,"0.8%"]];
+const ic=(n,c)=>`<svg class="ic" viewBox="0 0 24 24" style="color:${c}">${CATEGORY_ICONS[n].svg}</svg>`;
+const bar=(v,h)=>`<div class="track"><div class="fill${h?" hot":""}" style="width:${v/6.5}%"></div></div>`;
+const amt=(v,p)=>`<div class="amt">${v} € <span>· ${p}</span></div>`;
+const O=[
+["o1","1 · Now — right-aligned, icon before the name","Names hug the bar, but icons drift left and right with each name's length. Long names get cut.",
+ d=>`<div class="row"><div class="lab">${ic(d[1],d[2])}<span class="name">${d[0]}</span></div>${bar(d[3],d[5])}${amt(d[3],d[4])}</div>`],
+["o2","2 · Icon column, name left-aligned","Icons in one straight line, names start at the same point. The ragged edge moves to the gap before the bar, where the eye cares less.",
+ d=>`<div class="row"><div class="lab">${ic(d[1],d[2])}<span class="name">${d[0]}</span></div>${bar(d[3],d[5])}${amt(d[3],d[4])}</div>`],
+["o3","3 · Icon pinned left, name right-aligned to the bar","Icons in a straight line AND names touching the bar. The gap between icon and name varies instead.",
+ d=>`<div class="row"><div class="lab">${ic(d[1],d[2])}<span class="name">${d[0]}</span></div>${bar(d[3],d[5])}${amt(d[3],d[4])}</div>`],
+["o4","4 · Stacked — name and amount on top, thin bar below","No name is ever cut and the bar gets the full width. Taller rows, so fewer fit on screen.",
+ d=>`<div class="row">${ic(d[1],d[2])}<span class="name">${d[0]}</span>${amt(d[3],d[4])}${bar(d[3],d[5])}</div>`],
+["o5","5 · Icon in a tinted chip, name left-aligned","Like 2, but the soft tile gives every row the same left block, so length differences matter even less. Heavier.",
+ d=>`<div class="row"><div class="lab"><span class="chip" style="background:${d[2]}1a">${ic(d[1],d[2])}</span><span class="name">${d[0]}</span></div>${bar(d[3],d[5])}${amt(d[3],d[4])}</div>`],
+];
+document.getElementById("out").innerHTML=O.map(([k,t,s,f])=>`<div class="opt ${k}"><h2>${t}</h2><p class="sub">${s}</p>${D.map(f).join("")}</div>`).join("");
+</script></body></html>

@@ -42,7 +42,6 @@ async function init() {
         toast(e.message);
     }
     injectFullscreenButtons();
-    initDashboardFloatPill();
     initChat();
     handleBankReturn();
 }

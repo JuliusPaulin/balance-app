@@ -118,11 +118,12 @@ area per file, loaded in order by `index.html`.
 | File | Covers |
 |------|--------|
 | `core.js` | the plumbing every area shares: `api()`, the CSRF fetch wrapper, the loading overlay, `toast()`, `confirmDialog()`, navigation, theme, chart theming, the category palette, `fmt()`, card fullscreen |
-| `categories.js` | the Categories tab |
+| `category-icons.js` | **generated** — the Lucide icon set (`CATEGORY_ICONS`), built by `scripts/build_category_icons.py`; loaded before `core.js` |
+| `categories.js` | the Categories tab, and the Add/Edit Category modal (icon, colour) |
 | `merchant-rules.js` | the store-name patterns |
 | `transactions.js` | the list, the filter rail, the facet counts |
 | `import.js` | CSV + bank import, the review ledger, the category picker, bulk select, split, import history |
-| `period.js` | the horizon buttons, the month picker, the floating pill |
+| `period.js` | the per-card period stepper and its menu, "Set all" |
 | `dashboard.js` | the Dashboard cards, the breakdowns and their baselines, the summary table, the heatmap |
 | `reports.js` | the annual report |
 | `net-worth.js` | accounts, balances, holdings, the investment import |
@@ -213,7 +214,7 @@ shows the right drill-down under the wrong total.
 | Table | Key fields |
 |-------|-----------|
 | `transactions` | id, date, store, category_id (FK), amount, type (expense/income), import_batch_id (FK, nullable — the import that created it, NULL if typed by hand or imported before the column) |
-| `categories` | id, name, type, is_default |
+| `categories` | id, name, type, is_default, color (nullable), icon (nullable Lucide name; NULL = pick from the name) |
 | `merchant_rules` | id, pattern, category_id (FK), match_type (exact/contains/smart) |
 | `import_staging` | id, date, store, suggested_category, amount, type, confirmed, final_category_id, import_batch_id |
 | `import_batches` | id, filename, imported_at, status (pending/completed/undone) |
@@ -272,6 +273,19 @@ so nothing opens, nothing closes, and the table never moves.
 
 ### Categories
 - CRUD with reassignment of transactions on delete
+- **Icons** are Lucide (ISC, `licences/Lucide-ISC.txt`), about 190 of them,
+  built once by `scripts/build_category_icons.py` into
+  `static/icons/category-icons.json` (read by the server) and
+  `static/js/category-icons.js` (read by the browser). The app never fetches
+  them at run time. A category's icon is its stored `icon`, else the one its
+  name points to, else `circle-ellipsis`. A name is placed by keyword first
+  (`services/category_icons.py` and `keywordCategoryIcon` in `core.js` follow
+  the same rules); if no keyword fits, `POST /api/categories/suggest-icon`
+  asks the local model to choose from the fixed list in `ai/icon_suggest.py`,
+  only when that model is already running (it never downloads or starts one,
+  and never uses the cloud backend), and falls back to `circle-ellipsis`.
+  The Add/Edit modal shows the suggestion and lets you change the icon and
+  colour; saving stores the icon, so it does not change later.
 - Predefined expense categories (28): Car charging, Car maintenance, Car parking, Car payment, Clothing, Condo fees, Debt, Dog, Electronics, Entertainment, Exercise, Gas, Gifts, Going out, Groceries, Home maintenance, Insurance, Investments, Lunch, Medical, Other, Public transportation, Rent, Restaurant, Telecom, Travel, Utilities, Work
 - Predefined income categories (6): Job, Side project, Kela, Expense reimbursement, Other, Investments
 
@@ -447,7 +461,7 @@ JSON — `session_expired` (401) and `bank_auth` (502) are separate codes.
 Card order: Monthly Overview → Expenses by Category → Income by Category →
 Expense Trends → Spending Heatmap → Monthly Summary.
 
-- Monthly expense vs income bar chart, over whatever the period controls cover
+- Monthly expense vs income bar chart, over the card's own period
   - A single month (one explicit month picked) is two bars, pinned to
     `barThickness: 72`. `maxBarThickness` alone is not enough there — with one
     category Chart.js measures the slot from the gap between neighbours, has
@@ -459,21 +473,13 @@ Expense Trends → Spending Heatmap → Monthly Summary.
 - Expense/income over time line chart
 - Top 5 expense categories trend (last N months)
 - **Expenses by Category** and **Income by Category** — the same bars from one
-  renderer (`renderBreakdownBars`), over the same period. Both open on the
-  **latest month alone** and ignore the period controls at the top of the page
-  while they do; a **Latest month / Period** toggle on each card switches them
-  back to following those controls. One `breakdownScope` for the pair, so either
-  set of buttons moves both — they answer the same question about the same
-  months, and a pair that could disagree is the bug the next paragraph is about.
-  `breakdownPeriodMonths()` is the single answer to "which months are we
-  showing": on `latest`, the latest month there is data for (not the latest
-  month the period covers); otherwise the explicit month picks if there are
-  any, else **every month the horizon covers**. Both
-  cards ask it, so they cannot drift from each other or from the rest of the
-  page. They once ignored the horizon and always drew the latest single month,
-  which put a 3 300 € breakdown beside a 95 616 € total on the same screen —
-  the reason `loadDashboard()` now waits for the monthly rows before asking for
-  the breakdown. Category lookup matches on **name and type** — "Other" and
+  renderer (`renderBreakdownBars`). Each card has its own period and opens on
+  the **latest month with data**. They no longer move as a pair: the two
+  questions are separate, and the old pairing meant you could not look at a
+  year of spending beside one month of pay. A click on a month's bars in the
+  Monthly Overview sets both to that month. Each card hands its own months to
+  its drill-down, so a click on a bar opens the rows that bar was measured
+  over. Category lookup matches on **name and type** — "Other" and
   "Investments" exist on both sides.
   - **Each bar carries its own baseline.** A tick on the track marks that
     category's **median month** over the six months *before* the one on
@@ -488,8 +494,8 @@ Expense Trends → Spending Heatmap → Monthly Summary.
       empty months would report it as routine.
     - **Only a single month gets a baseline.** A twelve-month sum has no
       monthly normal to stand beside, so `median` comes back `null` over a
-      period and the bars draw exactly as they did before. The "Latest month"
-      scope asks as `?months=<one month>`, so that path is covered too.
+      period and the bars draw exactly as they did before. A single month
+      picked on a card asks as `?months=<one month>`, so that path is covered too.
     - Under **three months of history** there is no honest baseline and the
       endpoint sends none — better than calling your second recorded month a
       300% overspend.
@@ -508,16 +514,26 @@ Expense Trends → Spending Heatmap → Monthly Summary.
 - **Monthly Summary** — clicking any row (monthly or yearly view) opens every
   transaction in that month, income and expense, newest first. The note button
   stops propagation so it still opens only the note.
-- **Floating period pill** — once the page title scrolls out of view, the
-  horizon buttons and period picker are **moved** (never copied) from
-  `#dash-header-controls` into `#dash-float-pill`, so there is only ever one
-  period dropdown in the DOM. See `initDashboardFloatPill()`.
+- **Each card has its own period.** Monthly Overview (and the totals row above
+  it), Expenses by Category, Income by Category and Expense Trends each carry a
+  stepper, `‹ label ▾ ›`, in the card header. Overview and Trends take ranges
+  only. The two category cards take ranges and single months. The label opens a
+  menu of ranges (year to date, last 3, 6, 12 months, last 2 years, all time,
+  custom range) and, on the category cards, every month with data. The arrows
+  step one month on a single month, or shift a range by its own length; an
+  arrow that would leave the months with data is hidden. `period.js` holds the
+  state (`cardPeriods`), `periodMonths()` turns a state into months with data,
+  and `setCardPeriod()` redraws one card. Overview and Trends default to year to
+  date; the category cards default to `latest`, which follows the newest month.
+- **Set all**, in the page header, points every card at one period. A single
+  month goes to the two category cards only, since one month makes a poor line
+  or pair of bars. The cards that changed flash, and a short note says what was
+  set. The heatmap and Monthly Summary keep their own controls.
 - Annual report view (`/api/reports/annual`). Every year-on-year figure is held
   to the months the chosen year actually has: `compare_months` limits the
   previous year to the same calendar months, and the labels name the range
   ("Income vs 2025 (Jan–Jul)"). Measuring a part-finished year against a full
   one reported a 28% collapse in income that was really a 12% rise.
-- Period filter: YTD, last 3/6/12 months, all time, or custom month picker
 
 > The Cash Flow Calendar was removed — the Spending Heatmap covers the same
 > ground over a whole year, so it took over.
@@ -986,11 +1002,23 @@ fifth identical lookup.
 not a brand, so the model name appears in exactly one place: the set-up card,
 where it is the thing you have to type.
 
-**The panel.** A round button at the bottom right, "Balance AI" in the sidebar,
-or ⌘K, slides a column in from the right.
-A column and not a modal: the assistant answers about the figures on the page,
-so covering them would defeat it. Below 1024px there is no beside and it takes
-the width.
+**The panel.** A bar at the top of every page ("Ask Balance AI about your
+money…", inside `<main>`) and the chat drops down under it, opened by ⌘L, ⌘K,
+a click on the bar or "Balance AI" in the sidebar. It floats over the page
+without dimming it, because the assistant answers about the figures on the
+page. Esc or a click outside closes it, and the conversation stays for the
+next open. Below 1024px it takes the full main width. In the desktop window
+the bar must sit below the native drag strip (`--titlebar-h`), which swallows
+clicks: `.desktop-shell .main` pads the page past it.
+
+**Shortcuts** live in one keydown listener in `chat.js` (`initShortcuts`):
+⌘L opens or focuses the chat, ⌘K toggles it, ⌘1–9 go to the first nine page
+tabs in sidebar order (Portfolio has none), ⌘, goes to Settings, ⌘N starts a
+new chat while it is open. Only ⌘L and ⌘K work with a modal open. Holding ⌘
+alone for 400ms adds `body.kbd-hints`: quiet grey `.kbd` badges appear on the
+nav items (built in JS from the tab order, so a reordered sidebar renumbers
+itself), on the bar, and in a corner card. Any other key, Meta keyup, window
+blur or tab hide removes it.
 
 Three things in it are load-bearing rather than decoration:
 
@@ -1227,13 +1255,14 @@ Re-run anytime with `python3 scripts/generate_merchant_rules.py` — clears and 
 - 8px spacing grid, rounded corners, subtle shadows
 - Sidebar navigation, smooth transitions
 - `fmt(amount)` — global currency formatter (fi-FI locale, EUR, **0 decimal places**)
+- Money rule: totals and summaries in whole euros (`fmt`); only a single transaction's own amount shows cents (`fmt2`)
 
-**Every range selector is styled by one rule.** `.horizon-btn`,
-`.breakdown-scope-btn`, `.trends-period-btn`, `.trends-toptx-btn` and
-`.nw-period-btn` share the
+**Every range selector is styled by one rule.** `.trends-period-btn`,
+`.trends-toptx-btn` and `.nw-period-btn` share the
 `.active` styling, so the chosen range is marked the same way on every page. A
 new selector that does not join that list toggles a class nothing paints, and
-no button ever looks selected.
+no button ever looks selected. The Dashboard cards use the stepper in
+`period.js` instead, which marks the choice with a check in its menu.
 
 **One segmented control.** `.seg` / `.seg-btn` styles every two-or-three-way
 pick — the theme switch in Settings and the Expense/Income toggle in the
@@ -1311,8 +1340,10 @@ narrowing the list, because those are the ones you cannot see when it is shut.
 ## API Surface
 
 ```
-GET/POST   /api/categories
-PUT/DELETE /api/categories/<id>
+GET/POST   /api/categories            POST/PUT take name, type, color, icon
+PUT/DELETE /api/categories/<id>        (icon must be in the set; null clears it)
+POST       /api/categories/suggest-icon  (body: {name, type}) -> {icon, source}
+                                         source = keyword | model | fallback
 
 GET/POST   /api/merchant-rules
 PUT/DELETE /api/merchant-rules/<id>
