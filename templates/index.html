@@ -96,7 +96,7 @@
         </button>
     </nav>
     <div style="padding:8px 12px;border-top:0.5px solid var(--separator)">
-        <button class="nav-item" id="chat-open-btn" onclick="toggleChat()" data-tip="Ask about your money" data-tip-kbd="⌘K">
+        <button class="nav-item" id="chat-open-btn" onclick="toggleChat()" data-tip="Ask about your money" data-tip-kbd="⌘L">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z"/></svg>
             Balance AI
         </button>
@@ -115,6 +115,54 @@
 
 <!-- Main Content -->
 <main class="main">
+    <!-- Ask Balance AI: the bar at the top of every page. Click it or press
+         ⌘L and the chat drops down under it. -->
+    <div class="ask-wrap" id="ask-wrap">
+        <button type="button" class="ask-bar" id="ask-bar" onclick="openChat()" aria-label="Ask Balance AI about your money">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/></svg>
+            <span class="ask-bar-text">Ask Balance AI about your money…</span>
+            <kbd class="kbd ask-bar-kbd">⌘L</kbd>
+        </button>
+        <!-- Ask: the assistant panel. It drops down under the bar and floats over the
+             page without dimming it — it answers about the figures you are looking at. -->
+        <div class="chat-panel" id="chat-panel" role="dialog" aria-label="Ask about your money" aria-hidden="true">
+            <header class="chat-head">
+                <svg class="chat-head-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/></svg>
+                <div class="chat-head-title">Balance AI <span class="chat-head-sub">· runs on this Mac</span></div>
+                <div class="chat-head-actions">
+                    <!-- One open arc and one arrowhead, both stroked at the same
+                         weight as the ✕ beside it. The old icon was a single closed
+                         path drawn with fill="none", so the arrowhead was *outlined*
+                         rather than filled and the whole mark read as a heavy blob
+                         next to a hairline cross. -->
+                    <button class="chat-icon-btn" id="chat-reset" onclick="resetChat()" data-tip="Start a new conversation" data-tip-kbd="⌘N" data-tip-delay="fast" aria-label="Start a new conversation">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+                             stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/>
+                            <polyline points="3 3 3 8 8 8"/>
+                        </svg>
+                    </button>
+                    <button class="chat-icon-btn" onclick="closeChat()" data-tip="Close" data-tip-kbd="esc" data-tip-delay="fast" aria-label="Close">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+                             stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                    </button>
+                </div>
+            </header>
+
+            <div class="chat-notice" id="chat-notice" hidden></div>
+            <div class="chat-log" id="chat-log"></div>
+            <div class="chat-length-note" id="chat-length-note" hidden></div>
+
+            <form class="chat-composer" id="chat-composer" onsubmit="return sendChat(event)">
+                <textarea class="chat-input" id="chat-input" rows="1"
+                          placeholder="Ask about your spending…"
+                          aria-label="Your question"></textarea>
+                <button class="chat-send" id="chat-send" type="submit" data-tip="Send" data-tip-delay="fast" aria-label="Send" disabled>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+                </button>
+            </form>
+        </div>
+    </div>
     <!-- Portfolio Page -->
     <div class="page" id="page-portfolio">
         <div class="page-header portfolio-header">
@@ -1077,49 +1125,12 @@
     </div>
 </div>
 
-<!-- The other way in. The sidebar entry sits at the bottom of a list you stop
-     reading after the first week; this one is where your eye already is. -->
-<button class="chat-fab" id="chat-fab" onclick="toggleChat()" data-tip="Ask about your money" data-tip-kbd="⌘K" aria-label="Ask about your money">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z"/></svg>
-</button>
-
-<!-- Ask: the assistant panel. A column beside the page rather than a modal
-     over it — it answers about the figures you are looking at. -->
-<div class="chat-panel" id="chat-panel" role="dialog" aria-label="Ask about your money" aria-hidden="true">
-    <header class="chat-head">
-        <div class="chat-head-title">Balance AI</div>
-        <div class="chat-head-actions">
-            <!-- One open arc and one arrowhead, both stroked at the same
-                 weight as the ✕ beside it. The old icon was a single closed
-                 path drawn with fill="none", so the arrowhead was *outlined*
-                 rather than filled and the whole mark read as a heavy blob
-                 next to a hairline cross. -->
-            <button class="chat-icon-btn" id="chat-reset" onclick="resetChat()" data-tip="Start a new conversation" data-tip-delay="fast" aria-label="Start a new conversation">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
-                     stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/>
-                    <polyline points="3 3 3 8 8 8"/>
-                </svg>
-            </button>
-            <button class="chat-icon-btn" onclick="closeChat()" data-tip="Close" data-tip-delay="fast" aria-label="Close">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
-                     stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
-            </button>
-        </div>
-    </header>
-
-    <div class="chat-notice" id="chat-notice" hidden></div>
-    <div class="chat-log" id="chat-log"></div>
-    <div class="chat-length-note" id="chat-length-note" hidden></div>
-
-    <form class="chat-composer" id="chat-composer" onsubmit="return sendChat(event)">
-        <textarea class="chat-input" id="chat-input" rows="1"
-                  placeholder="Ask about your spending…"
-                  aria-label="Your question"></textarea>
-        <button class="chat-send" id="chat-send" type="submit" data-tip="Send" data-tip-delay="fast" aria-label="Send" disabled>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
-        </button>
-    </form>
+<!-- Shortcut card, shown while ⌘ is held (body.kbd-hints). -->
+<div class="kbd-card" id="kbd-card" aria-hidden="true">
+    <kbd class="kbd">⌘L</kbd><span>Ask Balance AI</span>
+    <kbd class="kbd">⌘1–9</kbd><span>Go to tab</span>
+    <kbd class="kbd">⌘,</kbd><span>Settings</span>
+    <kbd class="kbd">esc</kbd><span>Close</span>
 </div>
 
 <!-- Toast Container -->

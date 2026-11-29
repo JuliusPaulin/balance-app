@@ -1002,11 +1002,23 @@ fifth identical lookup.
 not a brand, so the model name appears in exactly one place: the set-up card,
 where it is the thing you have to type.
 
-**The panel.** A round button at the bottom right, "Balance AI" in the sidebar,
-or ⌘K, slides a column in from the right.
-A column and not a modal: the assistant answers about the figures on the page,
-so covering them would defeat it. Below 1024px there is no beside and it takes
-the width.
+**The panel.** A bar at the top of every page ("Ask Balance AI about your
+money…", inside `<main>`) and the chat drops down under it, opened by ⌘L, ⌘K,
+a click on the bar or "Balance AI" in the sidebar. It floats over the page
+without dimming it, because the assistant answers about the figures on the
+page. Esc or a click outside closes it, and the conversation stays for the
+next open. Below 1024px it takes the full main width. In the desktop window
+the bar must sit below the native drag strip (`--titlebar-h`), which swallows
+clicks: `.desktop-shell .main` pads the page past it.
+
+**Shortcuts** live in one keydown listener in `chat.js` (`initShortcuts`):
+⌘L opens or focuses the chat, ⌘K toggles it, ⌘1–9 go to the first nine page
+tabs in sidebar order (Portfolio has none), ⌘, goes to Settings, ⌘N starts a
+new chat while it is open. Only ⌘L and ⌘K work with a modal open. Holding ⌘
+alone for 400ms adds `body.kbd-hints`: quiet grey `.kbd` badges appear on the
+nav items (built in JS from the tab order, so a reordered sidebar renumbers
+itself), on the bar, and in a corner card. Any other key, Meta keyup, window
+blur or tab hide removes it.
 
 Three things in it are load-bearing rather than decoration:
 

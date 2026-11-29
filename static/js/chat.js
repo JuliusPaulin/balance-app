@@ -62,14 +62,14 @@ function openChat() {
     const panel = document.getElementById("chat-panel");
     panel.classList.add("open");
     panel.setAttribute("aria-hidden", "false");
-    // The floating button steps aside rather than sitting over its own panel.
+    // The bar takes its focused look from this class.
     document.body.classList.add("chat-open");
     document.getElementById("chat-open-btn").classList.add("active");
     // Probe once per session. The model runs on this machine and can simply be
     // off, so what matters is whether it is answering *now*.
     if (chatReady === null) loadChatStatus().then(resumePollingIfBusy);
     else resumePollingIfBusy();
-    setTimeout(() => document.getElementById("chat-input").focus(), 220);
+    document.getElementById("chat-input").focus({ preventScroll: true });
 }
 
 function closeChat() {
@@ -599,15 +599,113 @@ function initChat() {
         }
     });
 
-    document.addEventListener("keydown", (e) => {
-        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-            e.preventDefault();
-            toggleChat();
-        } else if (e.key === "Escape"
-                   && document.getElementById("chat-panel").classList.contains("open")) {
-            closeChat();
-        }
+    // Clicking anywhere but the bar and the drop-down closes it. The sidebar
+    // button toggles on its own, so it is left alone here.
+    document.addEventListener("mousedown", (e) => {
+        if (!document.getElementById("chat-panel").classList.contains("open")) return;
+        if (e.target.closest("#ask-wrap, #chat-open-btn")) return;
+        closeChat();
     });
 
+    initShortcuts();
     renderChatLog();
 }
+
+// ── Shortcuts ───────────────────────────────────────────────────────
+// One keydown listener. ⌘ on a Mac, Ctrl elsewhere. Holding ⌘ alone for 400ms
+// shows each shortcut beside what it does (body.kbd-hints).
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const HINT_DELAY_MS = 400;
+let hintTimer = 0;
+
+function hideKbdHints() {
+    clearTimeout(hintTimer);
+    hintTimer = 0;
+    document.body.classList.remove("kbd-hints");
+}
+
+function modalOpen() {
+    return [...document.querySelectorAll(".modal-overlay")]
+        .some(o => getComputedStyle(o).display !== "none");
+}
+
+// The first nine page tabs in sidebar order, plus Settings on ⌘, — Portfolio
+// gets none. Built from the DOM so a reordered sidebar renumbers itself.
+function shortcutTabs() {
+    const tabs = [...document.querySelectorAll(".nav-item[data-page]")]
+        .filter(b => b.dataset.page !== "settings" && b.dataset.page !== "portfolio");
+    return tabs.slice(0, 9);
+}
+
+function buildNavHints() {
+    shortcutTabs().forEach((btn, i) => addNavKbd(btn, "⌘" + (i + 1)));
+    const settings = document.querySelector('.nav-item[data-page="settings"]');
+    if (settings) addNavKbd(settings, "⌘,");
+}
+
+function addNavKbd(btn, text) {
+    btn.querySelector(".nav-kbd")?.remove();
+    const k = document.createElement("kbd");
+    k.className = "kbd nav-kbd";
+    k.textContent = text;
+    btn.appendChild(k);
+}
+
+function initShortcuts() {
+    buildNavHints();
+
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Meta") {
+            if (!hintTimer && !e.repeat && IS_MAC) {
+                hintTimer = setTimeout(() => document.body.classList.add("kbd-hints"), HINT_DELAY_MS);
+            }
+            return;
+        }
+        // Any other key ends the hint, so ⌘1 itself does not flash it.
+        hideKbdHints();
+
+        const panel = document.getElementById("chat-panel");
+        const isOpen = panel.classList.contains("open");
+
+        if (e.key === "Escape") {
+            if (isOpen && !e.defaultPrevented) closeChat();
+            return;
+        }
+
+        const mod = IS_MAC ? e.metaKey : e.ctrlKey;
+        if (!mod || e.altKey || e.shiftKey) return;
+        const key = e.key.toLowerCase();
+
+        if (key === "l" || key === "k") {
+            e.preventDefault();
+            if (key === "k") toggleChat();
+            else if (!isOpen) openChat();
+            else if (document.activeElement !== document.getElementById("chat-input")) {
+                document.getElementById("chat-input").focus();
+            }
+            return;
+        }
+
+        if (modalOpen()) return;
+
+        if (key === "n" && isOpen) {
+            e.preventDefault();
+            resetChat();
+            return;
+        }
+
+        let target = null;
+        if (/^[1-9]$/.test(key)) target = shortcutTabs()[Number(key) - 1];
+        else if (key === ",") target = document.querySelector('.nav-item[data-page="settings"]');
+        if (!target) return;
+
+        e.preventDefault();
+        closeChat();
+        target.click();
+    });
+
+    document.addEventListener("keyup", (e) => { if (e.key === "Meta") hideKbdHints(); });
+    window.addEventListener("blur", hideKbdHints);
+    document.addEventListener("visibilitychange", hideKbdHints);
+}
+

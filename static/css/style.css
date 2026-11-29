@@ -312,7 +312,9 @@ body {
     padding: 0 20px;
     flex-shrink: 0;
 }
-.desktop-shell .main { padding-top: calc(28px + var(--titlebar-h)); }
+/* The native drag strip covers the top --titlebar-h of the window and swallows
+   clicks, so the Ask bar at the head of the page has to start below it. */
+.desktop-shell .main { padding-top: calc(var(--titlebar-h) + 8px); }
 
 /* 14px circles, the size current macOS draws; the size lives in `--wc-size`.
    They only show their glyphs when the pointer is over the group, which is
@@ -4050,60 +4052,116 @@ body.fs-active { overflow: hidden; }
     font-size: var(--text-callout);
 }
 
-/* ── Ask: the assistant panel ─────────────────────────────────────────
-   A window floating beside the page, not a modal over it. The whole point of
-   the assistant is to answer about the figures you are looking at, so covering
-   them would defeat it. On a narrow screen there is no beside, and it takes
-   the width.
+/* ── Ask: the bar and the drop-down ───────────────────────────────────
+   The bar sits at the top of every page. The assistant drops down under it and
+   floats over the page without dimming it: it answers about the figures you
+   are looking at, so covering them with a dark veil would defeat it. Esc or a
+   click outside closes it. */
+.ask-wrap {
+    position: relative;
+    /* Centred in the content area and scaled with it, up to a cap. */
+    width: min(100%, max(640px, 72%));
+    max-width: 880px;
+    margin: 0 auto 20px;
+    z-index: 900;
+}
+.ask-bar {
+    width: 100%;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg-secondary);
+    color: var(--text-tertiary);
+    font-family: inherit;
+    font-size: var(--text-subhead);
+    text-align: left;
+    cursor: text;
+    transition: border-color var(--transition), box-shadow var(--transition), background-color var(--transition);
+}
+.ask-bar svg { width: 17px; height: 17px; flex-shrink: 0; color: var(--accent); }
+.ask-bar-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask-bar:hover { background: var(--hover-overlay); transition-duration: 0s; }
+.ask-bar:focus-visible,
+body.chat-open .ask-bar {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-ring);
+    background: var(--bg);
+    color: var(--text-primary);
+}
 
-   It is inset from all four edges and rounded on all four corners. Flush to
-   the top, bottom and right it read as part of the window frame — a second
-   sidebar that had grown out of the chrome — rather than a thing you had
-   opened and could close. The gap is what makes it an object on top of the
-   page instead. */
+/* The quiet shortcut chip: grey, small, shown only while ⌘ is held. */
+.kbd {
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.5;
+    padding: 0 5px;
+    color: var(--text-tertiary);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+}
+.ask-bar-kbd,
+.nav-kbd { visibility: hidden; }
+body.kbd-hints .ask-bar-kbd,
+body.kbd-hints .nav-kbd { visibility: visible; }
+.nav-kbd { margin-left: auto; min-width: 24px; text-align: center; flex-shrink: 0; }
+body.kbd-hints .nav-item:hover .nav-kbd { background: var(--bg); }
+
+.kbd-card {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 1200;
+    display: none;
+    grid-template-columns: auto auto;
+    gap: 6px 16px;
+    align-items: center;
+    padding: 12px 14px;
+    font-size: var(--text-caption);
+    color: var(--text-secondary);
+    background: var(--popover-bg);
+    border: 1px solid var(--popover-border);
+    border-radius: 12px;
+    box-shadow: var(--popover-shadow);
+    pointer-events: none;
+}
+body.kbd-hints .kbd-card { display: grid; }
+.kbd-card .kbd { justify-self: start; }
 
 .chat-panel {
-    --chat-inset: 16px;
-    position: fixed;
-    top: var(--chat-inset);
-    right: var(--chat-inset);
-    bottom: var(--chat-inset);
-    width: 400px;
-    max-width: calc(100vw - (var(--chat-inset) * 2));
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    width: 100%;
+    max-height: min(70vh, 600px);
     z-index: 900;
     display: flex;
     flex-direction: column;
-    background: var(--bg);
-    border: 0.5px solid var(--separator);
-    border-radius: var(--radius-lg);
-    /* The head's bottom rule and the log's scroll both run to the panel's own
-       edge, so without this they square off the corners the border just
-       rounded. */
+    background: var(--popover-bg);
+    border: 1px solid var(--popover-border);
+    border-radius: 14px;
     overflow: hidden;
-    /* Lifted, not merely edged: a window needs a shadow that reads as height.
-       Two layers — a wide soft one for the lift, a tight one to keep the edge
-       from dissolving into a light page. */
-    box-shadow: 0 24px 60px rgba(16, 24, 40, 0.16),
-                0 2px 8px rgba(16, 24, 40, 0.06);
-    /* Past its own inset as well as its width, or it would park with a 16px
-       sliver of itself still showing against the right edge. */
+    box-shadow: var(--popover-shadow);
     opacity: 0;
-    transform: translateX(calc(100% + var(--chat-inset))) scale(0.985);
+    transform: translateY(-4px);
     visibility: hidden;
-    /* `visibility` as well as the transform: a panel merely slid off the screen
-       still takes Tab focus, so tabbing from a closed one lands the caret
-       somewhere nobody can see. Visibility is switched rather than eased:
-       closing waits for the motion to finish, while opening makes the panel
-       focusable immediately as opacity and transform animate. */
-    transition: transform 0.46s cubic-bezier(0.16, 1, 0.3, 1),
-                opacity 0.32s ease, visibility 0s linear 0.46s;
+    /* `visibility` as well as opacity: a closed panel must not take Tab focus.
+       Closing waits for the fade; opening is focusable at once. */
+    transition: transform 0.14s ease, opacity 0.14s ease, visibility 0s linear 0.14s;
 }
 .chat-panel.open {
     opacity: 1;
-    transform: translateX(0) scale(1);
+    transform: none;
     visibility: visible;
-    transition: transform 0.46s cubic-bezier(0.16, 1, 0.3, 1),
-                opacity 0.32s ease, visibility 0s;
+    transition: transform 0.14s ease, opacity 0.14s ease, visibility 0s;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -4111,26 +4169,25 @@ body.fs-active { overflow: hidden; }
 }
 
 @media (max-width: 1024px) {
-    /* Pinned to both edges rather than sized with 100vw: that unit counts the
-       scrollbar and any horizontal overflow the page already has, which at
-       narrow widths pushed the panel a few pixels off the screen. The inset
-       tightens because at this width the page has none to spare. */
-    .chat-panel { --chat-inset: 10px; left: var(--chat-inset); width: auto; }
+    /* Below this the page has no room to spare: take the full main width. */
+    .ask-wrap { width: 100%; max-width: none; }
 }
 
 .chat-head {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 16px 18px;
-    border-bottom: 0.5px solid var(--separator);
+    gap: 8px;
+    padding: 10px 14px;
+    border-bottom: 0.5px solid var(--popover-border);
     flex-shrink: 0;
 }
+.chat-head-spark { width: 14px; height: 14px; color: var(--accent); flex-shrink: 0; }
 .chat-head-title {
-    font-size: var(--text-headline);
+    font-size: var(--text-subhead);
     font-weight: 600;
     letter-spacing: -0.01em;
 }
+.chat-head-sub { font-weight: 400; color: var(--text-tertiary); font-size: var(--text-caption); }
 /* The model that is answering, said plainly. It runs on this machine and the
    name is the only way to tell which one you are talking to. */
 .chat-model {
@@ -4402,45 +4459,6 @@ body.fs-active { overflow: hidden; }
     color: var(--text-tertiary);
     padding: 0 18px 8px;
     text-align: center;
-}
-
-/* ── Ask: the floating button ─────────────────────────────────────────
-   Bottom right, over the page. It steps aside when the panel it opens is
-   already open rather than sitting on top of it. */
-.chat-fab {
-    position: fixed;
-    right: 24px;
-    bottom: 24px;
-    z-index: 890;
-    width: 52px;
-    height: 52px;
-    display: grid;
-    place-items: center;
-    border: none;
-    border-radius: 50%;
-    background: var(--accent);
-    color: var(--on-accent);
-    cursor: pointer;
-    box-shadow: 0 6px 20px rgba(16, 24, 40, 0.18), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
-    transition: transform var(--transition-spring), opacity var(--transition),
-                background-color var(--hover-out), visibility var(--transition-spring);
-}
-/* The background lands at once; the others keep the timing that brings the
-   button back when the panel closes (same order as above). */
-.chat-fab:hover {
-    background: var(--accent-hover);
-    transition-duration: 0.35s, 0.2s, 0s, 0.35s;
-}
-.chat-fab svg { width: 22px; height: 22px; }
-
-/* Out of the way while the panel is open — same switch as the panel itself, so
-   it cannot be tabbed to from behind. */
-body.chat-open .chat-fab {
-    opacity: 0;
-    visibility: hidden;
-    transform: translateY(8px) scale(0.9);
-    transition: transform var(--transition), opacity var(--transition),
-                visibility 0s linear var(--transition);
 }
 
 /* A lookup already done, while the answer is still being written. */
