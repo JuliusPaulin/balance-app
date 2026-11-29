@@ -62,17 +62,9 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M12 4v12m0 0l-4-4m4 4l4-4"/></svg>
             Import
         </button>
-        <button class="nav-item" data-page="categories">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7 7h.01M7 3h5a1.99 1.99 0 011.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.99 1.99 0 013 12V7a4 4 0 014-4z"/></svg>
-            Categories
-        </button>
         <button class="nav-item" data-page="trends">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
             Trends
-        </button>
-        <button class="nav-item" data-page="subscriptions">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
-            Subscriptions
         </button>
         <button class="nav-item" data-page="reports">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
@@ -93,9 +85,18 @@
         <button class="nav-item" data-page="settings">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
             Settings
+            <span class="nav-update-dot" id="settings-update-dot" hidden aria-hidden="true"></span>
         </button>
     </nav>
     <div style="padding:8px 12px;border-top:0.5px solid var(--separator)">
+        <!-- Shown by settings.js when Sparkle has found a newer version. -->
+        <div class="update-pill" id="update-pill" hidden>
+            <button type="button" class="update-pill-main" id="update-pill-main" onclick="startUpdateFromPill()">
+                <span class="update-pill-dot" aria-hidden="true"></span>
+                <span id="update-pill-text">Update</span>
+            </button>
+            <button type="button" class="update-pill-x" onclick="dismissUpdateNotice()" aria-label="Hide this update notice" data-tip="Hide until the next version">&times;</button>
+        </div>
         <button class="nav-item" id="chat-open-btn" onclick="toggleChat()" data-tip="Ask about your money" data-tip-kbd="⌘L">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z"/></svg>
             Balance AI
@@ -539,81 +540,31 @@
         </div>
     </div>
 
-    <!-- Categories Page -->
-    <div class="page" id="page-categories">
-        <div class="page-header">
-            <h1 class="page-title">Categories</h1>
-            <button class="btn btn-primary" onclick="openCategoryModal()">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
-                Add Category
-            </button>
-        </div>
-        <!-- align-items:start so the short income card stops stretching to the
-             height of the much longer expense list. -->
-        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:20px; align-items:start">
-            <div class="card">
-                <div class="card-title">Expense Categories</div>
-                <div id="expense-categories-list"></div>
-            </div>
-            <div class="card">
-                <div class="card-title">Income Categories</div>
-                <div id="income-categories-list"></div>
-            </div>
-        </div>
-
-        <!-- Merchant Rules -->
-        <div class="card mt-4">
-            <div class="flex items-center" style="justify-content:space-between;margin-bottom:14px">
-                <div class="card-title" style="margin:0">Merchant Rules</div>
-                <div style="display:flex;gap:8px;align-items:center">
-                    <span id="merchant-rules-count" style="font-size:var(--text-subhead);color:var(--text-tertiary)"></span>
-                    <button class="btn btn-secondary btn-sm" onclick="trainMerchantRules()" id="train-rules-btn">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-                        Rebuild rules
-                    </button>
-                    <button class="btn btn-primary btn-sm" onclick="openMerchantRuleModal()">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
-                        Add Rule
-                    </button>
-                </div>
-            </div>
-            <div id="merchant-rules-dead-banner" style="display:none;align-items:center;gap:10px;padding:10px 14px;margin-bottom:12px;background:rgba(255,149,0,0.10);border:0.5px solid rgba(255,149,0,0.35);border-radius:var(--radius-sm);font-size:var(--text-subhead)">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FF9500" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                <span><strong class="dead-count" style="color:#FF9500">0</strong> rule(s) have never matched any transaction.</span>
-                <button class="btn btn-secondary btn-sm" id="merchant-rules-dead-toggle" onclick="toggleDeadRulesFilter()" style="margin-left:auto">Show only dead rules</button>
-            </div>
-            <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;align-items:center">
-                <input class="form-input" id="merchant-rules-search" placeholder="Search patterns..." oninput="filterMerchantRulesView()" style="flex:1;min-width:180px;max-width:300px">
-                <select class="form-select" id="merchant-rules-cat-filter" onchange="filterMerchantRulesView()" style="width:auto;min-width:140px">
-                    <option value="">All categories</option>
-                </select>
-                <select class="form-select" id="merchant-rules-type-filter" onchange="filterMerchantRulesView()" style="width:auto;min-width:120px">
-                    <option value="">All types</option>
-                    <option value="exact">Exact</option>
-                    <option value="contains">Contains</option>
-                    <option value="smart">Smart</option>
-                </select>
-            </div>
-            <div id="merchant-rules-list" style="max-height:500px;overflow-y:auto">
-                <div style="text-align:center;padding:24px;color:var(--text-tertiary);font-size:var(--text-subhead)">No rules yet</div>
-            </div>
-        </div>
-    </div>
-
     <!-- Trends Page -->
     <div class="page" id="page-trends">
         <div class="page-header">
-            <h1 class="page-title">Trends</h1>
-            <div style="display:flex;align-items:center;gap:8px">
+            <div class="trends-title-row">
+                <h1 class="page-title">Trends</h1>
+                <button type="button" class="trends-back" id="trends-back-all" onclick="showAllSpending()" hidden>&larr; All spending</button>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+                <div class="seg" id="trends-view-seg" role="group" aria-label="Trends view">
+                    <button type="button" class="seg-btn active" data-view="spending" onclick="setTrendsView('spending')">Spending</button>
+                    <button type="button" class="seg-btn" data-view="subscriptions" onclick="setTrendsView('subscriptions')">Subscriptions</button>
+                </div>
+                <div class="trends-spending-controls" id="trends-spending-controls" style="display:flex;align-items:center;gap:8px">
                 <div class="trend-selector" id="trends-cat-selector">
                     <button class="btn btn-secondary btn-sm" id="trends-cat-btn" onclick="toggleTrendsCatDropdown()" style="min-width:180px;display:flex;justify-content:space-between;gap:8px;align-items:center">
-                        <span>Select categories…</span>
+                        <span>All spending</span>
                         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
                     </button>
                     <div class="trend-dropdown" id="trends-cat-dropdown" style="display:none;min-width:220px">
                         <div style="padding:8px 10px;border-bottom:0.5px solid var(--separator)">
                             <input class="form-input" placeholder="Search categories…" id="trends-cat-search" oninput="filterTrendsCatOptions()" style="padding:6px 8px;font-size:13px">
                         </div>
+                        <button type="button" class="trend-option trends-all-opt" id="trends-all-opt" onclick="showAllSpending()">
+                            <span style="font-size:13px;font-weight:600">All spending</span>
+                        </button>
                         <div class="trend-options" id="trends-cat-options" style="max-height:240px;overflow-y:auto"></div>
                         <div style="padding:8px 10px;border-top:0.5px solid var(--separator);display:flex;gap:6px;justify-content:space-between">
                             <button class="btn btn-ghost btn-sm" onclick="clearTrendsCats()">Clear all</button>
@@ -627,17 +578,21 @@
                     <button class="btn btn-secondary btn-sm trends-period-btn" data-period="24" onclick="setTrendsPeriod(24)">2Y</button>
                     <button class="btn btn-secondary btn-sm trends-period-btn" data-period="0" onclick="setTrendsPeriod(0)">All</button>
                 </div>
+                </div>
             </div>
         </div>
 
-        <!-- Empty state -->
-        <div id="trends-empty" style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:100px 20px;color:var(--text-tertiary)">
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" opacity="0.4"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-            <p style="margin-top:16px;font-size:15px">Select a category to analyze its trends</p>
+        <div id="trends-view-spending">
+        <!-- Overview: only on All spending. A row narrows the page to that category. -->
+        <div class="card full-width trends-cats-card" id="trends-categories-card" style="margin-bottom:20px">
+            <div class="flex items-center" style="justify-content:space-between;margin-bottom:6px">
+                <div class="card-title" style="margin:0">Categories</div>
+                <div class="sub-card-note" id="trends-categories-note"></div>
+            </div>
+            <div id="trends-categories-list"></div>
         </div>
 
-        <!-- Content (hidden until category selected) -->
-        <div id="trends-content" style="display:none">
+        <div id="trends-content">
             <div class="summary-row" id="trends-stat-cards" style="margin-bottom:20px"></div>
 
             <div class="dashboard-grid">
@@ -704,17 +659,14 @@
                 </div>
             </div>
         </div>
-    </div>
+        </div><!-- /trends-view-spending -->
 
-    <!-- Subscriptions Page -->
-    <div class="page" id="page-subscriptions">
-        <div class="page-header">
-            <h1 class="page-title">Subscriptions</h1>
-            <div class="flex items-center gap-2" style="flex-wrap:wrap">
+        <!-- Subscriptions view: what used to be its own page. -->
+        <div id="trends-view-subscriptions" style="display:none">
+            <div class="flex items-center" style="justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:20px">
                 <div id="recurring-summary" style="display:flex;gap:20px;font-size:13px;color:var(--text-secondary);flex-wrap:wrap"></div>
                 <button class="btn btn-primary btn-sm" onclick="openAddSubscription()">+ Add subscription</button>
             </div>
-        </div>
         <div class="sub-top-grid">
             <div class="card" id="recurring-history-card">
                 <div class="flex items-center" style="justify-content:space-between;margin-bottom:14px">
@@ -749,6 +701,7 @@
                     <tbody id="recurring-body"></tbody>
                 </table>
             </div>
+        </div>
         </div>
     </div>
 
@@ -1039,17 +992,9 @@
         <div class="page-header">
             <h1 class="page-title">Settings</h1>
         </div>
-        <div style="display:grid;gap:20px;max-width:640px">
-            <div class="card">
-                <div class="card-title">Import currency</div>
-                <p class="hint">Balance totals use EUR. Choose the default for CSV files with no currency column. You can change it for each upload.</p>
-                <label for="default-import-currency">Default import currency</label>
-                <div class="import-currency-setting">
-                    <input id="default-import-currency" class="form-input" value="EUR" maxlength="3" placeholder="EUR">
-                    <button class="btn btn-secondary" onclick="saveImportCurrency()">Save</button>
-                </div>
-                <p class="hint">Use a three-letter code, such as EUR, SEK, USD or GBP. Foreign amounts use ECB daily rates; weekends and holidays use the last published rate. Only dates and currencies are sent to Frankfurter.</p>
-            </div>
+        <div class="settings-section-head"><h2 class="settings-section-title">General</h2></div>
+        <div class="settings-general">
+            <div class="settings-col">
             <div class="card">
                 <div class="card-title">Appearance</div>
                 <p style="font-size:var(--text-subhead);color:var(--text-secondary);margin:0 0 16px">Choose a theme. <strong>Auto</strong> follows your system setting.</p>
@@ -1061,6 +1006,18 @@
                 <div class="settings-subhead">Category color accents</div>
                 <p style="font-size:var(--text-subhead);color:var(--text-secondary);margin:0 0 12px">Optional color accents for category icons, breakdown bars and trend charts.</p>
                 <div class="palette-options" id="palette-options"></div>
+            </div>
+            </div>
+            <div class="settings-col">
+            <div class="card">
+                <div class="card-title">Import currency</div>
+                <p class="hint">Balance totals use EUR. Choose the default for CSV files with no currency column. You can change it for each upload.</p>
+                <label for="default-import-currency">Default import currency</label>
+                <div class="import-currency-setting">
+                    <input id="default-import-currency" class="form-input" value="EUR" maxlength="3" placeholder="EUR">
+                    <button class="btn btn-secondary" onclick="saveImportCurrency()">Save</button>
+                </div>
+                <p class="hint">Use a three-letter code, such as EUR, SEK, USD or GBP. Foreign amounts use ECB daily rates; weekends and holidays use the last published rate. Only dates and currencies are sent to Frankfurter.</p>
             </div>
             <div class="card updates-card" aria-labelledby="updates-title">
                 <div class="updates-card-head">
@@ -1094,7 +1051,70 @@
                     </label>
                 </div>
             </div>
+            </div>
+        </div>
+        <section class="settings-section" id="settings-categories" aria-labelledby="settings-categories-title">
+            <div class="settings-section-head">
+                <h2 class="settings-section-title" id="settings-categories-title">Categories</h2>
+            </div>
+        <!-- align-items:start so the short income card stops stretching to the
+             height of the much longer expense list. -->
+        <div class="settings-cat-grid" style="display:grid; grid-template-columns: 1fr 1fr; gap:20px; align-items:stretch">
             <div class="card">
+                <div class="flex items-center" style="justify-content:space-between;margin-bottom:14px">
+                    <div class="card-title" style="margin:0">Expense Categories</div>
+                    <button class="btn btn-secondary btn-sm" onclick="openCategoryModal(null, '', 'expense')">+ Add</button>
+                </div>
+                <div id="expense-categories-list" class="cat-list-scroll"></div>
+            </div>
+            <div class="card">
+                <div class="flex items-center" style="justify-content:space-between;margin-bottom:14px">
+                    <div class="card-title" style="margin:0">Income Categories</div>
+                    <button class="btn btn-secondary btn-sm" onclick="openCategoryModal(null, '', 'income')">+ Add</button>
+                </div>
+                <div id="income-categories-list" class="cat-list-scroll"></div>
+            </div>
+        </div>
+
+        <!-- Merchant Rules -->
+        <div class="card mt-4" id="merchant-rules-card">
+            <div class="flex items-center" style="justify-content:space-between;margin-bottom:14px">
+                <div class="card-title" style="margin:0">Merchant Rules</div>
+                <div style="display:flex;gap:8px;align-items:center">
+                    <span id="merchant-rules-count" style="font-size:var(--text-subhead);color:var(--text-tertiary)"></span>
+                    <button class="btn btn-secondary btn-sm" onclick="trainMerchantRules()" id="train-rules-btn">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                        Rebuild rules
+                    </button>
+                    <button class="btn btn-primary btn-sm" onclick="openMerchantRuleModal()">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+                        Add Rule
+                    </button>
+                </div>
+            </div>
+            <div id="merchant-rules-dead-banner" style="display:none;align-items:center;gap:10px;padding:10px 14px;margin-bottom:12px;background:rgba(255,149,0,0.10);border:0.5px solid rgba(255,149,0,0.35);border-radius:var(--radius-sm);font-size:var(--text-subhead)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FF9500" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                <span><strong class="dead-count" style="color:#FF9500">0</strong> rule(s) have never matched any transaction.</span>
+                <button class="btn btn-secondary btn-sm" id="merchant-rules-dead-toggle" onclick="toggleDeadRulesFilter()" style="margin-left:auto">Show only dead rules</button>
+            </div>
+            <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;align-items:center">
+                <input class="form-input" id="merchant-rules-search" placeholder="Search patterns..." oninput="filterMerchantRulesView()" style="flex:1;min-width:180px;max-width:300px">
+                <select class="form-select" id="merchant-rules-cat-filter" onchange="filterMerchantRulesView()" style="width:auto;min-width:140px">
+                    <option value="">All categories</option>
+                </select>
+                <select class="form-select" id="merchant-rules-type-filter" onchange="filterMerchantRulesView()" style="width:auto;min-width:120px">
+                    <option value="">All types</option>
+                    <option value="exact">Exact</option>
+                    <option value="contains">Contains</option>
+                    <option value="smart">Smart</option>
+                </select>
+            </div>
+            <div id="merchant-rules-list" style="max-height:500px;overflow-y:auto">
+                <div style="text-align:center;padding:24px;color:var(--text-tertiary);font-size:var(--text-subhead)">No rules yet</div>
+            </div>
+        </div>
+        </section>
+        <div class="card settings-help-card">
                 <div class="card-title">Help</div>
                 <p style="font-size:var(--text-subhead);color:var(--text-secondary);margin:0 0 16px">View the app guide to learn how everything works.</p>
                 <button class="btn btn-secondary" onclick="showGuide()">
@@ -1104,7 +1124,6 @@
                 <p style="font-size:var(--text-footnote);color:var(--text-tertiary);margin:16px 0 0">
                     Balance <span id="app-version">—</span>
                 </p>
-            </div>
         </div>
     </div>
 

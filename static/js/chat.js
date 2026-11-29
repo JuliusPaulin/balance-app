@@ -633,7 +633,7 @@ function modalOpen() {
 // gets none. Built from the DOM so a reordered sidebar renumbers itself.
 function shortcutTabs() {
     const tabs = [...document.querySelectorAll(".nav-item[data-page]")]
-        .filter(b => b.dataset.page !== "settings" && b.dataset.page !== "portfolio");
+        .filter(b => b.dataset.page !== "settings");
     return tabs.slice(0, 9);
 }
 

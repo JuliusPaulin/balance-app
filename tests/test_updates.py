@@ -329,3 +329,121 @@ def test_started_preference_timeout_returns_pending_instead_of_failure(
     assert response.status_code == 202
     assert response.get_json()["pending"] is True
     assert "error" not in response.get_json()
+
+
+# ── Quiet background probe ─────────────────────────────────────────────
+
+class ProbingSparkleUpdater(FakeSparkleUpdater):
+    """Adds Sparkle's information-only probe, which answers via the delegate."""
+
+    def __init__(self, state=None, found_version=None):
+        super().__init__()
+        self.state = state
+        self.found_version = found_version
+        self.probes = 0
+        self.session = False
+
+    def sessionInProgress(self):
+        return self.session
+
+    def checkForUpdateInformation(self):
+        self.probes += 1
+        if self.state is not None and self.found_version:
+            self.state.found_update(self.found_version)
+            self.state.finished_check(None)
+
+
+def _probe_manager(updater, state):
+    return updates.NativeUpdateManager(
+        FakeSparkleController(), updater, state,
+        main_dispatch=lambda function: function())
+
+
+def test_probe_reports_a_found_update_through_status():
+    state = updates._UpdateState("https://example.invalid/appcast.xml", None)
+    updater = ProbingSparkleUpdater(state, found_version="9.9.9")
+    manager = _probe_manager(updater, state)
+
+    assert manager.probe() is True
+    status = manager.status()
+    assert updater.probes == 1
+    assert status["update_available"] is True
+    assert status["available_version"] == "9.9.9"
+    assert status["checking"] is False
+
+
+def test_probe_stays_quiet_when_it_must():
+    state = updates._UpdateState("https://example.invalid/appcast.xml", None)
+
+    busy = ProbingSparkleUpdater(state, "9.9.9")
+    busy.session = True
+    assert _probe_manager(busy, state).probe() is False
+    assert busy.probes == 0
+
+    off = ProbingSparkleUpdater(state, "9.9.9")
+    off.checks = False
+    assert _probe_manager(off, state).probe() is False
+    assert off.probes == 0
+
+    # A Sparkle without the information-only probe is skipped, not an error.
+    legacy = FakeSparkleUpdater()
+    assert _probe_manager(legacy, state).probe() is False
+
+
+def test_probe_scheduler_runs_first_then_every_interval():
+    made = []
+
+    class FakeTimer:
+        def __init__(self, delay, function):
+            self.delay, self.function = delay, function
+            self.daemon = False
+            self.started = self.cancelled = False
+            made.append(self)
+
+        def start(self):
+            self.started = True
+
+        def cancel(self):
+            self.cancelled = True
+
+    class Manager:
+        def __init__(self):
+            self.calls = 0
+
+        def probe(self):
+            self.calls += 1
+            if self.calls == 2:
+                raise RuntimeError("sparkle hiccup")
+
+    manager = Manager()
+    scheduler = updates.ProbeScheduler(
+        manager, first_delay=20, interval=6 * 3600, timer_factory=FakeTimer)
+    scheduler.start()
+
+    assert [t.delay for t in made] == [20]
+    assert made[0].daemon is True and made[0].started
+
+    made[0].function()                       # first probe fires
+    assert manager.calls == 1
+    assert made[1].delay == 6 * 3600         # then the six-hour cadence
+
+    made[1].function()                       # a failing probe must not end it
+    assert manager.calls == 2
+    assert len(made) == 3 and made[2].started
+
+    scheduler.stop()
+    assert made[2].cancelled
+    made[2].function()
+    assert len(made) == 3                    # stopped: nothing re-armed
+
+
+def test_update_status_route_exposes_found_update_fields(client, monkeypatch):
+    state = updates._UpdateState("https://example.invalid/appcast.xml", None)
+    updater = ProbingSparkleUpdater(state, "9.9.9")
+    manager = _probe_manager(updater, state)
+    monkeypatch.setattr(updates, "_manager", manager)
+    manager.probe()
+
+    body = client.get("/api/updates").get_json()
+    assert body["update_available"] is True
+    assert body["available_version"] == "9.9.9"

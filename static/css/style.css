@@ -3611,9 +3611,9 @@ body.fs-active { overflow: hidden; }
     .chart-container > canvas {
         max-width: 100%;
     }
-    /* Categories page inline 2-col grid */
-    #page-categories > div[style*="grid-template-columns: 1fr 1fr"],
-    #page-categories > div[style*="grid-template-columns:1fr 1fr"] {
+    /* Settings → Categories inline 2-col grid */
+    #settings-categories > div[style*="grid-template-columns: 1fr 1fr"],
+    #settings-categories > div[style*="grid-template-columns:1fr 1fr"] {
         grid-template-columns: 1fr !important;
     }
     /* Stat cards stay 2-up on phones, collapse to 1-up below 400px */
@@ -4729,3 +4729,194 @@ input[type=range].pl-range { width: 100%; accent-color: var(--accent); height: 4
     color: var(--text-tertiary);
 }
 .chart-tip-foot .chart-tip-row { font-size: 12px; }
+
+
+/* ── Settings sections (Categories sits above the narrow general cards) ── */
+.settings-section { margin-bottom: 28px; }
+.settings-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+.settings-section-title {
+    font-size: var(--text-headline, 17px);
+    font-weight: 700;
+    letter-spacing: -0.2px;
+    color: var(--text-primary);
+}
+.settings-general {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    align-items: stretch;
+}
+/* Both columns end level: the last card in each grows to fill. */
+.settings-col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.settings-col > .card:last-child { flex: 1; }
+/* Expense and income cards share one height; their lists fill it, still
+   capped by .cat-list-scroll. */
+.settings-cat-grid > .card { display: flex; flex-direction: column; }
+.settings-cat-grid > .card > .cat-list-scroll { flex: 1 1 auto; min-height: 0; }
+.settings-general p,
+.settings-general .hint { max-width: 75ch; }
+@media (max-width: 1100px) {
+    .settings-general { grid-template-columns: 1fr; }
+}
+
+/* ── Update notice: sidebar pill and the dot on Settings ─────────────── */
+.nav-update-dot,
+.update-pill-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+}
+.nav-update-dot { margin-left: auto; }
+.nav-update-dot[hidden],
+.update-pill[hidden],
+.trends-back[hidden] { display: none; }
+.nav-update-dot ~ .nav-kbd { margin-left: 6px; }
+.update-pill {
+    display: flex;
+    align-items: center;
+    margin-bottom: 4px;
+    border-radius: var(--radius-xs);
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+.update-pill-main,
+.update-pill-x {
+    background: none;
+    border: none;
+    color: inherit;
+    font-family: var(--font);
+    cursor: pointer;
+    transition: background-color var(--hover-out);
+}
+.update-pill-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 10px;
+    font-size: var(--text-subhead);
+    font-weight: 600;
+    text-align: left;
+    border-radius: var(--radius-xs);
+}
+.update-pill-x {
+    padding: 4px 9px;
+    font-size: 16px;
+    line-height: 1;
+    border-radius: var(--radius-xs);
+    opacity: 0.7;
+}
+.update-pill-main:hover,
+.update-pill-x:hover {
+    background: var(--hover-overlay);
+    transition-duration: 0s;
+}
+.update-pill-x:hover { opacity: 1; }
+
+/* ── Trends: All spending, the Categories card, the back link ───────── */
+.trends-title-row { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.trends-back {
+    background: none;
+    border: none;
+    padding: 2px 6px;
+    margin-left: -6px;
+    font-family: var(--font);
+    font-size: var(--text-subhead);
+    font-weight: 600;
+    color: var(--accent);
+    cursor: pointer;
+    border-radius: var(--radius-xs);
+    transition: background-color var(--hover-out);
+}
+.trends-back:hover { background: var(--hover-overlay); transition-duration: 0s; }
+.trends-all-opt {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding: 8px 10px;
+    border: none;
+    background: none;
+    border-bottom: 0.5px solid var(--separator);
+    font-family: var(--font);
+    color: var(--text-primary);
+    cursor: pointer;
+    text-align: left;
+}
+.trends-all-opt.selected { color: var(--accent); }
+.trends-cats-card { --trends-cat-cols: minmax(140px, 240px) minmax(120px, 280px) 84px 84px; }
+.trends-cat-head {
+    display: grid;
+    justify-content: space-between;
+    grid-template-columns: var(--trends-cat-cols);
+    gap: 16px;
+    padding: 6px 8px;
+    font-size: var(--text-caption);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--text-tertiary);
+}
+.trends-cat-head span:nth-child(n+3) { text-align: right; }
+.trends-cat-row {
+    display: grid;
+    justify-content: space-between;
+    grid-template-columns: var(--trends-cat-cols);
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+    padding: 9px 8px;
+    border: none;
+    background: none;
+    border-radius: var(--radius-xs);
+    font-family: var(--font);
+    font-size: var(--text-subhead);
+    color: var(--text-primary);
+    text-align: left;
+    cursor: pointer;
+    transition: background-color var(--hover-out);
+}
+.trends-cat-row:hover { background: var(--hover-overlay); transition-duration: 0s; }
+.trends-cat-name { display: flex; align-items: center; gap: 10px; min-width: 0; font-weight: 500; }
+.trends-cat-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trends-spark { display: block; width: 100%; height: 26px; }
+.trends-cat-total { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.trends-cat-change { text-align: right; font-size: var(--text-footnote); font-weight: 600; font-variant-numeric: tabular-nums; }
+.trends-cat-change.is-up { color: var(--red); }
+.trends-cat-change.is-down { color: var(--green); }
+.trends-cat-change.is-flat { color: var(--text-tertiary); }
+@media (max-width: 640px) {
+    .trends-cats-card { --trends-cat-cols: minmax(0, 1fr) 76px 76px; }
+    .trends-cat-row .trends-spark,
+    .trends-cat-head span:nth-child(2) { display: none; }
+}
+
+/* Settings → Categories: each list scrolls on its own, like the merchant rules
+   list (500px), so the page does not run to hundreds of rows. */
+.cat-list-scroll { max-height: 500px; overflow-y: auto; }
+#settings-categories { margin-top: 28px; margin-bottom: 0; }
+.settings-help-card { margin-top: 28px; }
+
+/* Trends: rows with no icon (Top Merchants) take the icon's column too, and a
+   long name ends in an ellipsis instead of wrapping a word to a line. */
+.cat-bar-row--plain { grid-template-columns: minmax(0, 1fr) auto; }
+.cat-bar-row--plain .cat-bar-name {
+    grid-column: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.cat-bar-row--plain .cat-bar-track { grid-column: 1 / 3; }
+.cat-bar-row--plain .cat-bar-amount { grid-column: 2; }
+
+/* Trends header: let the controls wrap instead of running off the edge. */
+#page-trends .page-header { flex-wrap: wrap; gap: 12px 16px; }
+.trends-spending-controls { flex-wrap: wrap; }

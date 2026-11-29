@@ -119,7 +119,7 @@ area per file, loaded in order by `index.html`.
 |------|--------|
 | `core.js` | the plumbing every area shares: `api()`, the CSRF fetch wrapper, the loading overlay, `toast()`, `confirmDialog()`, navigation, theme, chart theming, the category palette, `fmt()`, card fullscreen |
 | `category-icons.js` | **generated** — the Lucide icon set (`CATEGORY_ICONS`), built by `scripts/build_category_icons.py`; loaded before `core.js` |
-| `categories.js` | the Categories tab, and the Add/Edit Category modal (icon, colour) |
+| `categories.js` | the Categories section of Settings, and the Add/Edit Category modal (icon, colour) |
 | `merchant-rules.js` | the store-name patterns |
 | `transactions.js` | the list, the filter rail, the facet counts |
 | `import.js` | CSV + bank import, the review ledger, the category picker, bulk select, split, import history |
@@ -127,9 +127,9 @@ area per file, loaded in order by `index.html`.
 | `dashboard.js` | the Dashboard cards, the breakdowns and their baselines, the summary table, the heatmap |
 | `reports.js` | the annual report |
 | `net-worth.js` | accounts, balances, holdings, the investment import |
-| `trends.js` | the Trends page and its drilldowns |
+| `trends.js` | the Trends page: the Spending/Subscriptions switch, the picker, the Categories card, the charts and drilldowns |
 | `subscriptions.js` | recurring charges: the groups, the cost chart, what is due, what is hidden |
-| `settings.js` | quit, retrain the rules, the guide |
+| `settings.js` | quit, retrain the rules, the guide, the Updates card and the update notice |
 | `chat.js` | Balance AI: the panel, the event stream, the working under each answer |
 | `main.js` | app state and start-up — loaded last, `init()` is the final line |
 
@@ -272,6 +272,11 @@ so nothing opens, nothing closes, and the table never moves.
 - Mockups for the four directions considered: `docs/mockups/tx-filters/`.
 
 ### Categories
+**Categories and merchant rules are a section of Settings**, above General — there
+is no Categories tab. Every element id kept its name, so `categories.js` and
+`merchant-rules.js` did not change; opening Settings calls `loadCategories()`.
+The old `#categories` link opens Settings scrolled to that section.
+
 - CRUD with reassignment of transactions on delete
 - **Icons** are Lucide (ISC, `licences/Lucide-ISC.txt`), about 190 of them,
   built once by `scripts/build_category_icons.py` into
@@ -289,7 +294,7 @@ so nothing opens, nothing closes, and the table never moves.
 - Predefined expense categories (28): Car charging, Car maintenance, Car parking, Car payment, Clothing, Condo fees, Debt, Dog, Electronics, Entertainment, Exercise, Gas, Gifts, Going out, Groceries, Home maintenance, Insurance, Investments, Lunch, Medical, Other, Public transportation, Rent, Restaurant, Telecom, Travel, Utilities, Work
 - Predefined income categories (6): Job, Side project, Kela, Expense reimbursement, Other, Investments
 
-### Merchant Rules (Categories tab)
+### Merchant Rules (Settings → Categories)
 - Rules auto-assign a category to a transaction based on store name
 - Match types: `exact` (case-insensitive), `contains` (substring), `smart` (fuzzy via difflib ≥ 0.72)
 - Fallback: if no rule matches, check most frequent historical category for that store
@@ -540,6 +545,24 @@ Expense Trends → Spending Heatmap → Monthly Summary.
 
 ### Trends
 
+Trends has two views, chosen by a `.seg` in its header: **Spending** and
+**Subscriptions**. Subscriptions is the old page, ids unchanged, loaded with
+`loadRecurring()` when shown; `#subscriptions` opens it. There is no
+Subscriptions tab.
+
+**Spending opens on All spending.** No category picked means every expense
+category: `/api/trends/category?all=expense` (the server resolves the ids), and
+`type=expense` on `/api/transactions` for the top list and drilldowns
+(`trendsCatQuery()` / `trendsTxFilter()`). On that view only, a **Categories**
+card sits above the rest: the top 8 expense categories over the range, each with
+an icon, a 12-month sparkline, the total (partial current month included, like the stat cards) and the change
+of the last N complete months against the N before (`/api/trends/categories`;
+the sparkline also ends at the last complete month; the server does the sums and the
+percentage, `null` when there is nothing earlier or the range is "All"; red up,
+green down). A click on a row narrows every widget to that category. "All
+spending" at the top of the picker and "← All spending" by the title go back.
+Income categories are still in the picker; the All view is spending only.
+
 One category (or several) charted over a range. **The page charts income as
 well as spending, so nothing on it may assume spending.** `data.category.type`
 comes back from `/api/trends/category` already resolved for a multi-category
@@ -547,6 +570,22 @@ pick ("income" only when every one of them is), and three things read it: the
 stat card ("Total Earned" vs "Total Spent"), the month chart's title, and the
 colours. Up is red on an expense and green on an income — a rising salary
 painted red reads as a warning about earning more.
+
+### Update notice
+
+Sparkle was already wired in (`services/updates.py`, `/api/updates*`, the Updates
+card). The packaged app now also **probes quietly**: `ProbeScheduler` calls
+`NativeUpdateManager.probe()` (Sparkle's `checkForUpdateInformation`, on the main
+thread, no window) about 20 seconds after launch and every 6 hours. The answer
+comes through the delegate callbacks, so `/api/updates` carries
+`update_available` and `available_version`. The probe skips itself while a
+session runs, when the user turned automatic checks off, or when Sparkle has no
+such call. The page asks `/api/updates` at start-up and every 6 hours (every 30s
+until the first probe has answered, ten tries at most). When a version waits, a
+pill "Update to X" sits above Balance AI and Settings gets a dot; the pill starts
+Sparkle's normal user-initiated check, and × hides both until the next version
+(`balance.updateDismissed` in localStorage). Source runs report "unavailable"
+and show nothing.
 
 ### Subscriptions (recurring detection)
 
@@ -1012,8 +1051,9 @@ the bar must sit below the native drag strip (`--titlebar-h`), which swallows
 clicks: `.desktop-shell .main` pads the page past it.
 
 **Shortcuts** live in one keydown listener in `chat.js` (`initShortcuts`):
-⌘L opens or focuses the chat, ⌘K toggles it, ⌘1–9 go to the first nine page
-tabs in sidebar order (Portfolio has none), ⌘, goes to Settings, ⌘N starts a
+⌘L opens or focuses the chat, ⌘K toggles it, ⌘1–8 go to the page tabs in
+sidebar order: Dashboard, Transactions, Import, Trends, Reports, Net Worth,
+Planning, Portfolio; ⌘, goes to Settings, ⌘N starts a
 new chat while it is open. Only ⌘L and ⌘K work with a modal open. Holding ⌘
 alone for 400ms adds `body.kbd-hints`: quiet grey `.kbd` badges appear on the
 nav items (built in JS from the tab order, so a reordered sidebar renumbers
@@ -1370,7 +1410,9 @@ GET        /api/dashboard/category-breakdown   ?month, months, year, type
 GET        /api/dashboard/heatmap          ?year
 
 GET        /api/reports/annual
-GET        /api/trends/category    ?category_ids, months → one category (or
+GET        /api/trends/categories  ?months, limit → top expense categories: total,
+                                    previous equal period, change %, 12-month sparkline
+GET        /api/trends/category    ?category_ids | all=expense, months → one category (or
                                     several) over a range; `category.type` comes
                                     back resolved, and the page reads it
 

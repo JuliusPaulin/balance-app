@@ -258,3 +258,103 @@ def test_several_months_get_no_baseline(client, login, make_user):
     got, _ = _breakdown(client, "?months=2026-06,2026-07")
     item = next(i for i in got["items"] if i["name"] == "Groceries")
     assert "median" not in item
+
+
+# ── Trends: All spending, and the Categories overview card ───────────
+
+def _ym(delta):
+    """YYYY-MM for `delta` months from now (negative = past)."""
+    from datetime import datetime
+    now = datetime.now()
+    index = now.year * 12 + now.month - 1 + delta
+    return f"{index // 12:04d}-{index % 12 + 1:02d}"
+
+
+def test_trends_all_expense_sums_every_expense_category(client, login, make_user):
+    make_user()
+    groceries = cat_id(client, "Groceries")
+    rent      = cat_id(client, "Rent")
+    job       = cat_id(client, "Job", "income")
+    add_tx(client, f"{_ym(-1)}-10", "Lidl",   groceries, 40.0)
+    add_tx(client, f"{_ym(-1)}-11", "Landlord", rent,    600.0)
+    add_tx(client, f"{_ym(-1)}-12", "Employer", job,    3000.0, "income")
+
+    body = client.get("/api/trends/category?all=expense&months=12").get_json()
+    assert body["category"]["name"] == "All spending"
+    assert body["category"]["type"] == "expense"
+    assert body["stats"]["total"] == 640.0   # the salary is not spending
+    assert body["stats"]["tx_count"] == 2
+
+
+def test_trends_categories_ranks_totals_and_compares_equal_ranges(
+        client, login, make_user):
+    make_user()
+    groceries = cat_id(client, "Groceries")
+    rent      = cat_id(client, "Rent")
+    job       = cat_id(client, "Job", "income")
+    # 6M range = this month and the six before; the previous range is the
+    # seven months before that.
+    add_tx(client, f"{_ym(-1)}-05", "Lidl",     groceries, 100.0)
+    add_tx(client, f"{_ym(-2)}-05", "Lidl",     groceries, 100.0)
+    add_tx(client, f"{_ym(-9)}-05", "Lidl",     groceries, 100.0)   # previous range
+    add_tx(client, f"{_ym(-1)}-01", "Landlord", rent,      600.0)
+    add_tx(client, f"{_ym(-1)}-02", "Employer", job,      3000.0, "income")
+
+    body = client.get("/api/trends/categories?months=6").get_json()
+    names = [i["name"] for i in body["items"]]
+    assert names == ["Rent", "Groceries"]            # income never listed
+    by_name = {i["name"]: i for i in body["items"]}
+
+    assert by_name["Groceries"]["total"] == 200.0
+    assert by_name["Groceries"]["previous_total"] == 100.0
+    assert by_name["Groceries"]["change_pct"] == 100.0
+    assert by_name["Rent"]["change_pct"] is None     # nothing before it
+
+    # The sparkline ends at the last complete month, never the current one.
+    assert body["spark_months"][-1] == _ym(-1)
+    assert _ym(0) not in body["spark_months"]
+    spark = by_name["Groceries"]["sparkline"]
+    assert len(spark) == 12 and len(body["spark_months"]) == 12
+    assert spark[-1] == 100.0 and spark[-2] == 100.0 and spark[-3] == 0.0
+
+
+def test_trends_categories_sparkline_leaves_out_the_current_month(
+        client, login, make_user):
+    make_user()
+    groceries = cat_id(client, "Groceries")
+    add_tx(client, f"{_ym(-1)}-05", "Lidl", groceries, 50.0)
+    add_tx(client, f"{_ym(0)}-01", "Lidl", groceries, 999.0)
+
+    item = client.get("/api/trends/categories?months=6").get_json()["items"][0]
+    assert item["total"] == 1049.0          # the total still counts this month
+    assert item["sparkline"][-1] == 50.0
+    assert 999.0 not in item["sparkline"]
+
+
+def test_trends_categories_all_time_has_no_comparison_and_honours_limit(
+        client, login, make_user):
+    make_user()
+    for i, name in enumerate(["Groceries", "Rent", "Lunch"]):
+        add_tx(client, f"{_ym(-1)}-0{i + 1}", "Shop", cat_id(client, name), 10.0 * (i + 1))
+
+    body = client.get("/api/trends/categories?months=0&limit=2").get_json()
+    assert [i["name"] for i in body["items"]] == ["Lunch", "Rent"]
+    assert all(i["change_pct"] is None for i in body["items"])
+
+
+def test_trends_categories_change_uses_complete_months_only(
+        client, login, make_user):
+    make_user()
+    groceries = cat_id(client, "Groceries")
+    # 3M: recent = the 3 complete months before this one (300), previous = the
+    # 3 before those (200). A 1 EUR purchase this month must not move the change.
+    for delta in (-1, -2, -3):
+        add_tx(client, f"{_ym(delta)}-05", "Lidl", groceries, 100.0)
+    for delta in (-4, -5):
+        add_tx(client, f"{_ym(delta)}-05", "Lidl", groceries, 100.0)
+    add_tx(client, f"{_ym(0)}-01", "Lidl", groceries, 1.0)
+
+    item = client.get("/api/trends/categories?months=3").get_json()["items"][0]
+    assert item["previous_total"] == 200.0
+    assert item["change_pct"] == 50.0        # (300 - 200) / 200, not diluted
+    assert item["total"] == 301.0            # the total still counts this month
