@@ -284,6 +284,22 @@ function readDateFilter(id) {
     return iso;
 }
 
+// The amount boxes are text, not type="number": that drew WebKit's stock
+// spinner, and swallowed a comma before any code saw it — the same reason the
+// import review's amount box is text. Same rule as the dates: a value that
+// cannot be read is marked and left out, never silently applied as something
+// else.
+function readAmountFilter(id) {
+    const el = document.getElementById(id);
+    if (!el) return "";
+    const raw = (el.value || "").trim();
+    const n = parseAmountInput(raw);
+    const bad = raw !== "" && n === null;
+    el.classList.toggle("input-invalid", bad);
+    el.title = bad ? "Not an amount, so this filter is being ignored. Try 25 or 25,50." : "";
+    return n === null ? "" : String(n);
+}
+
 // Every filter on the page, as query params. One builder, used for the list
 // and for the facet counts, so the counts can never describe a different
 // filter than the table under them.
@@ -292,8 +308,8 @@ function txFilterParams() {
     const q = document.getElementById("search-q")?.value.trim() || "";
     const dateFrom = readDateFilter("search-date-from");
     const dateTo   = readDateFilter("search-date-to");
-    const amtMin   = document.getElementById("search-amt-min")?.value || "";
-    const amtMax   = document.getElementById("search-amt-max")?.value || "";
+    const amtMin   = readAmountFilter("search-amt-min");
+    const amtMax   = readAmountFilter("search-amt-max");
 
     if (selectedType) p.set("type", selectedType);
     if (q) p.set("q", q);

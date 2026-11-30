@@ -19,6 +19,38 @@ REGIONS = {
     **dict.fromkeys(('Brazil','Mexico','Chile','Colombia','Peru'), 'Latin America'),
     **dict.fromkeys(('South Africa','Saudi Arabia','United Arab Emirates','Israel','Turkey','Qatar','Kuwait'), 'Middle East & Africa'),
 }
+# What each mandate holds underneath, as regions. Approximate index weights
+# (mid-2020s), not this portfolio's own fund data: that covers only a small
+# share of it, and a look-through built from it would be mostly "Unknown".
+# The same mix is applied to the holdings and to the targets, so a World
+# target and a World fund break down identically, and US shares inside a
+# World fund land in the same bucket as a US fund without being counted
+# twice. World is the developed-market index (MSCI World); emerging markets
+# are their own bucket, as an EM fund is.
+LOOK_THROUGH = {
+    'World':   {'North America': .75, 'Europe ex Nordics': .15, 'Japan & Pacific': .08, 'Nordics': .02},
+    'US':      {'North America': 1.0},
+    'Europe':  {'Europe ex Nordics': .89, 'Nordics': .11},
+    'EM':      {'Emerging markets': 1.0},
+    'Finland': {'Nordics': 1.0},
+    'Norway':  {'Nordics': 1.0},
+    'Sweden':  {'Nordics': 1.0},
+    'Apple':   {'North America': 1.0},
+    'Bonds':   {'Bonds': 1.0},
+    'Unknown': {'Unknown': 1.0},
+}
+EXPOSURES = ('North America', 'Europe ex Nordics', 'Nordics', 'Japan & Pacific', 'Emerging markets', 'Bonds', 'Unknown')
+
+
+def look_through(weights):
+    """Mandate weights -> underlying regional exposure, by LOOK_THROUGH."""
+    out = defaultdict(float)
+    for mandate, weight in (weights or {}).items():
+        for region, share in LOOK_THROUGH.get(mandate, {'Unknown': 1.0}).items():
+            out[region] += weight * share
+    return dict(out)
+
+
 TARGET_OPTIONS = {'mandate': (*GROUPS, 'Unknown'),
                   'asset_class': ('Equities', 'Bonds', 'Unknown'),
                   'country': (*sorted(REGIONS), 'Unknown'),
@@ -155,6 +187,17 @@ def drift(allocation, targets, after=None):
         result[basis]=[{'name':n,'current':current.get(n,0),'after':future.get(n,0),'target':goal.get(n,0) if goal else None,
                         'gap':future.get(n,0)-goal.get(n,0) if goal else None}
                        for n in sorted(set(current)|set(future)|set(goal))]
+    # Mandate targets compared by what both sides hold underneath. Compared by
+    # mandate, a World target against a US fund reads as 100% "over US" though
+    # the World target is three-quarters US itself.
+    goal = targets.get('mandate', {})
+    cur = look_through({r['name']: r['weight'] for r in allocation.get('mandate', [])})
+    fut = look_through({r['name']: r['weight'] for r in (after or allocation).get('mandate', [])})
+    tgt = look_through(goal) if goal else {}
+    result['exposure'] = [{'name': n, 'current': cur.get(n, 0), 'after': fut.get(n, 0),
+                           'target': tgt.get(n, 0) if goal else None,
+                           'gap': fut.get(n, 0) - tgt.get(n, 0) if goal else None}
+                          for n in EXPOSURES if cur.get(n, 0) > 1e-9 or fut.get(n, 0) > 1e-9 or tgt.get(n, 0) > 1e-9]
     return result
 
 

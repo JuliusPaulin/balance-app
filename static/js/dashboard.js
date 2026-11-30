@@ -135,7 +135,6 @@ function renderMonthlyChart(monthly) {
     const ctx = document.getElementById("chart-monthly");
     if (charts.monthly) charts.monthly.destroy();
     const theme = chartTheme();
-    const onAccent = cssVar("--on-accent");
 
     const months = [...new Set(monthly.map(r => r.month))].sort();
     const incomeData  = months.map(m => monthly.filter(r => r.month === m && r.type === "income").reduce((s, r) => s + r.total, 0));
@@ -179,7 +178,7 @@ function renderMonthlyChart(monthly) {
             // bar), so the number never spills outside a slim bar.
             const barFs = months.length > 18 ? 8 : months.length > 12 ? 9 : 10;
             c.font = `600 ${barFs}px -apple-system, BlinkMacSystemFont, sans-serif`;
-            [[m0, incomeData, onAccent], [m1, expenseData, "rgba(255,255,255,0.92)"]].forEach(([meta, data, color]) => {
+            [[m0, incomeData, cssVar("--bar-income-text")], [m1, expenseData, cssVar("--bar-expense-text")]].forEach(([meta, data, color]) => {
                 data.forEach((val, i) => {
                     if (!val) return;
                     const bar = meta.data[i];
@@ -234,8 +233,8 @@ function renderMonthlyChart(monthly) {
         data: {
             labels: months.map(monthLabel),
             datasets: [
-                { label: "Income",   data: incomeData,  backgroundColor: rgbaVar("--accent", 0.85), borderRadius: 6, borderSkipped: false, ...barSizing },
-                { label: "Expenses", data: expenseData, backgroundColor: rgbaVar("--red-strong", 0.85), borderRadius: 6, borderSkipped: false, ...barSizing },
+                { label: "Income",   data: incomeData,  backgroundColor: cssVar("--bar-income"), borderRadius: 6, borderSkipped: false, ...barSizing },
+                { label: "Expenses", data: expenseData, backgroundColor: cssVar("--bar-expense"), borderRadius: 6, borderSkipped: false, ...barSizing },
             ],
         },
         options: {
@@ -298,7 +297,7 @@ function renderBreakdownBars(containerId, breakdown, type) {
     const max = Math.max(...breakdown.items.map(i => Math.max(i.total, i.median || 0)));
     // One quiet bar color; the category's identity color lives in the label
     // dot (design #8). Bars keep a minimum width so tail rows stay visible.
-    const fill = rgbaVar(type === "income" ? "--green" : "--accent", 0.55);
+    const fill = cssVar("--bar-category");
     const months = (breakdown.months || (breakdown.month ? [breakdown.month] : []))
         .filter(Boolean).slice().sort();
     const period = breakdownPeriodLabel(breakdown, months, breakdown.year);

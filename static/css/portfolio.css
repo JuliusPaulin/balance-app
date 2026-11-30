@@ -11,8 +11,11 @@
 .portfolio-card-head .card-title { margin: 0; }
 .portfolio-select { width: auto; min-width: 110px; padding: 5px 8px; font-size: 12px; }
 .portfolio-chart { height: 250px; }
-.portfolio-doughnut { height: 190px; }
-.portfolio-legend { display: grid; gap: 7px; margin-top: 12px; }
+/* Donut beside its legend. Stacked, the donut sat small in a tall card over
+   a long list; side by side it can be bigger and the card shorter. */
+.portfolio-alloc-body { display: grid; grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); gap: 24px; align-items: center; }
+.portfolio-doughnut { height: 240px; }
+.portfolio-legend { display: grid; gap: 8px; align-content: center; }
 .portfolio-legend-row, .portfolio-concentration { display: flex; justify-content: space-between; gap: 12px; font-size: var(--text-caption); }
 .portfolio-legend-row span { display: flex; align-items: center; gap: 7px; }
 .portfolio-legend-row i { width: 8px; height: 8px; border-radius: 50%; }
@@ -21,7 +24,7 @@
 .portfolio-meter-track { display: block; background: var(--bg-tertiary); border-radius: 5px; height: 6px; overflow: hidden; }
 .portfolio-meter-track i { display: block; background: var(--accent); height: 100%; border-radius: inherit; }
 .portfolio-note { color: var(--text-secondary); font-size: var(--text-caption); line-height: 1.45; margin: 0; }
-.portfolio-table-wrap { max-height: 370px; overflow: auto; }
+.portfolio-table-wrap { overflow-x: auto; }
 .portfolio-table-wrap table { min-width: 680px; }
 .portfolio-table-wrap td { vertical-align: middle; }
 .portfolio-table-wrap small, .portfolio-account-row small { display: block; color: var(--text-tertiary); font-size: 11px; margin-top: 2px; }
@@ -57,8 +60,177 @@
 #page-portfolio > .portfolio-note { margin: -8px 0 16px; }
 #page-portfolio details > summary { cursor: pointer; color: var(--accent); font-size: 12px; margin-top: 10px; }
 .portfolio-methods { margin-top: 12px; line-height: 1.6; color: var(--text-secondary); font-size: 12px; }
-.portfolio-form { grid-template-columns: 2fr 1fr 1fr auto; align-items: end; }
+/* Sized to what goes in each box, not stretched across the page. */
+.portfolio-form { grid-template-columns: minmax(0, 360px) 120px 90px auto; align-items: end; justify-content: start; }
+.portfolio-form .form-input { height: 34px; }
 .portfolio-target-head { gap: 6px; }
 .portfolio-drift-table { font-size: 12px; }
 .portfolio-model-weights { overflow-wrap: anywhere; }
 @media(max-width:680px) { .portfolio-form { grid-template-columns:1fr 1fr; } .portfolio-form label:first-child { grid-column:span 2; } }
+
+/* ── Styled selects ──────────────────────────────────────────────────
+   The native <select> drew WebKit's stock up/down stepper. Same box, its own
+   chevron: .pf-select wraps the select and lays the icon over its right edge. */
+.pf-select { position: relative; display: inline-block; min-width: 0; }
+.portfolio-form .pf-select, .portfolio-targets .pf-select, .portfolio-flow-form .pf-select, .portfolio-assumption-grid .pf-select { display: block; }
+.pf-select select {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    padding-right: 28px !important;
+    cursor: pointer;
+}
+.pf-chev {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-tertiary);
+    pointer-events: none;
+}
+.pf-select:hover .pf-chev { color: var(--text-primary); }
+.portfolio-card-head .pf-select select { min-width: 120px; }
+
+/* ── Accounts and ledger: one card, a line each ──────────────────── */
+.portfolio-settings { padding-top: 8px; padding-bottom: 8px; }
+.portfolio-setting-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 0;
+}
+.portfolio-setting-row ~ .portfolio-setting-row { border-top: 0.5px solid var(--separator); }
+.portfolio-setting-title { font-weight: 600; font-size: var(--text-callout); color: var(--text-primary); }
+.portfolio-settings .portfolio-accounts, .portfolio-settings .portfolio-flows { padding-bottom: 12px; }
+.portfolio-flow-form .date-field, .portfolio-flow-complete .date-field { flex: 0 0 140px; }
+
+/* ── Risk: three figures with their words on top ─────────────────── */
+.portfolio-risk-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 10px; }
+.portfolio-risk-stats > div { display: grid; gap: 2px; }
+.portfolio-risk-stats span { font-size: var(--text-caption); color: var(--text-secondary); }
+.portfolio-risk-stats b { font-size: var(--text-title3, 20px); font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.portfolio-risk-stats small { font-size: 11px; color: var(--text-tertiary); }
+.portfolio-headline { margin: 10px 0 4px; font-size: var(--text-callout); color: var(--text-primary); }
+.portfolio-fineprint summary { margin-top: 2px !important; }
+.portfolio-fineprint p { margin-top: 6px; }
+
+@media (max-width: 680px) {
+    .portfolio-alloc-body { grid-template-columns: 1fr; }
+    .portfolio-risk-stats { grid-template-columns: 1fr; }
+}
+
+/* Under a holding's name, one line: the Estimated tag and the Source link
+   side by side. Stacked they made every row three lines tall. */
+.portfolio-holding-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 2px; font-size: 11px; }
+.portfolio-holding-meta .portfolio-source-details { margin-top: 0; }
+#page-portfolio .portfolio-holding-meta details > summary { margin-top: 0; font-size: 11px; }
+.portfolio-holding-meta .portfolio-source-details[open] { flex-basis: 100%; }
+.portfolio-table-wrap td { padding-top: 8px; padding-bottom: 8px; }
+
+.pf-q-col { display: grid; gap: 14px; align-content: start; }
+#portfolio-quality-card.portfolio-span-2 .portfolio-quality { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 48px; }
+@media (max-width: 680px) { #portfolio-quality-card.portfolio-span-2 .portfolio-quality { grid-template-columns: 1fr; } }
+
+/* ── Holdings at a glance (treemap) ──────────────────────────────── */
+.portfolio-treemap { position: relative; height: 360px; border-radius: 8px; overflow: hidden; }
+.pf-tile {
+    position: absolute;
+    box-sizing: border-box;
+    border: 2px solid var(--bg);
+    border-radius: 7px;
+    padding: 8px 9px;
+    overflow: hidden;
+    transition: filter 0.12s ease;
+}
+.pf-tile:hover { filter: brightness(1.08); }
+.pf-tile b { display: block; font-size: 12.5px; font-weight: 600; line-height: 1.25; }
+.pf-tile span { display: block; margin-top: 2px; font-size: 12px; opacity: 0.9; font-variant-numeric: tabular-nums; }
+.pf-tile.small b { font-size: 10.5px; }
+.pf-tile.small span, .pf-tile.tiny b { display: none; }
+.pf-key { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; font-size: var(--text-caption); color: var(--text-secondary); }
+.pf-key span { display: inline-flex; align-items: center; gap: 6px; }
+.pf-key i, .pf-scale i { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+.pf-scale { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: var(--text-caption); color: var(--text-secondary); }
+.pf-scale span { width: 180px; height: 8px; border-radius: 4px; }
+.pf-scale i { margin-left: 12px; }
+.pf-tip {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 1200;
+    min-width: 210px;
+    padding: 10px 12px;
+    pointer-events: none;
+    background: var(--popover-bg, var(--bg));
+    color: var(--text-primary);
+    border: 1px solid var(--popover-border, var(--border));
+    border-radius: 10px;
+    box-shadow: var(--popover-shadow, var(--shadow-lg));
+    font-size: 12px;
+}
+.pf-tip b { display: block; font-size: 13px; margin-bottom: 4px; }
+.pf-tip div { display: flex; justify-content: space-between; gap: 16px; color: var(--text-secondary); }
+.pf-tip i { font-style: normal; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+
+/* ── Where the yearly fees go ────────────────────────────────────── */
+.pf-frow { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr) 86px; gap: 12px; align-items: center; padding: 7px 0; border-bottom: 0.5px solid var(--separator); font-size: var(--text-subhead); }
+.pf-frow-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
+.pf-frow-name small { margin-left: 6px; color: var(--text-tertiary); font-size: 11px; }
+.pf-ftrack, .pf-ttrack { position: relative; height: 10px; border-radius: 5px; background: var(--bar-track, var(--bg-secondary)); }
+.pf-ftrack i, .pf-ttrack i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; }
+.pf-fval { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pf-fval small { display: block; font-weight: 400; font-size: 11px; color: var(--text-tertiary); }
+.pf-fnote { margin-top: 10px; }
+
+/* ── Target vs actual ────────────────────────────────────────────── */
+.pf-trow { display: grid; grid-template-columns: 90px minmax(0, 1fr) 110px; gap: 12px; align-items: center; padding: 7px 0; border-bottom: 0.5px solid var(--separator); font-size: var(--text-subhead); }
+.pf-trow-name { color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-ttrack { height: 12px; border-radius: 6px; }
+.pf-ttrack i { border-radius: 6px; }
+.pf-ttrack b { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text-primary); }
+.pf-gap { text-align: right; font-variant-numeric: tabular-nums; font-size: var(--text-caption); }
+.pf-gap small { display: block; color: var(--text-tertiary); font-size: 11px; }
+.pf-gap.over { color: var(--red); }
+.pf-gap.under { color: var(--text-secondary); }
+.pf-gap.ok { color: var(--accent); }
+.pf-tkey { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.pf-tkey-line { width: 2px; height: 12px; border-radius: 1px; background: var(--text-primary); }
+.pf-empty { display: grid; gap: 12px; justify-items: start; padding: 8px 0; }
+@media (max-width: 680px) { .pf-frow { grid-template-columns: minmax(0, 1fr) 80px; } .pf-ftrack { display: none; } }
+
+/* The fee in the holdings table: a soft pill in the fee rate's colour. A
+   dashed underline marks an estimate; hovering either says which it is. */
+.pf-fee {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    font-size: var(--text-caption);
+    background: color-mix(in srgb, var(--fee) 16%, transparent);
+    color: color-mix(in srgb, var(--fee) 78%, var(--text-primary));
+    cursor: help;
+    outline: none;
+}
+.pf-fee.est { text-decoration: underline dashed; text-decoration-color: color-mix(in srgb, var(--fee) 55%, transparent); text-underline-offset: 3px; }
+.pf-fee:focus-visible { box-shadow: 0 0 0 2px var(--accent-ring); }
+.pf-tip-note { margin: 6px 0 0; max-width: 260px; color: var(--text-secondary); line-height: 1.45; white-space: normal; }
+
+/* ── Target presets: a row of choices above the target boxes ─────── */
+.pf-presets { display: grid; gap: 8px; padding-bottom: 12px; margin-bottom: 4px; border-bottom: 0.5px solid var(--separator); }
+.pf-presets-label { font-size: var(--text-caption); font-weight: 600; color: var(--text-secondary); }
+.pf-preset-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.pf-preset {
+    padding: 5px 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--bg);
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: var(--text-caption);
+    cursor: pointer;
+}
+.pf-preset:hover { color: var(--text-primary); border-color: var(--text-quaternary); }
+.pf-preset.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.pf-preset-desc { margin: 0; }

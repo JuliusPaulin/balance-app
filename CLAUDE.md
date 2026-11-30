@@ -57,8 +57,9 @@ a blueprint and none imports `routes`.
 
 **`ai/` — the assistant.** Imports downwards only: `chat` reads `backends` and
 `tools`, `backends` reads `runtime`, and nothing reads back up.
-- `ai/tools.py` — the seven read-only tools the chat assistant may call, each a
-  wrapper over an endpoint the app already serves
+- `ai/tools.py` — the tools the chat assistant may call: seven that read the
+  app's own endpoints, and three over the Planning tab that read, run a
+  what-if, or draft a change the user applies (none of them writes)
 - `ai/chat.py` — the agent loop: system prompt and the tool-call cycle
 - `ai/backends.py` — where the model runs. llama.cpp bundled in the app (the
   default), Ollama (for development), and Anthropic (the control), behind one
@@ -932,7 +933,7 @@ what it spent last month it passed `period=last_month` and `month=2026-08`
 together and answered for the wrong month, which is the calendar arithmetic the
 tools exist to take away from it. It also tried to call a `delete_transaction`
 tool that does not exist. Nothing was written, because the dispatcher only
-knows seven functions and refuses everything else — but the model reaching for it
+knows only its own functions and refuses everything else — but the model reaching for it
 is the argument for keeping the assistant read-only, not a reason to relax it.
 
 Note that a `month` argument still overrides a `period` when both are passed, on
@@ -941,7 +942,7 @@ written for a user naming a month; 2b was the first model confused enough to
 name a contradictory one, and 4b and 9b never do. It is left as it is.
 
 **The assistant does not query the database and does not do arithmetic.** It
-picks one of seven read-only tools in `ai/tools.py`, each of which dispatches one
+picks one of the read-only tools in `ai/tools.py`, each of which dispatches one
 of the app's own GET endpoints in-process — so a number it reports is a number
 the Dashboard would draw, computed by the same SQL through the same
 `_filter_clauses`. Three rules make that hold, and each exists because the
@@ -949,7 +950,7 @@ obvious alternative fails in an app about money:
 
 | Rule | Why |
 |------|-----|
-| No SQL from the model | A plausible query with the join or the sign wrong reports a false number, confidently. Picking one of seven functions is a task a small local model can also do. |
+| No SQL from the model | A plausible query with the join or the sign wrong reports a false number, confidently. Picking one of a handful of functions is a task a small local model can also do. |
 | No arithmetic from the model | Every amount comes back twice — a raw float and a preformatted `_eur` string. The model quotes the string; a rounding it never performs is one it cannot get wrong. |
 | No calendar arithmetic from the model | "Last month" and "since summer" are where small models actually fail. Tools take a `period` name from a fixed list and `resolve_period()` turns it into explicit months, in Python, where it is tested. Month **names** go the same way: `months_by_name` in the context resolves "June" to `2026-06`, because asked what it spent in June the model tried `last_3_months`, then `last_6_months`, then `this_year`, and reported a three-month total as one month's. |
 
@@ -1028,6 +1029,21 @@ sits.
 
 Read-only on purpose — the app has no undo for a hand-edited row.
 
+**The one exception is the plan, and even there it only drafts.** Three tools
+cover the Planning tab: `planning_overview` (the plan, which figures Balance
+filled in, and `ask_the_user` — what only the user can say before a plan is
+first saved), `plan_what_if` (the server's copy of the projection,
+`services/planning.project`, on a copy; saves nothing) and
+`propose_plan_changes`. A proposal is returned, not written: `ai/chat.py`
+puts it on the trace, and the panel draws it as a card with the exact before →
+after and **Apply** / **Discard**. Only Apply saves, through the same
+`PUT /api/planning` the sliders use. The card shows the server's values,
+never the model's retelling. Changes come as `set` (exact) or `change_by`
+(relative): "two years earlier" is `change_by: {retAge: -2}`, so the
+subtraction happens in Python. Three eval cases hold the line: setup must not
+propose values the user never gave, a what-if must not become a proposal, and
+no answer may claim the plan was saved.
+
 The loop in `ai/chat.py` is hand-written and knows nothing about which model
 answered: it asks a backend for a turn, runs the tools that turn requested, and
 hands the results back. `ai/backends.py` holds the two implementations and all
@@ -1041,8 +1057,9 @@ fifth identical lookup.
 not a brand, so the model name appears in exactly one place: the set-up card,
 where it is the thing you have to type.
 
-**The panel.** A bar at the top of every page ("Ask Balance AI about your
-money…", inside `<main>`) and the chat drops down under it, opened by ⌘L, ⌘K,
+**The panel.** A bar at the top of every page ("Ask Balance AI", inside `<main>`, centred in `.main-top` with a hairline under it, at
+768px — the width of Claude's own chat column) and the chat drops down under it
+at the same width, opened by ⌘L, ⌘K,
 a click on the bar or "Balance AI" in the sidebar. It floats over the page
 without dimming it, because the assistant answers about the figures on the
 page. Esc or a click outside closes it, and the conversation stays for the
@@ -1057,7 +1074,8 @@ Planning, Portfolio; ⌘, goes to Settings, ⌘N starts a
 new chat while it is open. Only ⌘L and ⌘K work with a modal open. Holding ⌘
 alone for 400ms adds `body.kbd-hints`: quiet grey `.kbd` badges appear on the
 nav items (built in JS from the tab order, so a reordered sidebar renumbers
-itself), on the bar, and in a corner card. Any other key, Meta keyup, window
+itself) and in a corner card. The bar shows ⌘ L all the time, as keycaps — it
+is where someone new looks for the shortcut. Any other key, Meta keyup, window
 blur or tab hide removes it.
 
 Three things in it are load-bearing rather than decoration:
@@ -1292,6 +1310,11 @@ Re-run anytime with `python3 scripts/generate_merchant_rules.py` — clears and 
   are none left: a tinted surface takes `--accent-soft`, `--accent-softer` or
   `--accent-ring`, all three defined in both themes. Writing the accent's own
   rgba into a rule is what let five blue tints sit under green text for a year.
+- Dashboard bars take `--bar-income`, `--bar-expense`, `--bar-category` and
+  `--bar-over` (and `--bar-track`). Light softens them with alpha; dark draws
+  the light theme's own #00a06b / #e0445b solid (white labels), written as hex
+  because Chart.js paints them on a canvas. The dark mint #6cc59a and rose
+  #d09090 are text colours and looked pale as filled blocks.
 - 8px spacing grid, rounded corners, subtle shadows
 - Sidebar navigation, smooth transitions
 - `fmt(amount)` — global currency formatter (fi-FI locale, EUR, **0 decimal places**)

@@ -238,25 +238,36 @@ function renderPlanningFields() {
                 const value = assumptions[key];
                 return `<div class="pl-field">
                     <div class="pl-field-top"><label for="pl-f-${key}">${label}</label>
-                        <div class="pl-num-wrap"><input class="form-input pl-num" id="pl-f-${key}" data-k="${key}" type="number" inputmode="decimal" min="${bounds.min}" max="${bounds.max}" step="${step}" value="${value}"><span class="pl-unit">${unit}</span></div></div>
-                    <input class="pl-range" type="range" data-k="${key}" min="${bounds.min}" max="${bounds.max}" step="${step}" value="${value}">
+                        <div class="pl-num-wrap"><input class="form-input pl-num" id="pl-f-${key}" data-k="${key}" type="text" inputmode="decimal" autocomplete="off" value="${value}"><span class="pl-unit">${unit}</span></div></div>
+                    <input class="pl-range" type="range" data-k="${key}" min="${bounds.min}" max="${bounds.max}" step="${step}" value="${value}" aria-label="${label}" style="--pct:${planningRangePct(bounds.min, bounds.max, value)}%">
                 </div>`;
             }).join("")}
         </div>`;
     }).join("");
 }
 
+// How far along its track a slider sits, for the green fill drawn up to the
+// handle (a styled range has no fill of its own).
+function planningRangePct(min, max, value) {
+    const lo = Number(min), hi = Number(max), v = Number(value);
+    return hi > lo ? Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100)) : 0;
+}
+
 function planningOnField(e) {
     const input = e.target.closest("input[data-k]");
     if (!input || !planningState) return;
     const key = input.dataset.k;
-    const value = parseFloat(input.value);
+    // The boxes are text, not type="number" (no stock spinner), so a comma
+    // has to read as a decimal mark, as everywhere else in the app.
+    const value = parseFloat(String(input.value).replace(/[\s\u00a0\u202f]/g, "").replace(",", "."));
     if (Number.isNaN(value)) return;
     planningScenario().assumptions[key] = value;
     document.querySelectorAll(`#pl-fields input[data-k="${key}"]`).forEach(other => {
+        if (other.type !== "range") { if (other !== input) other.value = value; return; }
         if (other !== input) other.value = value;
-        if (other.max !== "" && value > parseFloat(other.max)) other.max = String(value);
-        if (other.min !== "" && value < parseFloat(other.min)) other.min = String(value);
+        if (value > parseFloat(other.max)) other.max = String(value);
+        if (value < parseFloat(other.min)) other.min = String(value);
+        other.style.setProperty("--pct", `${planningRangePct(other.min, other.max, value)}%`);
     });
     planningUpdate();
     schedulePlanningSave();
