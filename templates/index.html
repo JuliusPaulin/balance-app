@@ -836,29 +836,30 @@
             <div class="flex items-center" style="justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
                 <div class="card-title" style="margin:0">Accounts</div>
                 <div style="display:flex;align-items:center;gap:8px">
-                    <label style="font-size:12px;color:var(--text-secondary)">Balances as of</label>
+                    <label for="nw-asof" style="font-size:12px;color:var(--text-secondary)">Date new balances</label>
                     <input type="text" inputmode="numeric" placeholder="31.7.2026" title="Day.Month.Year" class="form-input" id="nw-asof" style="width:110px;padding:6px 8px;font-size:13px">
                     <button class="btn btn-primary btn-sm" onclick="saveNetWorthBalances()">Save balances</button>
                 </div>
             </div>
-            <div class="nw-hint">Fill in only what changed. Blank rows keep their
-                current balance. Sold something? Close it with ⊘ — that zeroes it from
-                today on and leaves earlier months alone.</div>
-            <div class="table-container">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Account</th>
-                            <th>Type</th>
-                            <th style="text-align:right">Latest balance</th>
-                            <th>As of</th>
-                            <th style="text-align:center;width:70px" title="Closed accounts still count in the months before you closed them">Status</th>
-                            <th style="text-align:right" title="Leave blank to keep the current balance">New balance</th>
-                            <th style="width:76px"></th>
-                        </tr>
-                    </thead>
-                    <tbody id="networth-accounts-body"></tbody>
-                </table>
+            <!-- One line to act on; the rest folds away until it is wanted. -->
+            <details class="nw-hint">
+                <summary>Type a new balance only where it changed; a blank box keeps the old one.</summary>
+                <p>Sold something or paid it off? Close it with ⊘. That sets it to zero
+                    from the date above and leaves earlier months alone. ✕ deletes the
+                    account and its history for good.</p>
+                <p>Holdings come from the latest imported statement. Removing one with ✕
+                    corrects that snapshot. To record a sale, import a newer statement,
+                    which simply won't list it.</p>
+            </details>
+            <!-- A list, not a table: one row per account with its name over a
+                 line of detail, grouped by broker, the group total sitting above
+                 the balances it adds up. Holdings open in a panel under the name. -->
+            <div class="nw-list">
+                <div class="nw-row nw-list-head">
+                    <span></span><span>Account<span class="nw-head-note" id="nw-common-date"></span></span><span class="nw-num">Balance</span>
+                    <span class="nw-num" title="Leave blank to keep the current balance">New balance</span><span></span>
+                </div>
+                <div id="networth-accounts-body"></div>
             </div>
             <div style="display:flex;gap:8px;margin-top:14px;align-items:center;flex-wrap:wrap">
                 <input class="form-input" id="nw-new-name" placeholder="New account name" style="max-width:220px;padding:6px 10px;font-size:13px">

@@ -1294,6 +1294,11 @@ Re-run anytime with `python3 scripts/generate_merchant_rules.py` — clears and 
   are none left: a tinted surface takes `--accent-soft`, `--accent-softer` or
   `--accent-ring`, all three defined in both themes. Writing the accent's own
   rgba into a rule is what let five blue tints sit under green text for a year.
+- Dashboard bars take `--bar-income`, `--bar-expense`, `--bar-category` and
+  `--bar-over` (and `--bar-track`). Light softens them with alpha; dark draws
+  the light theme's own #00a06b / #e0445b solid (white labels), written as hex
+  because Chart.js paints them on a canvas. The dark mint #6cc59a and rose
+  #d09090 are text colours and looked pale as filled blocks.
 - 8px spacing grid, rounded corners, subtle shadows
 - Sidebar navigation, smooth transitions
 - `fmt(amount)` — global currency formatter (fi-FI locale, EUR, **0 decimal places**)
