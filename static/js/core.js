@@ -1221,3 +1221,157 @@ function openDropdownMenu(menu, anchor) {
     }
     popIn(menu, anchor);
 }
+
+// ── Date picker ─────────────────────────────────────────────────────
+// A calendar that drops from a D.M.YYYY text box. Not <input type="date">:
+// WebKit draws that month-first under the en_FI locale, so 1.7 reads as
+// January the 7th (see the note above isoToFi in import.js). The box stays
+// a text box — typing a date still works, and the calendar follows it — and
+// a picked day is written back as text with a `change` event, so whatever
+// already listens to the box needs nothing new.
+//
+// Weeks start on Monday, as a Finnish calendar does. `data-range-from` /
+// `data-range-to` on the box name its partner, and the days between the two
+// are shaded so a From/To pair reads as one span.
+let datePick = null;   // { input, pop, year, month }
+
+function openDatePicker(input) {
+    if (datePick?.input === input) return;
+    closeDatePicker();
+    const iso = fiToIso(input.value);
+    const base = iso ? new Date(iso + "T00:00") : new Date();
+    const pop = document.createElement("div");
+    pop.className = "date-pop";
+    pop.addEventListener("mousedown", e => e.preventDefault());   // keep focus in the box
+    document.body.appendChild(pop);
+    datePick = { input, pop, year: base.getFullYear(), month: base.getMonth() };
+    input.addEventListener("input", datePickFollowTyping);
+    document.addEventListener("mousedown", datePickOutside, true);
+    document.addEventListener("keydown", datePickKey, true);
+    window.addEventListener("scroll", datePickScroll, true);
+    window.addEventListener("resize", closeDatePicker);
+    renderDatePicker();
+}
+
+function closeDatePicker() {
+    if (!datePick) return;
+    datePick.input.removeEventListener("input", datePickFollowTyping);
+    document.removeEventListener("mousedown", datePickOutside, true);
+    document.removeEventListener("keydown", datePickKey, true);
+    window.removeEventListener("scroll", datePickScroll, true);
+    window.removeEventListener("resize", closeDatePicker);
+    datePick.pop.remove();
+    datePick = null;
+}
+
+function datePickOutside(e) {
+    if (!datePick) return;
+    // Clicking into the window while it is in the background first sends a
+    // mousedown to the page root at (-1, -1). That is the window waking up,
+    // not a click outside, and closing on it let the real click fall through
+    // to whatever sat under the calendar.
+    if (e.target === document.documentElement || e.clientX < 0 || e.clientY < 0) return;
+    if (datePick.pop.contains(e.target) || datePick.input.contains(e.target)) return;
+    if (e.target.closest?.(".date-field") === datePick.input.closest(".date-field")) return;
+    closeDatePicker();
+}
+// A scroll moves the calendar with its box rather than closing it: bringing
+// the window forward can nudge the rail's scroll by a pixel, and closing on
+// that threw away the click that was on its way to a day.
+function datePickScroll(e) {
+    if (!datePick || datePick.pop.contains(e.target)) return;
+    const r = datePick.input.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > window.innerHeight) closeDatePicker();
+    else placeDatePicker();
+}
+function datePickKey(e) {
+    if (!datePick) return;
+    if (e.key === "Escape") {
+        // One press closes one thing: the calendar, not the modal under it.
+        e.preventDefault();
+        e.stopPropagation();
+        closeDatePicker();
+    } else if (e.key === "Enter" || e.key === "Tab") {
+        closeDatePicker();
+    }
+}
+function datePickFollowTyping() {
+    const iso = fiToIso(datePick.input.value);
+    if (iso) {
+        const d = new Date(iso + "T00:00");
+        datePick.year = d.getFullYear();
+        datePick.month = d.getMonth();
+    }
+    renderDatePicker();
+}
+
+function datePickStep(delta) {
+    const d = new Date(datePick.year, datePick.month + delta, 1);
+    datePick.year = d.getFullYear();
+    datePick.month = d.getMonth();
+    renderDatePicker();
+}
+
+function datePickSet(iso) {
+    const input = datePick.input;
+    input.value = iso ? isoToFi(iso) : "";
+    closeDatePicker();
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+function renderDatePicker() {
+    if (!datePick) return;
+    const { input, pop, year, month } = datePick;
+    const pad = n => String(n).padStart(2, "0");
+    const isoOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const picked = fiToIso(input.value);
+    const today = isoOf(new Date());
+
+    // The span a From/To pair covers, when both ends are readable.
+    const partnerFrom = input.dataset.rangeFrom && document.getElementById(input.dataset.rangeFrom);
+    const partnerTo   = input.dataset.rangeTo && document.getElementById(input.dataset.rangeTo);
+    const lo = partnerFrom ? fiToIso(partnerFrom.value) : picked;
+    const hi = partnerTo ? fiToIso(partnerTo.value) : picked;
+
+    const first = new Date(year, month, 1);
+    const lead = (first.getDay() + 6) % 7;                  // Monday = 0
+    const start = new Date(year, month, 1 - lead);
+    const label = first.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+
+    let cells = "";
+    for (let i = 0; i < 42; i++) {
+        const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+        const iso = isoOf(d);
+        const cls = ["date-day"];
+        if (d.getMonth() !== month) cls.push("other");
+        if (iso === today) cls.push("today");
+        if (iso === picked) cls.push("picked");
+        if (lo && hi && lo < hi && iso >= lo && iso <= hi) cls.push("in-range");
+        cells += `<button type="button" class="${cls.join(" ")}" onclick="datePickSet('${iso}')">${d.getDate()}</button>`;
+    }
+
+    pop.innerHTML = `
+        <div class="date-pop-head">
+            <button type="button" class="date-pop-nav" onclick="datePickStep(-1)" aria-label="Previous month">‹</button>
+            <span>${label}</span>
+            <button type="button" class="date-pop-nav" onclick="datePickStep(1)" aria-label="Next month">›</button>
+        </div>
+        <div class="date-pop-week">${["Mo","Tu","We","Th","Fr","Sa","Su"].map(w => `<span>${w}</span>`).join("")}</div>
+        <div class="date-pop-grid">${cells}</div>
+        <div class="date-pop-foot">
+            <button type="button" onclick="datePickSet('${today}')">Today</button>
+            <button type="button" onclick="datePickSet('')">Clear</button>
+        </div>`;
+
+    placeDatePicker();
+}
+
+// Below the box, or above it when the window runs out underneath.
+function placeDatePicker() {
+    const { input, pop } = datePick;
+    const r = input.getBoundingClientRect();
+    const h = pop.offsetHeight, w = pop.offsetWidth;
+    const below = r.bottom + 6 + h <= window.innerHeight;
+    pop.style.top  = `${below ? r.bottom + 6 : Math.max(8, r.top - 6 - h)}px`;
+    pop.style.left = `${Math.min(Math.max(8, r.left), window.innerWidth - w - 8)}px`;
+}
