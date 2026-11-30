@@ -57,12 +57,17 @@ def _add_drag_strip(window):
                 host = view.webview
                 bounds = host.bounds()
                 # WebKitHost is a flipped view, so y=0 is its TOP edge.
-                strip = BalanceDragStrip.alloc().initWithFrame_(
-                    AppKit.NSMakeRect(CONTROLS_W, 0.0,
-                                      bounds.size.width - CONTROLS_W, TITLEBAR_H))
+                top = AppKit.NSMakeRect(CONTROLS_W, 0.0,
+                                        bounds.size.width - CONTROLS_W, TITLEBAR_H)
+                strip = BalanceDragStrip.alloc().initWithFrame_(top)
                 strip.setAutoresizingMask_(
                     AppKit.NSViewWidthSizable | AppKit.NSViewMaxYMargin)
                 host.addSubview_(strip)
+                # pywebview's WebKitHost.addSubview_ flips the frame's y on the
+                # way in, which put this strip along the BOTTOM edge: nothing
+                # at the top dragged, and the bottom 32px ate clicks. Set the
+                # frame again once it is in, past that override.
+                strip.setFrame_(top)
             except Exception as exc:
                 print(f"[balance] could not add the drag strip: {exc}")
 

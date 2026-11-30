@@ -1448,6 +1448,107 @@ tbody tr:last-child td {
     flex: none;
 }
 .rail-field .form-input { height: 30px; font-size: var(--text-subhead); padding: 0 8px; }
+/* A date box with a calendar mark in it. The box takes typing and shows a
+   text cursor; the mark is the button, and shows a pointer so it reads as one.
+   Padding gives it a 24px target around a 14px glyph. */
+.date-field { position: relative; display: block; flex: 1; min-width: 0; }
+.date-field .form-input { width: 100%; padding-right: 28px; }
+/* In the rail the box sits in a <label> whose `> span` rule sizes the word
+   "From" — this wrapper is a span too, and must not be 32px wide. */
+.rail-field > .date-field { width: auto; flex: 1; font-size: inherit; color: inherit; }
+.date-field-icon {
+    position: absolute;
+    right: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    box-sizing: content-box;
+    padding: 5px;
+    border-radius: 6px;
+    color: var(--text-tertiary);
+    cursor: pointer;
+}
+.date-field-icon:hover { color: var(--text-primary); background: var(--hover-overlay); }
+.date-field:focus-within .date-field-icon { color: var(--accent); }
+
+/* The calendar the date boxes drop. Fixed to the viewport and moved with its
+   box on scroll. Above .modal-overlay, like the category picker. */
+.date-pop {
+    position: fixed;
+    z-index: 1100;
+    width: 248px;
+    padding: 10px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
+    font-family: var(--font);
+    user-select: none;
+}
+.date-pop button {
+    font: inherit;
+    border: none;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+}
+.date-pop-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+    font-size: var(--text-subhead);
+    font-weight: 600;
+    color: var(--text-primary);
+}
+.date-pop-nav {
+    width: 26px;
+    height: 26px;
+    border-radius: var(--radius-sm);
+    font-size: 17px !important;
+    line-height: 1;
+    color: var(--text-secondary) !important;
+}
+.date-pop-nav:hover { background: var(--bg-secondary); color: var(--text-primary) !important; }
+.date-pop-week, .date-pop-grid { display: grid; grid-template-columns: repeat(7, 1fr); }
+.date-pop-week span {
+    text-align: center;
+    font-size: var(--text-caption);
+    color: var(--text-tertiary);
+    padding: 2px 0 4px;
+}
+.date-day {
+    height: 30px;
+    border-radius: var(--radius-sm);
+    font-size: var(--text-subhead);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary) !important;
+}
+.date-day:hover { background: var(--bg-secondary); }
+.date-day.other { color: var(--text-tertiary) !important; }
+.date-day.in-range { background: var(--accent-soft); border-radius: 0; }
+.date-day.today { box-shadow: inset 0 0 0 1px var(--accent-ring); font-weight: 600; }
+.date-day.picked,
+.date-day.picked:hover {
+    background: var(--accent);
+    color: var(--on-accent) !important;
+    font-weight: 600;
+    border-radius: var(--radius-sm);
+}
+.date-pop-foot {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+}
+.date-pop-foot button {
+    font-size: var(--text-footnote, 13px);
+    color: var(--accent) !important;
+    padding: 4px 6px;
+    border-radius: var(--radius-sm);
+}
+.date-pop-foot button:hover { background: var(--accent-soft); }
+
 .rail-amounts { display: flex; gap: 6px; }
 .rail-amounts .form-input {
     height: 30px;
@@ -4061,12 +4162,19 @@ body.fs-active { overflow: hidden; }
    floats over the page without dimming it: it answers about the figures you
    are looking at, so covering them with a dark veil would defeat it. Esc or a
    click outside closes it. */
+/* The top row of every page: the Ask bar, centred, and a hairline that
+   closes the row off from the page under it. */
+.main-top {
+    padding-bottom: 12px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--border);
+}
+/* Centred, at the width Claude's own chat column uses (48rem), so the bar and
+   the chat under it read as one column the way a chat app's does. */
 .ask-wrap {
     position: relative;
-    /* Centred in the content area and scaled with it, up to a cap. */
-    width: min(100%, max(640px, 72%));
-    max-width: 880px;
-    margin: 0 auto 20px;
+    width: min(100%, 768px);
+    margin: 0 auto;
     z-index: 900;
 }
 .ask-bar {
@@ -4075,11 +4183,14 @@ body.fs-active { overflow: hidden; }
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 0 12px;
+    padding: 0 8px 0 12px;
     border: 1px solid var(--border);
     border-radius: 10px;
-    background: var(--bg-secondary);
-    color: var(--text-tertiary);
+    background: var(--bg);
+    box-shadow: var(--shadow-sm);
+    /* Secondary, not tertiary: the words are the invitation, and at tertiary
+       grey on a grey bar they could not be read. */
+    color: var(--text-secondary);
     font-family: inherit;
     font-size: var(--text-subhead);
     text-align: left;
@@ -4088,7 +4199,11 @@ body.fs-active { overflow: hidden; }
 }
 .ask-bar svg { width: 17px; height: 17px; flex-shrink: 0; color: var(--accent); }
 .ask-bar-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ask-bar:hover { background: var(--hover-overlay); transition-duration: 0s; }
+.ask-bar:hover {
+    border-color: var(--text-quaternary);
+    color: var(--text-primary);
+    transition-duration: 0s;
+}
 .ask-bar:focus-visible,
 body.chat-open .ask-bar {
     outline: none;
@@ -4096,6 +4211,24 @@ body.chat-open .ask-bar {
     box-shadow: 0 0 0 3px var(--accent-ring);
     background: var(--bg);
     color: var(--text-primary);
+}
+/* The shortcut, always on show in the bar — the bar is the one place a new
+   hand looks for it. Two keycaps, as the keyboard has them. */
+.ask-bar-keys { display: flex; gap: 3px; flex-shrink: 0; }
+.ask-bar-keys kbd {
+    min-width: 22px;
+    height: 22px;
+    display: grid;
+    place-items: center;
+    padding: 0 5px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1;
+    color: var(--text-secondary);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 6px;
 }
 
 /* The quiet shortcut chip: grey, small, shown only while ⌘ is held. */
@@ -4112,9 +4245,7 @@ body.chat-open .ask-bar {
     letter-spacing: 0.3px;
     white-space: nowrap;
 }
-.ask-bar-kbd,
 .nav-kbd { visibility: hidden; }
-body.kbd-hints .ask-bar-kbd,
 body.kbd-hints .nav-kbd { visibility: visible; }
 .nav-kbd { margin-left: auto; min-width: 24px; text-align: center; flex-shrink: 0; }
 body.kbd-hints .nav-item:hover .nav-kbd { background: var(--bg); }
@@ -4174,7 +4305,7 @@ body.kbd-hints .kbd-card { display: grid; }
 
 @media (max-width: 1024px) {
     /* Below this the page has no room to spare: take the full main width. */
-    .ask-wrap { width: 100%; max-width: none; }
+    .ask-wrap { width: 100%; }
 }
 
 .chat-head {
@@ -4753,11 +4884,11 @@ input[type=range].pl-range { width: 100%; accent-color: var(--accent); height: 4
 .settings-general {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 20px;
+    gap: 16px;
     align-items: stretch;
 }
 /* Both columns end level: the last card in each grows to fill. */
-.settings-col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.settings-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .settings-col > .card:last-child { flex: 1; }
 /* Expense and income cards share one height; their lists fill it, still
    capped by .cat-list-scroll. */
