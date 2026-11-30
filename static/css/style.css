@@ -328,26 +328,30 @@ body {
     cursor: default;
     display: grid;
     place-items: center;
-    font-size: 10px;
-    line-height: 1;
-    color: rgba(0, 0, 0, 0.55);
     transition: filter var(--transition);
 }
-.wc::before { opacity: 0; transition: opacity var(--transition); }
-.window-controls:hover .wc::before { opacity: 1; }
+/* The glyphs are drawn, not typed. Text characters sat at a different height
+   in the font each, so none of them was centred, and the zoom button had a
+   "+" where macOS draws two arrows. Each glyph takes a dark shade of its own
+   button, and a thin darker rim edges each circle, as on the real ones. */
+.wc svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    opacity: 0;
+    transition: opacity var(--transition);
+}
+.window-controls:hover .wc svg { opacity: 1; }
 .wc:active { filter: brightness(0.85); }
 
-.wc-close { background: #ff5f57; }
-.wc-min   { background: #febc2e; }
-.wc-zoom  { background: #28c840; }
-.wc-close::before { content: "\00d7"; font-size: 12px; }
-.wc-min::before   { content: "\2212"; }
-.wc-zoom::before  { content: "\002b"; }
+.wc-close { background: #ff5f57; box-shadow: inset 0 0 0 0.5px #e2463f; color: #8c1a10; }
+.wc-min   { background: #febc2e; box-shadow: inset 0 0 0 0.5px #e1a116; color: #985712; }
+.wc-zoom  { background: #28c840; box-shadow: inset 0 0 0 0.5px #12ac28; color: #0a6512; }
 
 /* Unfocused, macOS greys all three out. `:focus-within` is the wrong test —
    this follows the document, which is what the window's focus actually is. */
-.desktop-shell.window-blurred .wc { background: var(--separator-opaque); }
-.desktop-shell.window-blurred .wc::before { opacity: 0; }
+.desktop-shell.window-blurred .wc { background: var(--separator-opaque); box-shadow: none; }
+.desktop-shell.window-blurred .wc svg { opacity: 0; }
 
 .sidebar {
     width: var(--sidebar-width);
