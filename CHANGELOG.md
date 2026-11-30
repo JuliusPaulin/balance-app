@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.21.0
+
+You can now move the Balance window by dragging the empty band along the top. The drag area used to sit along the bottom edge instead, where it also blocked clicks.
+
+Balance AI can help with your long-term plan. Ask it to help set up your plan and it says what Balance already knows from your data, then asks for what it cannot know, such as your age and when you would like to retire. Ask it to change something, like "retire two years earlier", and it shows the exact change with an Apply button; nothing changes until you click it. Ask "what if I retire at 60?" and it runs your plan with that change without saving anything. The bar at the top of every page reads "Ask Balance AI", is easier to read, and shows its ⌘ L shortcut.
+
+Portfolio is reorganised. A new chart shows every holding as a tile sized by its value, coloured by fund type or by yearly fee. Below it, the holdings list keeps each holding to one line, with its fee in a coloured label; hover over the fee to see whether the figures are actual or estimated. A new card shows where your yearly fund fees go. Target vs actual now compares regions: the US shares inside a world fund count toward your US share along with your US funds. Five starting points for your targets, from a simple global mix to 60/40, fill in the target boxes for you to adjust and save. Dates read day-first, and the wording is plainer throughout.
+
+On Net Worth, accounts are grouped under each bank or broker with its total, and each account's holdings sit right under it, lined up with its balance. Dates show only where they differ, and the hint is one line.
+
+On Transactions, the From and To filters open a calendar, and the amount boxes take a comma and lose the stock arrows. The same goes for the Planning assumptions, whose sliders also have a new look. Planning saves a change you have just made before the window closes or Balance quits.
+
+In dark mode the Dashboard bars use the app's own green and red. Cards are spaced the same on every page.
+
 ## 1.20.1
 
 The close, minimise and zoom buttons at the top left now look like the ones macOS draws. Each shows a centred icon in a dark shade of its own colour, and zoom shows two arrows instead of a plus.
