@@ -182,46 +182,79 @@
                 <p class="portfolio-note">Recorded value, including contributions and newly recorded accounts. Value growth is not investment return.</p>
             </div>
             <div class="card portfolio-card">
-                <div class="portfolio-card-head"><div class="card-title">Allocation</div><select class="form-input portfolio-select" id="portfolio-allocation-basis" onchange="changePortfolioBasis()"><option value="mandate">Mandate</option><option value="asset_class">Asset class</option><option value="country">Country</option><option value="region">Region</option></select></div>
-                <div class="chart-container portfolio-chart portfolio-doughnut"><canvas id="chart-portfolio-allocation"></canvas></div>
-                <div id="portfolio-allocation-list" class="portfolio-legend"></div>
-                <div id="portfolio-current-drift"></div><details><summary>Set allocation targets</summary><div class="portfolio-targets" id="portfolio-targets"></div></details>
+                <div class="portfolio-card-head"><div class="card-title">Allocation</div><span class="pf-select"><select class="form-input portfolio-select" id="portfolio-allocation-basis" onchange="changePortfolioBasis()" aria-label="Group allocation by"><option value="mandate">Mandate</option><option value="asset_class">Asset class</option><option value="country">Country</option><option value="region">Region</option></select><svg class="pf-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div>
+                <!-- Donut and its legend side by side: stacked, the donut sat small
+                     in a tall card over a long list. -->
+                <div class="portfolio-alloc-body">
+                    <div class="chart-container portfolio-doughnut"><canvas id="chart-portfolio-allocation"></canvas></div>
+                    <div id="portfolio-allocation-list" class="portfolio-legend"></div>
+                </div>
+                <details id="portfolio-targets-details"><summary>Set allocation targets</summary><div class="portfolio-targets" id="portfolio-targets"></div></details>
             </div>
+            <!-- What the portfolio is made of, drawn: one tile per holding, sized by
+                 value. Colour by mandate (the donut's colours) or by fee rate. -->
             <div class="card portfolio-card portfolio-span-2">
-                <div class="portfolio-card-head"><div class="card-title">Allocation over time</div><select class="form-input portfolio-select" id="portfolio-history-basis" onchange="renderPortfolioHistory()"><option value="mandate">Mandate</option><option value="country">Country</option><option value="region">Region</option></select></div>
-                <div class="chart-container portfolio-chart"><canvas id="chart-portfolio-history"></canvas></div>
+                <div class="portfolio-card-head"><div class="card-title">Holdings at a glance</div>
+                    <div class="seg" role="group" aria-label="Colour the tiles by" id="portfolio-treemap-mode">
+                        <button type="button" class="seg-btn active" data-mode="mandate" onclick="setPortfolioTreemapMode('mandate')">Mandate</button>
+                        <button type="button" class="seg-btn" data-mode="cost" onclick="setPortfolioTreemapMode('cost')">Yearly cost</button>
+                    </div></div>
+                <div class="portfolio-treemap" id="portfolio-treemap"></div>
+                <div id="portfolio-treemap-key"></div>
             </div>
-            <div class="card portfolio-card">
-                <div class="portfolio-card-head"><div class="card-title">Coverage & concentration</div></div>
-                <div id="portfolio-quality" class="portfolio-quality"></div>
-            </div>
-            <div class="card portfolio-card">
-                <div class="portfolio-card-head"><div class="card-title">Performance</div></div>
-                <div id="portfolio-performance" class="portfolio-quality"></div>
-            </div>
+            <!-- Holdings straight after the value and allocation overview: the
+                 two charts first, then what they are made of. The table grows
+                 with its rows; it used to scroll inside its own card. -->
             <div class="card portfolio-card portfolio-span-2">
                 <div class="portfolio-card-head"><div class="card-title">Holdings</div><span class="portfolio-muted" id="portfolio-cost-total"></span></div>
                 <div class="table-container portfolio-table-wrap"><table><thead><tr><th>Holding</th><th>Mandate</th><th style="text-align:right">Value</th><th style="text-align:right">Weight</th><th>As of</th><th style="text-align:right">Annual cost</th></tr></thead><tbody id="portfolio-holdings"></tbody></table></div>
             </div>
+            <div class="card portfolio-card">
+                <div class="portfolio-card-head"><div class="card-title">Where the yearly fees go</div><span class="portfolio-muted" id="portfolio-fees-total"></span></div>
+                <div id="portfolio-fees"></div>
+            </div>
+            <div class="card portfolio-card">
+                <div class="portfolio-card-head"><div class="card-title">Target vs actual</div><span class="portfolio-muted" id="portfolio-target-basis"></span></div>
+                <div id="portfolio-current-drift"></div>
+            </div>
+            <div class="card portfolio-card portfolio-span-2">
+                <div class="portfolio-card-head"><div class="card-title">Allocation over time</div><span class="pf-select"><select class="form-input portfolio-select" id="portfolio-history-basis" onchange="renderPortfolioHistory()" aria-label="Group allocation over time by"><option value="mandate">Mandate</option><option value="country">Country</option><option value="region">Region</option></select><svg class="pf-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div>
+                <div class="chart-container portfolio-chart"><canvas id="chart-portfolio-history"></canvas></div>
+            </div>
+            <!-- Spans both columns while Performance has nothing to show; renderPortfolioPerformance() narrows it when it does. -->
+            <div class="card portfolio-card portfolio-span-2" id="portfolio-quality-card">
+                <div class="portfolio-card-head"><div class="card-title">Data coverage &amp; spread</div></div>
+                <div id="portfolio-quality" class="portfolio-quality"></div>
+            </div>
+            <div class="card portfolio-card" id="portfolio-performance-card" hidden>
+                <div class="portfolio-card-head"><div class="card-title">Performance</div></div>
+                <div id="portfolio-performance" class="portfolio-quality"></div>
+            </div>
             <div class="card portfolio-card portfolio-span-2">
                 <div class="portfolio-card-head"><div class="card-title">Contribution preview</div></div>
-                <div class="portfolio-form"><label>Holding<select class="form-input" id="portfolio-preview-holding"></select></label><label>Amount<input class="form-input" id="portfolio-preview-amount" type="number" min="0" step="100" value="500"></label><label>Monthly steps<input class="form-input" id="portfolio-preview-steps" type="number" min="1" max="120" value="1"></label><button class="btn btn-primary btn-sm" onclick="previewPortfolioContribution()">Preview</button></div>
+                <div class="portfolio-form"><label>Holding<span class="pf-select"><select class="form-input" id="portfolio-preview-holding"></select><svg class="pf-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></label><label>Amount, €<input class="form-input" id="portfolio-preview-amount" type="text" inputmode="decimal" autocomplete="off" value="500"></label><label>Months<input class="form-input" id="portfolio-preview-steps" type="text" inputmode="numeric" autocomplete="off" value="1"></label><button class="btn btn-primary btn-sm" onclick="previewPortfolioContribution()">Preview</button></div>
                 <div id="portfolio-preview-result" class="portfolio-preview-result portfolio-muted">Choose a holding to see the allocation effect.</div>
             </div>
             <div class="card portfolio-card portfolio-span-2">
-                <div class="portfolio-card-head"><div class="card-title">Proxy risk & frontier</div><button class="btn btn-secondary btn-sm" onclick="togglePortfolioAssumptions()">Assumptions</button></div>
+                <div class="portfolio-card-head"><div class="card-title">Risk &amp; frontier</div><button class="btn btn-secondary btn-sm" onclick="togglePortfolioAssumptions()">Assumptions</button></div>
                 <div id="portfolio-risk-state" class="portfolio-muted">Risk model unavailable until enough dated history is available.</div>
                 <div class="chart-container portfolio-chart"><canvas id="chart-portfolio-model"></canvas></div>
                 <div id="portfolio-model-comparison"></div>
                 <details class="portfolio-methods"><summary>Methods, proxies and sensitivity</summary><div id="portfolio-methods"></div></details>
                 <div id="portfolio-assumptions" class="portfolio-assumptions" hidden></div>
             </div>
-            <div class="card portfolio-card portfolio-span-2">
-                <div class="portfolio-card-head"><div class="card-title">Accounts</div><button class="btn btn-secondary btn-sm" onclick="togglePortfolioAccounts()">Details</button></div>
+            <!-- Two settings that were each a full card of nothing until opened:
+                 one card, a line each, the editor opening under its line. -->
+            <div class="card portfolio-card portfolio-span-2 portfolio-settings">
+                <div class="portfolio-setting-row">
+                    <div><div class="portfolio-setting-title">Accounts</div><div class="portfolio-muted" id="portfolio-accounts-summary">Which accounts count as investments</div></div>
+                    <button class="btn btn-secondary btn-sm" onclick="togglePortfolioAccounts()">Edit</button>
+                </div>
                 <div id="portfolio-accounts" class="portfolio-accounts" hidden></div>
-            </div>
-            <div class="card portfolio-card portfolio-span-2">
-                <div class="portfolio-card-head"><div class="card-title">Cash-flow ledger</div><button class="btn btn-secondary btn-sm" onclick="togglePortfolioFlows()">Details</button></div>
+                <div class="portfolio-setting-row">
+                    <div><div class="portfolio-setting-title">Cash-flow ledger</div><div class="portfolio-muted" id="portfolio-flows-summary">Money in and out of your investments</div></div>
+                    <button class="btn btn-secondary btn-sm" onclick="togglePortfolioFlows()">Edit</button>
+                </div>
                 <div id="portfolio-flows" class="portfolio-flows" hidden></div>
             </div>
         </div>

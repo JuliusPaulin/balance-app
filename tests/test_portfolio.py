@@ -302,3 +302,43 @@ def test_editing_confirmed_period_flow_requires_reconfirmation(client,fresh_conn
     response=client.post('/api/portfolio/flows',json={'account_id':aid,'date':'2026-01-15','amount':50})
     assert response.get_json()['completeness_reset']
     assert not client.get('/api/portfolio').get_json()['performance']['available']
+
+
+def test_look_through_mixes_each_add_up_to_whole():
+    from services.portfolio import LOOK_THROUGH, GROUPS
+    for mandate in (*GROUPS, 'Unknown'):
+        assert math.isclose(sum(LOOK_THROUGH[mandate].values()), 1.0), mandate
+
+
+def test_look_through_counts_us_inside_world_with_us_funds_once():
+    # A World target is mostly US already; a US fund must meet it in the same
+    # bucket, and the totals must not grow by counting anything twice.
+    from services.portfolio import look_through
+    target = look_through({'World': .75, 'EM': .10, 'Finland': .05, 'Sweden': .05, 'Norway': .05})
+    holding = look_through({'World': .5, 'US': .5})
+    assert math.isclose(sum(target.values()), 1.0) and math.isclose(sum(holding.values()), 1.0)
+    assert math.isclose(target['North America'], .75 * .75)
+    assert math.isclose(holding['North America'], .5 * .75 + .5)
+    assert 'US' not in target and 'World' not in target
+
+
+def test_exposure_drift_compares_mandate_targets_by_underlying_region(client, fresh_conn):
+    # The reported case: a Global, Nordic tilt target with a standalone US
+    # fund (Apple stands in: it maps to North America the same way) no longer
+    # reads as the whole US holding being over a target of nothing.
+    def seed(conn):
+        aid = _account(conn)
+        conn.execute("INSERT INTO account_balances (user_id, account_id, as_of, balance) VALUES (%s,%s,'2026-10-01',100)", (LOCAL_USER_ID, aid))
+        conn.execute("INSERT INTO holdings (account_id, as_of, name, value_eur) VALUES (%s,'2026-10-01','Apple Inc.',100)", (aid,))
+    fresh_conn(seed)
+    targets = {'World': .75, 'EM': .10, 'Finland': .05, 'Sweden': .05, 'Norway': .05}
+    assert client.put('/api/portfolio/settings', json={'targets': {'mandate': targets}}).status_code == 200
+    body = client.get('/api/portfolio').get_json()
+    rows = {r['name']: r for r in body['drift']['exposure']}
+    na = rows['North America']
+    assert math.isclose(na['current'], 1.0)
+    assert math.isclose(na['target'], .5625)
+    assert math.isclose(na['gap'], 1.0 - .5625)
+    # The mandate comparison is still there, unchanged, for the other views.
+    assert {r['name'] for r in body['drift']['mandate']} >= {'Apple', 'World'}
+    assert math.isclose(sum(r['target'] for r in body['drift']['exposure']), 1.0)
