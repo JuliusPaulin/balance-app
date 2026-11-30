@@ -355,7 +355,8 @@ async function saveImportCurrency() {
 }
 
 // ── Quit ─────────────────────────────────────────────────────────────
-function quitApp() {
+async function quitApp() {
+    await flushPendingSaves();
     fetch("/api/quit", { method: "POST" });
 }
 
