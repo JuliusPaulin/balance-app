@@ -57,8 +57,9 @@ a blueprint and none imports `routes`.
 
 **`ai/` — the assistant.** Imports downwards only: `chat` reads `backends` and
 `tools`, `backends` reads `runtime`, and nothing reads back up.
-- `ai/tools.py` — the seven read-only tools the chat assistant may call, each a
-  wrapper over an endpoint the app already serves
+- `ai/tools.py` — the tools the chat assistant may call: seven that read the
+  app's own endpoints, and three over the Planning tab that read, run a
+  what-if, or draft a change the user applies (none of them writes)
 - `ai/chat.py` — the agent loop: system prompt and the tool-call cycle
 - `ai/backends.py` — where the model runs. llama.cpp bundled in the app (the
   default), Ollama (for development), and Anthropic (the control), behind one
@@ -932,7 +933,7 @@ what it spent last month it passed `period=last_month` and `month=2026-08`
 together and answered for the wrong month, which is the calendar arithmetic the
 tools exist to take away from it. It also tried to call a `delete_transaction`
 tool that does not exist. Nothing was written, because the dispatcher only
-knows seven functions and refuses everything else — but the model reaching for it
+knows only its own functions and refuses everything else — but the model reaching for it
 is the argument for keeping the assistant read-only, not a reason to relax it.
 
 Note that a `month` argument still overrides a `period` when both are passed, on
@@ -941,7 +942,7 @@ written for a user naming a month; 2b was the first model confused enough to
 name a contradictory one, and 4b and 9b never do. It is left as it is.
 
 **The assistant does not query the database and does not do arithmetic.** It
-picks one of seven read-only tools in `ai/tools.py`, each of which dispatches one
+picks one of the read-only tools in `ai/tools.py`, each of which dispatches one
 of the app's own GET endpoints in-process — so a number it reports is a number
 the Dashboard would draw, computed by the same SQL through the same
 `_filter_clauses`. Three rules make that hold, and each exists because the
@@ -949,7 +950,7 @@ obvious alternative fails in an app about money:
 
 | Rule | Why |
 |------|-----|
-| No SQL from the model | A plausible query with the join or the sign wrong reports a false number, confidently. Picking one of seven functions is a task a small local model can also do. |
+| No SQL from the model | A plausible query with the join or the sign wrong reports a false number, confidently. Picking one of a handful of functions is a task a small local model can also do. |
 | No arithmetic from the model | Every amount comes back twice — a raw float and a preformatted `_eur` string. The model quotes the string; a rounding it never performs is one it cannot get wrong. |
 | No calendar arithmetic from the model | "Last month" and "since summer" are where small models actually fail. Tools take a `period` name from a fixed list and `resolve_period()` turns it into explicit months, in Python, where it is tested. Month **names** go the same way: `months_by_name` in the context resolves "June" to `2026-06`, because asked what it spent in June the model tried `last_3_months`, then `last_6_months`, then `this_year`, and reported a three-month total as one month's. |
 
@@ -1027,6 +1028,21 @@ the numbers are right and the connective prose is not, which is where a 4B model
 sits.
 
 Read-only on purpose — the app has no undo for a hand-edited row.
+
+**The one exception is the plan, and even there it only drafts.** Three tools
+cover the Planning tab: `planning_overview` (the plan, which figures Balance
+filled in, and `ask_the_user` — what only the user can say before a plan is
+first saved), `plan_what_if` (the server's copy of the projection,
+`services/planning.project`, on a copy; saves nothing) and
+`propose_plan_changes`. A proposal is returned, not written: `ai/chat.py`
+puts it on the trace, and the panel draws it as a card with the exact before →
+after and **Apply** / **Discard**. Only Apply saves, through the same
+`PUT /api/planning` the sliders use. The card shows the server's values,
+never the model's retelling. Changes come as `set` (exact) or `change_by`
+(relative): "two years earlier" is `change_by: {retAge: -2}`, so the
+subtraction happens in Python. Three eval cases hold the line: setup must not
+propose values the user never gave, a what-if must not become a proposal, and
+no answer may claim the plan was saved.
 
 The loop in `ai/chat.py` is hand-written and knows nothing about which model
 answered: it asks a backend for a turn, runs the tools that turn requested, and

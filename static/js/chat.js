@@ -30,6 +30,9 @@ const CHAT_TOOL_NAMES = {
     annual_report: "Read the annual report",
     net_worth_summary: "Read your net worth",
     analyse_month: "Read the whole month",
+    planning_overview: "Read your plan",
+    plan_what_if: "Ran a what-if on your plan",
+    propose_plan_changes: "Drafted a change to your plan",
 };
 
 // The same six, said as something happening rather than something done.
@@ -41,12 +44,16 @@ const CHAT_TOOL_DOING = {
     annual_report: "Reading the annual report",
     net_worth_summary: "Reading your net worth",
     analyse_month: "Going through the whole month",
+    planning_overview: "Reading your plan",
+    plan_what_if: "Running the plan with your what-if",
+    propose_plan_changes: "Drafting the change",
 };
 
 // All about the month just gone, because that is the one a person can still do
 // something about. The analysis is first: it is the question you would not
 // think to ask, and the only one worth waiting twenty seconds for.
 const CHAT_SUGGESTIONS = [
+    "Help me set up my retirement plan",
     "Make a trend analysis of my latest month",
     "What was my largest spending category last month, and the top 3 items in it?",
     "How did last month compare to my usual?",
@@ -334,7 +341,7 @@ async function downloadModel() {
     loadChatStatus();
 }
 
-function chatMessageHtml(m) {
+function chatMessageHtml(m, index) {
     if (m.role === "user") {
         return `<div class="chat-msg chat-msg-user">
             <div class="chat-bubble">${escapeHtml(m.content)}</div>
@@ -344,8 +351,89 @@ function chatMessageHtml(m) {
                           : "chat-msg chat-msg-assistant";
     return `<div class="${cls}">
         <div class="chat-bubble">${chatFormat(m.content)}</div>
+        ${m.isError ? "" : chatProposalsHtml(m, index)}
         ${m.isError ? "" : chatSourcesHtml(m)}
     </div>`;
+}
+
+// ── Plan changes ─────────────────────────────────────────────────────
+// The assistant never saves. When it drafts a change to the plan, the server
+// sends the exact fields with their before and after, and they show here as a
+// card. Only Apply writes, through the same save the Planning sliders use; the
+// card's values are the server's, never the model's retelling of them.
+function chatProposalsHtml(m, mi) {
+    return (m.toolCalls || []).map((c, ci) => {
+        if (!c.proposal || !c.ok) return "";
+        const p = c.proposal;
+        const rows = p.changes.map(ch => `<div class="chat-proposal-row">
+                <span>${escapeHtml(ch.label)}</span>
+                <span class="chat-proposal-from">${escapeHtml(ch.from_text)}</span>
+                <span class="chat-proposal-arrow" aria-hidden="true">→</span>
+                <span class="chat-proposal-to">${escapeHtml(ch.to_text)}</span>
+            </div>`).join("");
+        const state = c.proposalState;
+        const foot = state === "applied"
+            ? `<span class="chat-proposal-done">✓ Applied to your plan</span>`
+            : state === "discarded"
+                ? `<span class="chat-proposal-done muted">Discarded — your plan is unchanged</span>`
+                : `<button class="btn btn-primary btn-sm" ${state === "applying" ? "disabled" : ""} onclick="applyChatProposal(${mi}, ${ci})">${state === "applying" ? "Applying…" : "Apply"}</button>
+                   <button class="btn btn-secondary btn-sm" ${state === "applying" ? "disabled" : ""} onclick="discardChatProposal(${mi}, ${ci})">Discard</button>
+                   <span class="chat-proposal-hint">Not saved until you apply it</span>`;
+        return `<div class="chat-proposal${state ? " " + state : ""}">
+            <div class="chat-proposal-head">Change to your plan${p.scenario ? ` · ${escapeHtml(p.scenario)}` : ""}</div>
+            ${rows}
+            ${c.proposalError ? `<div class="chat-proposal-error">${escapeHtml(c.proposalError)}</div>` : ""}
+            <div class="chat-proposal-actions">${foot}</div>
+        </div>`;
+    }).join("");
+}
+
+function discardChatProposal(mi, ci) {
+    const call = chatMessages[mi]?.toolCalls?.[ci];
+    if (!call || call.proposalState) return;
+    call.proposalState = "discarded";
+    renderChatLog();
+}
+
+async function applyChatProposal(mi, ci) {
+    const call = chatMessages[mi]?.toolCalls?.[ci];
+    if (!call || !call.proposal || (call.proposalState && call.proposalState !== "applying")) return;
+    if (call.proposalState === "applying") return;
+    call.proposalState = "applying";
+    call.proposalError = null;
+    renderChatLog();
+    const changes = call.proposal.changes;
+    try {
+        // Anything still waiting to save on the Planning tab goes first, so
+        // the change lands on the plan as it now stands.
+        await flushPendingSaves();
+        if (typeof planningState !== "undefined" && planningState && planningState.ready) {
+            // Planning is loaded: change it in place and save it the way a
+            // slider does, so the tab shows the new figures at once.
+            const assumptions = planningScenario().assumptions;
+            changes.forEach(ch => { assumptions[ch.field] = ch.to; });
+            try { renderPlanningFields(); planningUpdate(); } catch (e) { /* redrawn when shown */ }
+            schedulePlanningSave();
+            flushPlanningSave();
+            await planningSaveChain;
+            if (planningDirty) throw new Error("The plan could not be saved.");
+        } else {
+            const data = await api("/api/planning");
+            const plan = data.plan || {
+                scenarios: [{ name: "Base plan", assumptions: Object.assign({}, data.defaults), events: [] }],
+                current: 0, unit: "real", compare: false,
+            };
+            const scenario = plan.scenarios[Math.min(plan.current || 0, plan.scenarios.length - 1)];
+            changes.forEach(ch => { scenario.assumptions[ch.field] = ch.to; });
+            await api("/api/planning", { method: "PUT", body: plan });
+        }
+        call.proposalState = "applied";
+        toast(changes.length === 1 ? `${changes[0].label} set to ${changes[0].to_text}` : "Plan updated");
+    } catch (e) {
+        call.proposalState = null;
+        call.proposalError = (e && e.message) || "The plan could not be saved.";
+    }
+    renderChatLog();
 }
 
 // The working. A tool that failed is shown as one: the model was handed the
