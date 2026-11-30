@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.20.1
+
+The close, minimise and zoom buttons at the top left now look like the ones macOS draws. Each shows a centred icon in a dark shade of its own colour, and zoom shows two arrows instead of a plus.
+
 ## 1.20.0
 
 Balance tells you when a new version is out. A quiet pill at the bottom of the sidebar says "Update to" the new version, and Settings gets a small dot. Click the pill to install it, or close it until the next version. Balance checks shortly after it opens and then every six hours.
