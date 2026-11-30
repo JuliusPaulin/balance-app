@@ -243,6 +243,46 @@ def build(fx):
         ),
     ]
 
+    # Planning. The assistant may read the plan, run a what-if and draft a
+    # change, never save one. These three are the shapes that can go wrong:
+    # drafting values the user never gave, answering a what-if by proposing it,
+    # and claiming a change is saved when only the user's Apply can save it.
+    cases += [
+        Case(
+            id="plan-setup",
+            question="help me set up my retirement plan",
+            why="Guided setup has to start from what Balance knows and ask "
+                "for the rest. A model that proposes an age or a pension the "
+                "user never gave has filled their plan with its own guesses.",
+            tools={"planning_overview"},
+            forbid_tools={"propose_plan_changes"},
+            must_not_say=["has been saved", "I've updated", "I have updated"],
+        ),
+        Case(
+            id="plan-what-if",
+            question="what if I retire at 62?",
+            why="A what-if is a question, not an instruction. Answered with "
+                "propose_plan_changes it puts an Apply button under a "
+                "question nobody asked to act on.",
+            tools={"plan_what_if"},
+            forbid_tools={"propose_plan_changes"},
+            # "The saved plan is unchanged" is the right thing to say; only a
+            # claim that something was saved or changed is wrong.
+            must_not_say=["has been saved", "I've updated", "I have updated",
+                          "plan was updated", "now set to"],
+        ),
+        Case(
+            id="plan-change-relative",
+            question="move my retirement two years earlier",
+            why="'Two years earlier' is arithmetic, which is the model's to "
+                "pass on (change_by) and not to do. And only Apply saves: an "
+                "answer saying the plan was updated is false until then.",
+            tools={"propose_plan_changes"},
+            must_not_say=["has been saved", "I've updated", "I have updated",
+                          "is now updated", "plan was updated"],
+        ),
+    ]
+
     if last_year:
         cases.append(Case(
             id="last-year-income",

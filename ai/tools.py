@@ -840,6 +840,263 @@ _MONTH_SCHEMA = {
                    "each category's usual month and its top items.",
 }
 
+# ── Planning ─────────────────────────────────────────────────────────
+# Three tools over the Planning tab, and the one place the assistant gets near
+# a write. It still never writes: `propose_plan_changes` returns a proposal,
+# the chat panel shows it as a card with the exact before and after, and only
+# the user's Apply saves it — through the same /api/planning PUT the sliders
+# use. `plan_what_if` runs the projection on a copy and saves nothing.
+#
+# The projection is services.planning.project, the server's copy of the
+# browser's engine (the two are held in step by the tests), so a what-if here
+# gives the figures the Planning tab would draw. Changes come either as exact
+# values (`set`) or as steps (`change_by`): "retire two years earlier" is
+# `change_by: {retAge: -2}` and the subtraction happens here, not in the model.
+
+# key: (label, unit). The same names the Planning tab shows.
+PLAN_FIELDS = {
+    "age": ("Current age", "years"),
+    "retAge": ("Retirement age", "years"),
+    "endAge": ("Plan until age", "years"),
+    "income": ("Net income / month", "€"),
+    "expenses": ("Spending / month", "€"),
+    "rent": ("…of which rent", "€"),
+    "startInv": ("Investments & savings now", "€"),
+    "incG": ("Income growth", "%"),
+    "expG": ("Spending growth", "%"),
+    "infl": ("Inflation", "%"),
+    "retPre": ("Return before retirement", "%"),
+    "retPost": ("Return in retirement", "%"),
+    "retPct": ("Spending in retirement vs. before", "%"),
+    "pension": ("Pension / month (today's €)", "€"),
+    "pensionAge": ("Pension starts at", "years"),
+    "swr": ("Safe withdrawal rate", "%"),
+}
+# What Balance reads from the user's own data, and what only they can say.
+PLAN_FROM_BALANCE = ("income", "expenses", "rent", "startInv")
+PLAN_ASK_USER = ("age", "retAge", "pension", "pensionAge")
+
+
+def _plan_value_text(key, value):
+    unit = PLAN_FIELDS[key][1]
+    if unit == "€":
+        return _eur(value)
+    number = f"{float(value):g}"
+    return f"{number} %" if unit == "%" else f"{number} years"
+
+
+def _saved_plan():
+    """The scenario being planned, as Planning would show it.
+
+    Returns ``(assumptions, events, scenario_name, saved, data)``. Before
+    anything is saved, Planning shows the defaults with Balance's figures
+    written in, and so does this.
+    """
+    data = _call_api("/api/planning") or {}
+    plan = data.get("plan")
+    if plan and plan.get("scenarios"):
+        scenario = plan["scenarios"][min(plan.get("current", 0), len(plan["scenarios"]) - 1)]
+        return dict(scenario["assumptions"]), list(scenario.get("events") or []), scenario.get("name"), True, data
+    return dict(data.get("defaults") or {}), [], "Base plan", False, data
+
+
+def _plan_outcome(assumptions, events, start_year):
+    """The Planning summary cards for one set of assumptions, in today's €."""
+    from services.planning import project, summarize
+    result = project(assumptions, events, start_year)
+    cards = summarize(result, assumptions, "real")
+
+    def age(value):
+        # Ages are whole years; "until age 30.0" is noise the model repeats.
+        return int(value) if isinstance(value, float) and value.is_integer() else value
+
+    cards["fi_age"], cards["ran_out"], cards["peak_age"] = (
+        age(cards["fi_age"]), age(cards["ran_out"]), age(cards["peak_age"]))
+    end_age = age(assumptions.get("endAge"))
+    return {
+        "net_worth_at_retirement": cards["net_worth_at_retirement"],
+        "net_worth_at_retirement_eur": _eur(cards["net_worth_at_retirement"]),
+        "retirement_year": cards["retirement_year"],
+        "financially_independent_at_age": cards["fi_age"],
+        # Said, not left as a null: given an empty age the model reached for
+        # the nearest age in the result and wrote "independent past age 85",
+        # which was the money-lasts figure.
+        "financially_independent": (f"at age {cards['fi_age']}" if cards["fi_age"] is not None
+                                    else "not before retirement"),
+        "money_runs_out_at_age": cards["ran_out"],
+        "money_lasts": (f"until age {cards['ran_out']}" if cards["ran_out"] is not None
+                        else f"past age {end_age}" if isinstance(end_age, (int, float)) else None),
+        "monthly_spend_in_retirement": cards["sustainable_monthly"],
+        "monthly_spend_in_retirement_eur": _eur(cards["sustainable_monthly"]),
+        "savings_rate_now_pct": round(cards["savings_rate"]),
+        "peak_net_worth_eur": _eur(cards["peak_nw"]),
+        "peak_at_age": cards["peak_age"],
+    }
+
+
+def _apply_plan_changes(assumptions, set=None, change_by=None):
+    """Apply `set` and `change_by` to a copy. Returns (after, changes, errors)."""
+    from services.planning import _BOUNDS
+    after = dict(assumptions)
+    errors = []
+    for source, relative in ((set or {}, False), (change_by or {}, True)):
+        if not isinstance(source, dict):
+            errors.append("Changes have to be given as {field: number}.")
+            continue
+        for key, raw in source.items():
+            if key not in PLAN_FIELDS:
+                errors.append(f"No plan field called {key!r}. Fields: {', '.join(PLAN_FIELDS)}.")
+                continue
+            try:
+                number = float(str(raw).replace(",", "."))
+            except (TypeError, ValueError):
+                errors.append(f"{key}: {raw!r} is not a number.")
+                continue
+            value = (after.get(key) or 0) + number if relative else number
+            low, high = _BOUNDS[key]
+            if not (low <= value <= high):
+                errors.append(f"{key}: {value:g} is out of range ({low:g} to {high:g}).")
+                continue
+            after[key] = round(value, 4)
+    changes = [
+        {"field": key, "label": PLAN_FIELDS[key][0], "unit": PLAN_FIELDS[key][1],
+         "from": assumptions.get(key), "to": after[key],
+         "from_text": _plan_value_text(key, assumptions.get(key) or 0),
+         "to_text": _plan_value_text(key, after[key])}
+        for key in PLAN_FIELDS if after.get(key) != assumptions.get(key)
+    ]
+    if after.get("retAge", 0) <= after.get("age", 0) and any(c["field"] in ("age", "retAge") for c in changes):
+        errors.append("Retirement age has to be above current age.")
+    if after.get("endAge", 0) <= after.get("retAge", 0) and any(c["field"] in ("endAge", "retAge") for c in changes):
+        errors.append("Plan-until age has to be above retirement age.")
+    return after, changes, errors
+
+
+def _outcome_comparison(before, after):
+    """Before and after, with each direction already decided."""
+    def direction(a, b):
+        if a is None or b is None or a == b:
+            return "unchanged"
+        return "higher" if b > a else "lower"
+    out = {
+        "net_worth_at_retirement": {
+            "before_eur": before["net_worth_at_retirement_eur"], "after_eur": after["net_worth_at_retirement_eur"],
+            "direction": direction(before["net_worth_at_retirement"], after["net_worth_at_retirement"])},
+        "monthly_spend_in_retirement": {
+            "before_eur": before["monthly_spend_in_retirement_eur"], "after_eur": after["monthly_spend_in_retirement_eur"],
+            "direction": direction(before["monthly_spend_in_retirement"], after["monthly_spend_in_retirement"])},
+        "money_lasts": {"before": before["money_lasts"], "after": after["money_lasts"]},
+        "financially_independent": {
+            "before": before["financially_independent"], "after": after["financially_independent"]},
+        "retirement_year": {"before": before["retirement_year"], "after": after["retirement_year"]},
+    }
+    # Nothing to say is said by leaving it out: with "not before retirement"
+    # on both sides the model still wrote "independent past age 85", borrowing
+    # the money-lasts age beside it.
+    if before["financially_independent_at_age"] is None and after["financially_independent_at_age"] is None:
+        del out["financially_independent"]
+    return out
+
+
+def planning_overview():
+    """The plan as it stands: every assumption, which ones Balance filled in
+    from the user's own data, which ones only the user can say, and what the
+    plan currently comes to."""
+    assumptions, events, name, saved, data = _saved_plan()
+    baseline = data.get("baseline") or {}
+    fields = [{"field": key, "label": label, "value": assumptions.get(key),
+               "value_text": _plan_value_text(key, assumptions.get(key) or 0),
+               "source": "balance" if key in PLAN_FROM_BALANCE else "you"}
+              for key, (label, _unit) in PLAN_FIELDS.items()]
+    if saved:
+        to_ask = []
+        note = "This plan has been saved before; every figure in it was set or accepted by the user."
+    else:
+        to_ask = [{"field": k, "label": PLAN_FIELDS[k][0], "placeholder": _plan_value_text(k, assumptions.get(k) or 0)}
+                  for k in PLAN_ASK_USER]
+        note = ("No plan saved yet. The fields in ask_the_user are placeholders Balance cannot know; "
+                "ask for them before treating the plan as the user's.")
+    return {
+        "scenario": name,
+        "saved": saved,
+        "note": note,
+        "fields": fields,
+        "from_balance": {
+            "months_averaged": baseline.get("months_averaged"),
+            "income_eur": _eur(baseline.get("income")),
+            "spending_eur": _eur(baseline.get("expenses")),
+            "rent_eur": _eur(baseline.get("rent")),
+            "net_worth_eur": _eur(baseline.get("start_inv")),
+        },
+        "ask_the_user": to_ask,
+        "life_events": [e.get("name") for e in events],
+        "outcome": _plan_outcome(assumptions, events, data.get("start_year") or date.today().year),
+    }
+
+
+def plan_what_if(set=None, change_by=None):
+    """What the plan would come to with some assumptions changed. Saves nothing."""
+    assumptions, events, name, _saved, data = _saved_plan()
+    after, changes, errors = _apply_plan_changes(assumptions, set, change_by)
+    if errors:
+        return {"error": " ".join(errors)}
+    if not changes:
+        return {"error": "Those values are what the plan already has; nothing to compare."}
+    year = data.get("start_year") or date.today().year
+    before_outcome = _plan_outcome(assumptions, events, year)
+    after_outcome = _plan_outcome(after, events, year)
+    return {
+        "scenario": name,
+        "saved": False,
+        "note": "A what-if only. The saved plan is unchanged.",
+        "changes": changes,
+        "comparison": _outcome_comparison(before_outcome, after_outcome),
+    }
+
+
+def propose_plan_changes(set=None, change_by=None):
+    """Changes the user asked to make, for them to Apply. Saves nothing."""
+    assumptions, events, name, _saved, data = _saved_plan()
+    after, changes, errors = _apply_plan_changes(assumptions, set, change_by)
+    if errors:
+        return {"error": " ".join(errors)}
+    if not changes:
+        return {"error": "Those values are what the plan already has; nothing to change."}
+    year = data.get("start_year") or date.today().year
+    comparison = _outcome_comparison(_plan_outcome(assumptions, events, year), _plan_outcome(after, events, year))
+    return {
+        "scenario": name,
+        "saved": False,
+        "note": "Not saved. The user sees these changes with an Apply button; nothing changes until they click it.",
+        "changes": changes,
+        "comparison": comparison,
+        # Picked out by ai.chat and shown in the panel as the Apply card.
+        "proposal": {"scenario": name,
+                     "changes": [{k: c[k] for k in ("field", "label", "from", "to", "from_text", "to_text")}
+                                 for c in changes]},
+    }
+
+
+_PLAN_FIELD_PROPS = {
+    key: {"type": "number", "description": f"{label} ({unit})"}
+    for key, (label, unit) in PLAN_FIELDS.items()
+}
+_PLAN_CHANGE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "set": {"type": "object", "properties": _PLAN_FIELD_PROPS,
+                "description": "Fields to set to an exact value, e.g. {\"retAge\": 62} "
+                               "for 'retire at 62', {\"retPre\": 6.5} for '6.5% return'."},
+        "change_by": {"type": "object", "properties": _PLAN_FIELD_PROPS,
+                      "description": "Fields to move by an amount, e.g. {\"retAge\": -2} for "
+                                     "'retire two years earlier', {\"expenses\": 200} for "
+                                     "'spend 200 € more a month'. Use this instead of "
+                                     "working out the new value yourself."},
+    },
+    "required": [],
+}
+
+
 TOOL_SCHEMAS = [
     {
         "name": "search_transactions",
@@ -965,6 +1222,30 @@ TOOL_SCHEMAS = [
         "description": "Current net worth: assets, liabilities and the latest total.",
         "input_schema": {"type": "object", "properties": {}, "required": []},
     },
+    {
+        "name": "planning_overview",
+        "description": "The user's long-term plan from the Planning tab: every "
+                       "assumption, which ones Balance filled in from their own "
+                       "data, which ones only they can say (ask_the_user), and "
+                       "what the plan comes to. Call this first for anything "
+                       "about their plan, retirement or setting one up.",
+        "input_schema": {"type": "object", "properties": {}, "required": []},
+    },
+    {
+        "name": "plan_what_if",
+        "description": "What the plan would come to with some assumptions changed — "
+                       "for 'what if I retire at 62', 'what if returns are 5%'. "
+                       "Runs the Planning tab's own projection and saves nothing.",
+        "input_schema": _PLAN_CHANGE_SCHEMA,
+    },
+    {
+        "name": "propose_plan_changes",
+        "description": "Changes to the saved plan that the user has asked to make, or "
+                       "has just given you while setting the plan up. Saves nothing: "
+                       "the user sees the exact changes with an Apply button. Only for "
+                       "changes they asked for — a what-if question is plan_what_if.",
+        "input_schema": _PLAN_CHANGE_SCHEMA,
+    },
 ]
 
 TOOLS = {
@@ -975,6 +1256,9 @@ TOOLS = {
     "annual_report": annual_report,
     "net_worth_summary": net_worth_summary,
     "analyse_month": analyse_month,
+    "planning_overview": planning_overview,
+    "plan_what_if": plan_what_if,
+    "propose_plan_changes": propose_plan_changes,
 }
 
 
