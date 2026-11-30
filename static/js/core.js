@@ -356,9 +356,19 @@ function resolvedTheme(pref) {
 // Nothing is confirmed here: these are the three things every Mac window does,
 // and a dialog in front of a close button would be its own bug. Quitting from
 // the sidebar still asks, because that ends the app rather than the window.
-function windowAction(action) {
+async function windowAction(action) {
+    if (action === "close") await flushPendingSaves();
     fetch("/api/window/" + action, { method: "POST" })
         .catch(() => toast("The window did not respond."));
+}
+
+// Closing the window or quitting ends the page without an unload, so a save
+// still waiting out its debounce (Planning waits 250ms after the last key)
+// would be lost. Both send it first and wait for the server to have it.
+async function flushPendingSaves() {
+    if (typeof flushPlanningSave !== "function") return;
+    flushPlanningSave();
+    try { await planningSaveChain; } catch (e) { /* the save reports its own error */ }
 }
 
 // macOS greys the buttons out when the window is not the active one.
