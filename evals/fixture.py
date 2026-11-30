@@ -188,7 +188,7 @@ def build(today=None):
 
         for month in fx.months:
             add(month, 25, "Acme Oy palkka", "Job", SALARY, "income")
-            add(month, 1, "Vuokra Otavantie 7 C 38", "Rent", RENT)
+            add(month, 1, "Vuokra Esimerkkikatu 1 A 1", "Rent", RENT)
             shop = (GROCERY_ROWS_LAST_MONTH if month == fx.last_month
                     else GROCERY_ROWS)
             for i, amount in enumerate(shop):

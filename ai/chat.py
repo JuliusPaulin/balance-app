@@ -83,7 +83,7 @@ August".
 without it puts the salary at the top of the list.
 
 8. Whenever you name a transaction, quote its "store" field exactly as it is \
-written, then its category and its date: "Vuokra Otavantie 7 C 38 (Rent), \
+written, then its category and its date: "Vuokra Esimerkkikatu 1 A 1 (Rent), \
 650 € on 2 July". Never paraphrase the shop as its category — "the rent" is \
 not what the row says, and the whole use of naming one charge is being told \
 which one it was.
