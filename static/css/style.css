@@ -1795,7 +1795,8 @@ tbody tr:last-child td {
    state sits a few px toward the trigger, so it rises out of that side. */
 .app-tip,
 .chart-card-tip,
-.breakdown-hover-card {
+.breakdown-hover-card,
+.pf-tip {
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
@@ -1807,7 +1808,8 @@ tbody tr:last-child td {
 }
 .app-tip.on,
 .chart-card-tip.on,
-.breakdown-hover-card.on {
+.breakdown-hover-card.on,
+.pf-tip.on {
     opacity: 1;
     visibility: visible;
     transform: translate(var(--pop-x, 0px), var(--pop-y, 0px));
@@ -1815,16 +1817,19 @@ tbody tr:last-child td {
 }
 .app-tip.on.glide,
 .chart-card-tip.on.glide,
-.breakdown-hover-card.on.glide {
+.breakdown-hover-card.on.glide,
+.pf-tip.on.glide {
     transition: opacity var(--pop-in), transform var(--pop-glide), visibility 0s;
 }
 .app-tip.snap,
 .chart-card-tip.snap,
-.breakdown-hover-card.snap { transition: none; }
+.breakdown-hover-card.snap,
+.pf-tip.snap { transition: none; }
 @media (prefers-reduced-motion: reduce) {
     .app-tip,
     .chart-card-tip,
-    .breakdown-hover-card {
+    .breakdown-hover-card,
+    .pf-tip {
         transform: translate(var(--pop-x, 0px), var(--pop-y, 0px));
         transition: opacity 90ms linear, visibility 0s linear var(--pop-out-time);
     }
@@ -1833,7 +1838,9 @@ tbody tr:last-child td {
     .breakdown-hover-card.on,
     .app-tip.on.glide,
     .chart-card-tip.on.glide,
-    .breakdown-hover-card.on.glide {
+    .breakdown-hover-card.on.glide,
+    .pf-tip.on,
+    .pf-tip.on.glide {
         transition: opacity 90ms linear, visibility 0s;
     }
     .app-tip.snap,
