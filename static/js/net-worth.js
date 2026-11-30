@@ -34,16 +34,17 @@ function renderNetWorthCards(d) {
         <div class="summary-card"><div class="label">Change vs last month</div><div class="value" style="color:${chg >= 0 ? "var(--green)" : "var(--red)"}">${chgSign}${fmt(chg)}</div></div>`;
 }
 
+// A chip only where the group heading does not already say it: an account
+// filed under "Nordea" needs no "Nordea" chip beside its name.
 function nwChip(a) {
-    if (a.group_name) return `<span class="nw-chip">${escapeHtml(a.group_name)}</span>`;
-    if (a.external_id) return `<span class="nw-chip">Bank</span>`;
+    if (!a.group_name && a.external_id) return `<span class="nw-chip">Bank</span>`;
     return "";
 }
 
 function renderNetWorthAccounts(accounts) {
     const body = document.getElementById("networth-accounts-body");
     if (!accounts.length) {
-        body.innerHTML = `<tr><td colspan="7" style="color:var(--text-tertiary);padding:16px">No accounts yet. Add one below to start tracking your net worth.</td></tr>`;
+        body.innerHTML = `<div class="nw-empty">No accounts yet. Add one below to start tracking your net worth.</div>`;
         return;
     }
     // Group by broker (group_name); ungrouped/manual accounts under "Other".
@@ -60,6 +61,17 @@ function renderNetWorthAccounts(accounts) {
         return x.localeCompare(y);
     });
 
+    // The date most balances were last updated, said once in the column head;
+    // a row names its own date only when it differs, so the odd one out stands
+    // out instead of hiding in a column of the same date.
+    const dateCount = new Map();
+    for (const a of accounts) {
+        if (!a.is_archived && a.latest_as_of) dateCount.set(a.latest_as_of, (dateCount.get(a.latest_as_of) || 0) + 1);
+    }
+    const commonDate = [...dateCount.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] || null;
+    const head = document.getElementById("nw-common-date");
+    if (head) head.textContent = commonDate ? ` · updated ${fmtDate(commonDate)} unless shown` : "";
+
     let html = "";
     for (const key of keys) {
         const rows = groups.get(key);
@@ -70,9 +82,11 @@ function renderNetWorthAccounts(accounts) {
             if (a.is_archived || a.latest_balance == null) return s;
             return s + (a.type === "liability" ? -a.latest_balance : a.latest_balance);
         }, 0);
-        html += `<tr class="nw-group-row"><td colspan="6">${escapeHtml(label)}</td>
-            <td style="text-align:right;font-weight:700">${fmt(subtotal)}</td></tr>`;
-        for (const a of rows) html += nwAccountRow(a);
+        html += `<section class="nw-group">
+            <div class="nw-row nw-group-head"><span></span><span>${escapeHtml(label)}</span>
+                <span class="nw-num">${fmt(subtotal)}</span><span></span><span></span></div>
+            ${rows.map(a => nwAccountRow(a, commonDate)).join("")}
+        </section>`;
     }
     body.innerHTML = html;
     // Show the asset-level breakdown by default: expand every account that has
@@ -84,71 +98,79 @@ function renderNetWorthAccounts(accounts) {
     }
 }
 
-function nwAccountRow(a) {
+function nwAccountRow(a, commonDate) {
     const closed = !!a.is_archived;
-    const expandable = (a.holdings_count || 0) > 0;
+    const n = a.holdings_count || 0;
+    const expandable = n > 0;
     const caret = expandable
-        ? `<span class="nw-caret" onclick="toggleHoldings(${a.id})" id="nw-caret-${a.id}" title="Show holdings">▸</span>`
-        : `<span class="nw-caret-spacer"></span>`;
-    // A closed account keeps its history; it just carries a zero from the day it
-    // was closed, so it counts in past months and not in this one.
-    const status = closed
-        ? `<span class="nw-status nw-status-closed" title="Counts in months before it was closed">Closed</span>`
-        : `<span class="nw-status">Open</span>`;
-    // Blank means "no change" — spell out the value that carries forward so an
-    // empty field never reads as zero.
-    const carry = a.latest_balance != null
-        ? `keep ${fmt(a.latest_balance)}`
-        : "no balance yet";
-    const balanceCell = closed
-        ? `<td style="text-align:right;color:var(--text-tertiary);font-size:12px">closed</td>`
-        : `<td style="text-align:right"><input type="number" step="0.01" class="form-input nw-balance-input"
-                placeholder="${escapeHtml(carry)}" title="Leave blank to keep the current balance"
-                style="width:150px;text-align:right;padding:6px 8px;font-size:13px"></td>`;
+        ? `<button type="button" class="nw-caret" onclick="toggleHoldings(${a.id})" id="nw-caret-${a.id}"
+              aria-expanded="false" aria-label="Show holdings"><svg viewBox="0 0 24 24" width="14" height="14" fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></button>`
+        : `<span></span>`;
+    // The line under the name says only what is not the usual: "Asset" and
+    // "Open" are nearly every row, so they are left unsaid. A closed account
+    // keeps its history; it carries a zero from the day it was closed, so it
+    // counts in past months and not in this one.
+    const meta = [];
+    if (closed) meta.push(`<span class="nw-status-closed" title="Counts in months before it was closed">Closed</span>`);
+    if (a.type === "liability") meta.push("Liability");
+    if (!a.latest_as_of) meta.push("no balance yet");
+    else if (a.latest_as_of !== commonDate) meta.push(`updated ${fmtDate(a.latest_as_of)}`);
+    if (expandable) meta.push(`${n} holding${n === 1 ? "" : "s"}`);
+    // Blank means "no change", and the box says so in words: repeating the
+    // balance from the column beside it put the same number on every row twice.
+    const input = closed
+        ? `<span class="nw-num nw-muted">closed</span>`
+        : `<input type="text" inputmode="decimal" autocomplete="off" class="form-input nw-balance-input"
+                placeholder="unchanged" title="Leave blank to keep the current balance">`;
     const closeBtn = closed
         ? `<button class="btn btn-ghost btn-sm" onclick="reopenNetWorthAccount(${a.id})" title="Reopen this account" aria-label="Reopen this account">↩</button>`
         : `<button class="btn btn-ghost btn-sm" onclick="closeNetWorthAccount(${a.id})" title="Sold or paid off — set to zero and close, keeping history" aria-label="Close this account">⊘</button>`;
+    const balance = a.latest_balance != null
+        ? (a.type === "liability" ? "−" : "") + fmt(a.latest_balance) : "—";
     return `
-        <tr data-account-id="${a.id}" data-account-name="${escapeHtml(a.name)}"
-            class="nw-account-row${closed ? " nw-account-closed" : ""}">
-            <td style="font-weight:600">${caret}${escapeHtml(a.name)}${nwChip(a)}</td>
-            <td style="text-transform:capitalize">${a.type}</td>
-            <td style="text-align:right">${a.latest_balance != null ? (a.type === "liability" ? "−" : "") + fmt(a.latest_balance) : "—"}</td>
-            <td>${a.latest_as_of ? fmtDate(a.latest_as_of) : "—"}</td>
-            <td style="text-align:center">${status}</td>
-            ${balanceCell}
-            <td style="white-space:nowrap">${closeBtn}<button class="btn btn-ghost btn-sm"
-                onclick="deleteNetWorthAccount(${a.id})" title="Delete for good, including history" aria-label="Delete this account">✕</button></td>
-        </tr>`;
+        <div class="nw-account" data-account-id="${a.id}" data-account-name="${escapeHtml(a.name)}" data-as-of="${a.latest_as_of || ""}">
+            <div class="nw-row nw-account-row${closed ? " nw-account-closed" : ""}">
+                ${caret}
+                <div class="nw-account-main">
+                    <div class="nw-account-name">${escapeHtml(a.name)}${nwChip(a)}</div>
+                    ${meta.length ? `<div class="nw-account-meta">${meta.join(" · ")}</div>` : ""}
+                </div>
+                <span class="nw-num nw-balance">${balance}</span>
+                ${input}
+                <span class="nw-actions">${closeBtn}<button class="btn btn-ghost btn-sm"
+                    onclick="deleteNetWorthAccount(${a.id})" title="Delete for good, including history" aria-label="Delete this account">✕</button></span>
+            </div>
+        </div>`;
 }
 
 async function toggleHoldings(accountId) {
-    const existing = document.querySelector(`tr.nw-holdings-row[data-for="${accountId}"]`);
+    const account = document.querySelector(`#networth-accounts-body .nw-account[data-account-id="${accountId}"]`);
+    if (!account) return;
     const caret = document.getElementById(`nw-caret-${accountId}`);
+    const existing = account.querySelector(".nw-holdings");
     if (existing) {
         existing.remove();
-        if (caret) caret.textContent = "▸";
+        account.classList.remove("nw-open");
+        caret?.setAttribute("aria-expanded", "false");
         return;
     }
-    if (caret) caret.textContent = "▾";
-    const anchor = document.querySelector(`#networth-accounts-body tr[data-account-id="${accountId}"]`);
-    if (!anchor) return;
-    const tr = document.createElement("tr");
-    tr.className = "nw-holdings-row";
-    tr.dataset.for = accountId;
-    tr.innerHTML = `<td colspan="7" style="padding:0">
-        <div class="nw-holdings-loading">Loading holdings…</div></td>`;
-    anchor.after(tr);
+    account.classList.add("nw-open");
+    caret?.setAttribute("aria-expanded", "true");
+    const panel = document.createElement("div");
+    panel.className = "nw-holdings";
+    panel.innerHTML = `<div class="nw-holdings-loading">Loading holdings…</div>`;
+    account.appendChild(panel);
     let data;
     try {
         data = await api(`/api/networth/holdings?account_id=${accountId}`);
     } catch (e) {
-        tr.querySelector("td").innerHTML = `<div class="nw-holdings-loading">Could not load holdings.</div>`;
+        panel.innerHTML = `<div class="nw-holdings-loading">Could not load holdings.</div>`;
         return;
     }
     const holdings = data.holdings || [];
     if (!holdings.length) {
-        tr.querySelector("td").innerHTML = `<div class="nw-holdings-loading">No holdings recorded.</div>`;
+        panel.innerHTML = `<div class="nw-holdings-loading">No holdings recorded.</div>`;
         return;
     }
     const rows = holdings.map(h => {
@@ -158,24 +180,29 @@ async function toggleHoldings(accountId) {
         const pcs = h.units == null ? "—" : (+h.units).toLocaleString("fi-FI", { maximumFractionDigits: 3 });
         return `<tr>
             <td>${escapeHtml(h.name)}</td>
-            <td style="text-align:right">${pcs}</td>
-            <td style="text-align:right">${fmt(h.value_eur)}</td>
-            <td style="text-align:right" class="${pctCls}">${pctTxt}</td>
-            <td style="text-align:right;width:34px"><button class="btn btn-ghost btn-sm"
+            <td class="num">${pcs}</td>
+            <td class="num">${fmt(h.value_eur)}</td>
+            <td class="num ${pctCls}">${pctTxt}</td>
+            <td class="num"><button class="btn btn-ghost btn-sm"
                 onclick="deleteHolding(${h.id}, '${data.as_of}', this)"
                 title="Remove from this snapshot" aria-label="Remove from this snapshot">✕</button></td>
         </tr>`;
     }).join("");
-    tr.querySelector("td").innerHTML = `
+    // Fixed widths, worked back from the account row's grid (.nw-row: 130px
+    // balance, 150px new balance, 60px actions, 12px gaps) less the panel's
+    // 1px border and 14px cell padding: Value ends under Balance, Return under
+    // New balance, and the ✕ sits in the actions column. Change one, change
+    // both.
+    panel.innerHTML = `
         <table class="nw-holdings-table">
-            <thead><tr><th>Holding</th><th style="text-align:right">pcs</th>
-                <th style="text-align:right">Value</th><th style="text-align:right">Return %</th>
+            <colgroup><col><col style="width:120px"><col style="width:142px"><col style="width:162px"><col style="width:57px"></colgroup>
+            <thead><tr><th>Holding</th><th class="num">Units</th>
+                <th class="num">Value</th><th class="num">Return</th>
                 <th></th></tr></thead>
             <tbody>${rows}</tbody>
         </table>
-        <div class="nw-holdings-note">Snapshot of ${fmtDate(data.as_of)}. Removing a holding
-            corrects this snapshot, so the months reading from it change too. To record a
-            sale, import a newer statement — the new snapshot simply won't list it.</div>`;
+        ${data.as_of !== account.dataset.asOf
+            ? `<div class="nw-holdings-note">Snapshot of ${fmtDate(data.as_of)}</div>` : ""}`;
 }
 
 async function deleteHolding(holdingId, asOf, btn) {
@@ -197,7 +224,7 @@ async function deleteHolding(holdingId, asOf, btn) {
 function nwAccountName(id) {
     // Read the stored name, not the cell text — that also holds the caret and
     // the broker chip.
-    const row = document.querySelector(`#networth-accounts-body tr[data-account-id="${id}"]`);
+    const row = document.querySelector(`#networth-accounts-body .nw-account[data-account-id="${id}"]`);
     return row?.dataset.accountName || "this account";
 }
 
@@ -254,15 +281,28 @@ async function saveNetWorthBalances() {
     // Only the accounts you typed a figure into get a new balance row. The rest
     // are left alone on purpose: net worth carries the last balance forward, so
     // an untouched account keeps its old value instead of dropping to zero.
-    const rows = document.querySelectorAll("#networth-accounts-body tr[data-account-id]");
-    let saved = 0, kept = 0;
+    const rows = document.querySelectorAll("#networth-accounts-body .nw-account[data-account-id]");
+    // Read every box before saving any, so one typo stops the save rather than
+    // landing halfway through it. Same reader as the import review: either
+    // decimal mark, spaces allowed. Zero is a real balance here.
+    const todo = [];
+    let kept = 0, bad = 0;
     for (const row of rows) {
         const input = row.querySelector(".nw-balance-input");
         if (!input) continue;              // closed account, no input
-        if (input.value === "") { kept++; continue; }
+        const raw = input.value.trim();
+        if (raw === "") { kept++; input.classList.remove("input-invalid"); continue; }
+        const n = /^0+([.,]0*)?$/.test(raw) ? 0 : parseAmountInput(raw);
+        input.classList.toggle("input-invalid", n === null);
+        if (n === null) { bad++; continue; }
+        todo.push([row, n]);
+    }
+    if (bad) { toast(`Can't read ${bad === 1 ? "that amount" : `${bad} amounts`}. Try 1 250,50.`); return; }
+    let saved = 0;
+    for (const [row, balance] of todo) {
         try {
             await api(`/api/accounts/${row.dataset.accountId}/balances`,
-                { method: "POST", body: { as_of: asOf, balance: parseFloat(input.value) } });
+                { method: "POST", body: { as_of: asOf, balance } });
         } catch (e) {
             // One account at a time, so a refusal halfway leaves the earlier
             // ones saved. Say so — a silent stop looks like nothing happened.

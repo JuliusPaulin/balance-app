@@ -149,6 +149,20 @@ html.loading .loading-overlay {
        app already painted; dark mode points the same names somewhere quieter.
        A colour that exists only inside the dark block is a bug. */
     --red-strong: #e0445b;
+    /* Dashboard bars. Light keeps its softened fills; dark draws the same
+       --green and --red the Net Worth page shows, at full strength — alpha
+       over a near-black card turned them into muddier shades of their own. */
+    --bar-income: rgba(0, 160, 107, 0.85);
+    --bar-expense: rgba(224, 68, 91, 0.85);
+    --bar-expense-text: rgba(255, 255, 255, 0.92);
+    --bar-income-text: var(--on-accent);
+    --bar-category: rgba(0, 160, 107, 0.55);
+    --bar-over: color-mix(in srgb, var(--red) 48%, transparent);
+    --bar-track: var(--bg-secondary);
+    /* A band inside a card (broker headings, table heads): light shades it
+       grey; dark lifts it, since the dark canvas grey sits below the card and
+       a band in it read as a black bar. */
+    --band: var(--bg-secondary);
     --on-red: #ffffff;
     --chart-grid: rgba(60,60,67,0.06);
     --chart-grid-zero: rgba(60,60,67,0.22);
@@ -193,6 +207,21 @@ html.loading .loading-overlay {
     --green: #6cc59a;
     --red: #d09090;
     --red-strong: #b45658;
+    /* Dark draws the bars in the light theme's own green and red, solid: the
+       softer mint and rose are text colours and read pale as filled blocks.
+       Hex, not color-mix(): Chart.js paints a canvas and is handed these
+       strings as they are. The category list is mixed 85-88% toward the card
+       so thirty rows of it stay a step quieter than the chart. */
+    --bar-income: #00a06b;
+    --bar-income-text: rgba(255, 255, 255, 0.95);
+    --bar-expense: #e0445b;
+    --bar-expense-text: rgba(255, 255, 255, 0.95);
+    --bar-category: #048c5f;
+    --bar-over: #c83f53;
+    /* The empty track sits a step above the card, not below it: darker than
+       the card it read as a black groove every bar was sunk into. */
+    --bar-track: rgba(255, 255, 255, 0.07);
+    --band: rgba(255, 255, 255, 0.045);
     --on-red: #ffffff;
     /* Same hues as light mode, pulled down so they don't glow on black. */
     --orange: #c9a27a;
@@ -1678,7 +1707,7 @@ tbody tr:last-child td {
     grid-column: 2 / 4;
     grid-row: 2;
     height: 8px;
-    background: var(--bg-secondary);
+    background: var(--bar-track);
     border-radius: 4px;
     position: relative;
 }
@@ -1695,7 +1724,7 @@ tbody tr:last-child td {
    one landed. A bar past its own tick is the whole point of the card, so it
    takes the warning colour and stops being one green length among six. */
 .cat-bar-fill.over {
-    background: color-mix(in srgb, var(--red) 48%, transparent);
+    background: var(--bar-over);
 }
 
 .cat-bar-tick {
@@ -3985,16 +4014,38 @@ body.fs-active { overflow: hidden; }
     color: var(--text-secondary);
 }
 .nw-status-closed {
+    display: inline-block;
+    padding: 0 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
     background: var(--bg-secondary);
-    color: var(--text-tertiary);
+    color: var(--text-secondary);
 }
 .nw-account-closed { opacity: 0.6; transition: opacity var(--hover-out); }
 .nw-account-closed:hover { opacity: 1; transition-duration: 0s; }
 
+/* One sentence on show; the rest opens from it. */
 .nw-hint {
-    margin: -4px 0 12px;
+    margin: -4px 0 14px;
     font-size: var(--text-footnote);
     color: var(--text-tertiary);
+}
+.nw-hint summary {
+    cursor: pointer;
+    list-style: none;
+    width: fit-content;
+}
+.nw-hint summary::-webkit-details-marker { display: none; }
+.nw-hint summary::after { content: " More"; color: var(--accent); font-weight: 500; }
+.nw-hint[open] summary::after { content: " Less"; }
+.nw-hint p { margin: 6px 0 0; max-width: 680px; line-height: 1.5; }
+
+.nw-head-note {
+    margin-left: 2px;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: 0;
 }
 
 .nw-holdings-note {
@@ -4005,40 +4056,128 @@ body.fs-active { overflow: hidden; }
     color: var(--text-tertiary);
 }
 
-/* ── Net Worth: grouped accounts + holdings drill-down ─────────────── */
-.nw-group-row td {
-    background: var(--bg-secondary);
+/* ── Net Worth: the accounts list ──────────────────────────────────
+   One grid for every line — column heads, broker headings, accounts — so a
+   broker's total sits straight above the balances it adds up, and every
+   "New balance" box lines up with the next. Columns: caret, account, balance,
+   new balance, actions. */
+.nw-row {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr) 130px 150px 60px;
+    column-gap: 12px;
+    align-items: center;
+    padding: 0 10px;
+}
+.nw-num { text-align: right; font-variant-numeric: tabular-nums; }
+.nw-muted { color: var(--text-tertiary); font-size: var(--text-footnote); }
+.nw-empty { padding: 16px 10px; color: var(--text-tertiary); }
+
+.nw-list-head {
+    padding-bottom: 8px;
+    font-size: var(--text-caption);
     font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-tertiary);
+}
+
+/* A broker: its name and total on a quiet band, then its accounts. Groups
+   are kept apart by space rather than by more lines. */
+.nw-group { margin-top: 12px; }
+/* 4px under the band, so a hovered first account does not run into it. */
+.nw-group-head {
+    margin-bottom: 4px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    border-radius: var(--radius-sm);
+    background: var(--band);
     font-size: var(--text-footnote);
+    font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: var(--text-secondary);
-    padding-top: 12px;
-    padding-bottom: 8px;
 }
-.nw-caret {
-    display: inline-block;
-    width: 16px;
-    cursor: pointer;
-    color: var(--text-secondary);
-    user-select: none;
-}
-.nw-caret {
-    transition: transform 0.15s ease, color var(--hover-out);
-}
-/* Two values, in the order above: the rotation keeps its timing. */
-.nw-caret:hover { color: var(--accent); transition-duration: 0.15s, 0s; }
-.nw-caret-spacer { display: inline-block; width: 16px; }
+.nw-group-head .nw-num { color: var(--text-primary); }
 
-/* Holdings drill-down: an inset, accent-tinted panel nested under its account
-   (accent left-rail + indent), not a flat grey block. */
-.nw-holdings-row > td {
-    padding: 4px 0 12px 34px;
-    background: var(--accent-softer);
-    border-left: 2px solid var(--accent);
+/* The same rule as every table row in the app (the Monthly Summary's):
+   0.5px of --separator under each account, its holdings included, none under
+   the last one in a group, where the next broker band does the job. */
+.nw-account { border-bottom: 0.5px solid var(--separator); }
+.nw-group .nw-account:last-child { border-bottom: none; }
+.nw-account-row {
+    min-height: 56px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    border-radius: var(--radius-sm);
+    transition: background-color var(--hover-out);
+}
+.nw-account-row:hover { background: var(--hover-overlay); transition-duration: 0s; }
+.nw-account-main { min-width: 0; }
+/* The caret sits on the name's line, not halfway down the two-line block. */
+.nw-account-row .nw-caret { align-self: start; margin-top: 1px; }
+.nw-account-name {
+    font-weight: 600;
+    font-size: var(--text-callout);
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.nw-account-meta {
+    margin-top: 2px;
+    font-size: var(--text-footnote);
+    color: var(--text-tertiary);
+}
+.nw-balance { font-weight: 600; font-size: var(--text-callout); color: var(--text-primary); }
+.nw-balance-input {
+    width: 100%;
+    height: 30px;
+    padding: 0 8px;
+    text-align: right;
+    font-size: var(--text-subhead);
+}
+.nw-actions { display: flex; justify-content: flex-end; gap: 2px; }
+.nw-actions .btn {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    font-size: 14px;
+    color: var(--text-secondary);
+}
+.nw-actions .btn:hover { color: var(--text-primary); background: var(--hover-overlay); }
+
+.nw-caret {
+    width: 22px;
+    height: 22px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: none;
+    color: var(--text-tertiary);
+    cursor: pointer;
+}
+.nw-caret svg { transition: transform 0.15s ease; }
+.nw-caret:hover { color: var(--text-primary); background: var(--hover-overlay); }
+.nw-open .nw-caret svg { transform: rotate(90deg); }
+
+/* Holdings: a panel indented to the account name (10px row padding + 22px
+   caret + 12px gap) and ending where the row's content ends, outlined so it
+   does not read as one more grey broker band. Its last three columns are
+   sized so Value lines up under Balance and Return under New balance — see
+   the colgroup in toggleHoldings(). 12px under it before the rule that closes
+   the block. */
+.nw-holdings {
+    margin: 0 10px 12px 44px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
 }
 .nw-holdings-loading {
-    padding: 10px 4px;
+    padding: 10px 14px;
     font-size: var(--text-footnote);
     color: var(--text-secondary);
 }
@@ -4047,14 +4186,22 @@ body.fs-active { overflow: hidden; }
     border-collapse: collapse;
     margin: 0;
 }
+.nw-holdings .nw-holdings-table { table-layout: fixed; }
 .nw-holdings-table th,
 .nw-holdings-table td {
-    padding: 7px 16px;
+    padding: 6px 14px;
     font-size: var(--text-subhead);
     font-variant-numeric: tabular-nums;
     border-bottom: 0.5px solid var(--separator);
 }
+.nw-holdings .nw-holdings-table td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nw-holdings-table .num { text-align: right; }
+.nw-holdings-table td.num:last-child { padding: 2px 6px; text-align: center; }
+.nw-holdings-table td.num:last-child .btn { color: var(--text-secondary); }
 .nw-holdings-table thead th {
+    padding-top: 7px;
+    padding-bottom: 5px;
+    background: var(--band);
     font-size: var(--text-caption);
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -4066,9 +4213,15 @@ body.fs-active { overflow: hidden; }
     transition: background-color var(--hover-out), color 0.2s ease, border-color 0.2s ease;
 }
 .nw-holdings-table tbody tr:hover td { background: var(--hover-overlay); transition-duration: 0s, 0.2s, 0.2s; }
-.nw-holdings-table td:first-child { color: var(--text-primary); font-weight: 500; }
+.nw-holdings-table td:first-child { color: var(--text-primary); font-weight: 400; }
 .nw-holdings-table td.income { color: var(--green); font-weight: 600; }
 .nw-holdings-table td.expense { color: var(--red, var(--text-primary)); font-weight: 600; }
+.nw-holdings .nw-holdings-note {
+    max-width: none;
+    padding: 6px 14px;
+    border-top: 0.5px solid var(--separator);
+    background: var(--band);
+}
 
 /* ── Investment import review modal ───────────────────────────────── */
 .invest-modal {
