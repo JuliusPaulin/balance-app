@@ -95,6 +95,19 @@ def _read_conversation(body):
     return cleaned, None
 
 
+@bp.route("/api/chat/warm", methods=["POST"])
+def chat_warm():
+    """Read the instructions into the model's cache. The panel calls it on open.
+
+    Returns at once. Cheap when nothing changed — it compares the prompt and
+    sends nothing — and when the date or the data has moved on since the last
+    warm-up, the seconds spent typing the question pay for the reading.
+    """
+    from ai.chat import warm_up_in_background
+    warm_up_in_background()
+    return jsonify({"ok": True}), 202
+
+
 @bp.route("/api/chat", methods=["POST"])
 @limiter.limit("30/hour")
 def chat():

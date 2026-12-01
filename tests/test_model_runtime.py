@@ -637,3 +637,12 @@ def test_the_context_holds_the_questions_the_panel_itself_asks():
     WORST_MEASURED_TURN = 10_406
     assert model_runtime.MIN_CTX > WORST_MEASURED_TURN * 1.25, (
         "the context no longer clears the app's own suggested questions")
+
+
+def test_the_server_saves_rollback_points_often():
+    """Qwen 3.5 can only roll its cache back to a saved point. At the build's
+    default spacing every question re-read ~520 tokens it already had; at 256
+    it re-reads 20 to 80."""
+    for level in range(model_runtime._FIT_LEVELS):
+        args = model_runtime._fit_args(level)
+        assert args[args.index("--checkpoint-min-step") + 1] == "256"

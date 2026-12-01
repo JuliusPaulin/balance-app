@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.21.1
+
+Balance AI answers sooner. It now reads its instructions when Balance opens, not when you ask, so the first question of the day no longer takes 20 seconds longer than the rest. Each question after that is a second or two quicker too.
+
+While it works, the line under your question changes as it goes: what it is looking up, then that it is reading what came back, then that it is writing. After eight seconds it counts the seconds.
+
+Asked about last month, Balance AI now looks at last month. Asked for your biggest expense last month, it used to search your whole history, and could name a charge from another year or a shop that does not exist. When a question names a month and the lookup does not match it, Balance AI looks again.
+
+The message box grows as you type a longer question, and no longer shows a scrollbar.
+
 ## 1.21.0
 
 You can now move the Balance window by dragging the empty band along the top. The drag area used to sit along the bottom edge instead, where it also blocked clicks.

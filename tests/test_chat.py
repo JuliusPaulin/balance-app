@@ -7,6 +7,8 @@ otherwise would make these a decoration. That question is what
 ``scripts/ask.py`` exists for.
 """
 
+import json
+
 import pytest
 
 from ai import backends as ai_backends
@@ -331,3 +333,230 @@ def test_the_loop_hands_the_answer_over_in_pieces(seeded):
 def test_a_turn_with_no_listener_behaves_exactly_as_before(seeded):
     backend = FakeBackend([_says("Unchanged.")])
     assert ai_chat.chat(ASK, backend=backend)["reply"] == "Unchanged."
+
+
+# ── Reading the instructions in advance ───────────────────────────────────
+# The system prompt and the tool schemas are ~6 300 tokens. Read cold, they cost
+# the first question of a launch, or of a new day, 19 to 26 seconds.
+
+class WarmingBackend:
+    def __init__(self, ok=True):
+        self.ok = ok
+        self.warmed = []
+
+    def warm(self, system, tools):
+        self.warmed.append((system, tools))
+        return self.ok
+
+
+@pytest.fixture
+def fresh_warm(monkeypatch):
+    monkeypatch.setattr(ai_chat, "_warmed_prompt", None)
+
+
+def test_a_warm_up_reads_the_same_prefix_a_question_will(client, fresh_warm):
+    backend = WarmingBackend()
+    assert ai_chat.warm_up(backend) is True
+    system, tools = backend.warmed[0]
+    assert system == ai_chat._system_prompt()
+    assert tools is ai_chat.TOOL_SCHEMAS
+
+
+def test_an_unchanged_prompt_is_not_read_twice(client, fresh_warm):
+    backend = WarmingBackend()
+    ai_chat.warm_up(backend)
+    assert ai_chat.warm_up(backend) is False
+    assert len(backend.warmed) == 1
+
+
+def test_a_changed_prompt_is_read_again(client, fresh_warm, monkeypatch):
+    """The prompt carries the date and the categories; a new one misses the cache."""
+    backend = WarmingBackend()
+    ai_chat.warm_up(backend)
+    monkeypatch.setattr(ai_chat, "_system_prompt", lambda: "tomorrow's prompt")
+    assert ai_chat.warm_up(backend) is True
+
+
+def test_a_failed_warm_up_is_tried_again_next_time(client, fresh_warm):
+    backend = WarmingBackend(ok=False)
+    ai_chat.warm_up(backend)
+    ai_chat.warm_up(backend)
+    assert len(backend.warmed) == 2
+
+
+def test_a_backend_that_cannot_warm_is_left_alone(client, fresh_warm):
+    """Ollama and the cloud control have no warm(); that is not an error."""
+    assert ai_chat.warm_up(FakeBackend([])) is False
+
+
+def test_a_warm_up_never_raises(client, fresh_warm):
+    class Broken:
+        def warm(self, system, tools):
+            raise RuntimeError("server gone")
+    assert ai_chat.warm_up(Broken()) is False
+
+
+def test_a_question_waits_for_a_warm_up_in_flight(seeded):
+    """Racing it would read the same 6 300 tokens again in a second slot."""
+    import threading
+    order = []
+    ai_chat._warm_lock.acquire()
+
+    def ask():
+        ai_chat.chat(ASK, backend=FakeBackend([_says("Done.")]))
+        order.append("answered")
+
+    t = threading.Thread(target=ask)
+    t.start()
+    t.join(0.3)
+    order.append("warmed")
+    ai_chat._warm_lock.release()
+    t.join(5)
+    assert order == ["warmed", "answered"]
+
+
+def test_the_warm_route_returns_at_once(client, monkeypatch):
+    started = []
+    monkeypatch.setattr(ai_chat, "warm_up_in_background", lambda: started.append(1))
+    res = client.post("/api/chat/warm")
+    assert res.status_code == 202
+    assert started == [1]
+
+
+# ── A lookup keeps to the dates the question names ────────────────────────
+# Asked "what was my biggest expense last month?" the model called
+# search_transactions with type and limit and no period. A search with no period
+# covers the whole history on purpose, so it answered from a 2 300 € rent in
+# January 2025 instead of last month's 650 €.
+
+def _last_month():
+    return ai_tools._month_add(ai_tools.date.today().strftime("%Y-%m"), -1)
+
+
+@pytest.fixture
+def rent_history(client):
+    from helpers import add_tx, cat_id
+    rent = cat_id(client, "Rent")
+    add_tx(client, "2025-01-02", "Vuokra Vanha", rent, 2300.00)
+    add_tx(client, f"{_last_month()}-02", "Vuokra Otavantie 7 C 38", rent, 650.00)
+    return client
+
+
+def _tool_results(backend):
+    """What each tool handed back to the model, decoded."""
+    last = backend.requests[-1]["messages"]
+    return [json.loads(m["content"]) for m in last if m["role"] == "tool"]
+
+
+def test_last_month_is_not_answered_from_all_time(rent_history):
+    backend = FakeBackend([
+        _calls(("search_transactions", {"type": "expense", "limit": 1})),
+        _says("Done."),
+    ])
+    result = ai_chat.chat(
+        [{"role": "user", "content": "What was my biggest expense last month?"}],
+        backend=backend)
+
+    found = _tool_results(backend)[0]
+    assert [t["amount"] for t in found["transactions"]] == [650.00]
+    assert found["period"] == _last_month()
+    assert found["period_from_question"] == "last month"
+    assert result["tool_calls"][0]["arguments"]["period"] == "last_month"
+    assert result["tool_calls"][0]["period"] == _last_month()
+
+
+def test_all_time_is_not_allowed_to_stand_for_last_month(rent_history):
+    backend = FakeBackend([
+        _calls(("search_transactions",
+                {"type": "expense", "limit": 1, "period": "all_time"})),
+        _says("Done."),
+    ])
+    ai_chat.chat([{"role": "user", "content": "biggest expense last month?"}],
+                 backend=backend)
+    assert [t["amount"] for t in _tool_results(backend)[0]["transactions"]] == [650.00]
+
+
+def test_a_named_month_with_no_dates_is_sent_back_to_retry(rent_history):
+    """"November" is not one period name, so the model has to pick the month."""
+    month = _last_month()
+    backend = FakeBackend([
+        _calls(("search_transactions", {"type": "expense", "limit": 1})),
+        _calls(("search_transactions", {"type": "expense", "limit": 1, "month": month})),
+        _says("Done."),
+    ])
+    result = ai_chat.chat(
+        [{"role": "user", "content": "biggest expense in november 2026"}],
+        backend=backend)
+
+    refused, retried = _tool_results(backend)
+    assert "november" in refused["error"]
+    assert "transactions" not in refused          # nothing was looked up
+    assert [t["amount"] for t in retried["transactions"]] == [650.00]
+    assert [c["ok"] for c in result["tool_calls"]] == [False, True]
+
+
+def test_dates_the_model_chose_are_left_alone(rent_history):
+    backend = FakeBackend([
+        _calls(("search_transactions",
+                {"type": "expense", "limit": 1, "month": "2025-01"})),
+        _says("Done."),
+    ])
+    ai_chat.chat([{"role": "user", "content": "biggest expense last month?"}],
+                 backend=backend)
+    assert [t["amount"] for t in _tool_results(backend)[0]["transactions"]] == [2300.00]
+
+
+def test_a_question_with_no_dates_still_searches_everything(rent_history):
+    """"Have I ever bought anything at X" is why a search defaults to all time."""
+    backend = FakeBackend([
+        _calls(("search_transactions", {"q": "Vuokra", "limit": 5})),
+        _says("Done."),
+    ])
+    ai_chat.chat([{"role": "user", "content": "what have I paid to Vuokra?"}],
+                 backend=backend)
+    found = _tool_results(backend)[0]
+    assert found["matched"] == 2
+    assert "period_from_question" not in found
+
+
+def test_a_breakdown_with_no_period_follows_the_question(rent_history):
+    """category_breakdown defaults to this month; "last month" must not get it."""
+    backend = FakeBackend([
+        _calls(("category_breakdown", {"type": "expense"})),
+        _says("Done."),
+    ])
+    ai_chat.chat([{"role": "user", "content": "where did my money go last month?"}],
+                 backend=backend)
+    assert _tool_results(backend)[0]["period"] == _last_month()
+
+
+@pytest.mark.parametrize("question, expected", [
+    ("what was my biggest expense last month?", ("last month", "last_month")),
+    ("groceries over the last 3 months", ("last 3 months", "last_3_months")),
+    ("how much this year so far?", ("this year", "this_year")),
+    ("biggest expense in november 2026", ("november", None)),
+    ("what did I spend in may?", ("in may", None)),
+    ("how was 2025?", ("2025", None)),
+    ("last month against this month", ("last month", None)),
+    ("what have I bought at Alko?", None),
+    ("may I see my subscriptions?", None),
+    ("my biggest expense ever", None),
+])
+def test_time_words_are_read_from_the_question(question, expected):
+    found = ai_tools.dates_in_question(question)
+    assert (found and (found["phrase"], found["period"])) == expected
+
+
+def test_a_named_month_is_not_answered_with_a_window(rent_history):
+    """Asked about September, the model passed last_3_months."""
+    month = _last_month()
+    backend = FakeBackend([
+        _calls(("search_transactions", {"type": "expense", "period": "last_3_months"})),
+        _calls(("search_transactions", {"type": "expense", "month": month})),
+        _says("Done."),
+    ])
+    ai_chat.chat([{"role": "user", "content": "what did I spend in september?"}],
+                 backend=backend)
+    refused, retried = _tool_results(backend)
+    assert "september" in refused["error"] and "last_3_months" in refused["error"]
+    assert retried["period"] == month

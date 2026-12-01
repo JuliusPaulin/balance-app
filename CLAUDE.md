@@ -988,6 +988,31 @@ the valid list rather than resolved to the current month: asked whether July
 beat June, the model made up `last_2_months`, was handed August without a word,
 and gave up on a question the data answers.
 
+**A lookup keeps to the dates the question names, and Python checks it.**
+Asked "what was my biggest expense last month?" the model called
+`search_transactions` with `type` and `limit` and no period — rule 9 told it
+to and never mentioned the date — and a search with no period covers the
+whole history on purpose. It then wrote a figure for November that was in
+neither the result nor the data: "1 073 € at Vuokra Esimerkkikatu 1 A 1", the
+store copied from rule 8's example. Two fixes:
+
+- `dates_in_question()` (`ai/tools.py`) reads the time words from the
+  question, and `_hold_to_the_question()` (`ai/chat.py`) checks every call to
+  a tool that takes a `period` before it runs. No dates, or `all_time`, under
+  "last month" → the period is filled in and the result carries
+  `period_from_question`. No dates under "in November", "2025" or "last week",
+  or only a period name under a named month → the call is sent back with an
+  error naming the phrase, and the model calls again. A question with no time
+  words is left alone, so a shop search still covers everything.
+- Rule 8's example is a pattern now, not a store name.
+
+Adding "pass the date" to rule 9 was tried and taken out: it made the model
+answer "in September" with `last_3_months` first, and `named-month` fell from
+3/3 to 1/3. The check in Python does the job without it.
+
+`follow-up` ("and the month before that?") fails 0/3 on Dec 2026, before this
+change as well as after: the model reads last month again.
+
 **Making the model comfortable is not the same as making it right.** It kept
 asking for a `last_2_months` period, so that period was added — and the answers
 got worse. "The last two months" is July and August; it was asking in order to
@@ -1140,6 +1165,32 @@ read their spending is exactly the person who pauses longer than five minutes.
 answer: one to choose the tool, one to write the sentence once the result is
 back, at roughly three and four seconds. Cutting further means streaming, not
 tuning.
+
+**Where the seconds go now (Dec 2026, M1 Pro, measured on llama.cpp).** The
+model reads about 300 tokens a second and writes about 30, so reading is the
+wait. Two fixes landed:
+
+- **The instructions are read in advance.** The system prompt and tool
+  schemas are ~6 300 tokens, and the first question after a launch or on a new
+  day read them all: 19–26 s. `ai.chat.warm_up()` sends one throwaway request
+  with the same prefix at launch (`main._warm_model`) and whenever the panel
+  opens (`POST /api/chat/warm`). It is keyed on the whole prompt, which carries
+  the date and the category names, so it re-reads only when those change. A
+  question waits for a warm-up in flight rather than racing it into a second
+  slot. First question of a new chat: 27.0 s → 7.7 s.
+- **`--checkpoint-min-step 256`.** Qwen 3.5 is a hybrid model and can only roll
+  its cache back to a saved point; at the default spacing of 8 192 each
+  question re-read ~520 tokens it already had. Now 20–80, about 1.5–2 s saved.
+
+What is left is mostly the lookup's result: 1 400–3 400 tokens read back
+before the answer, 4–11 s. `analyse_month` (~2 400), `category_breakdown`
+(~1 700) and `list_subscriptions` (~1 200) are the big ones. The "0.4 s of 8"
+figure under **The wait is watchable** predates that measurement and no longer
+holds; any cut needs `scripts/eval_ai.py --repeat 3` to show it costs no
+correct answers.
+
+While it waits, the panel steps through a few true lines per stage
+(`CHAT_STAGE_*` in `chat.js`) and holds the last, with a seconds count after 8 s.
 
 Local-model specifics that are load-bearing: `temperature` 0.1 (this is
 routing, and creativity here shows up as invented category names); `think` off
@@ -1496,6 +1547,9 @@ GET        /api/chat/status                        whether the assistant is
 POST       /api/chat                               (body: {messages:[{role,content}]})
 POST       /api/chat/download                      fetch the model, once. Returns at
                                                    once; watch /api/chat/status
+POST       /api/chat/warm                          have the model read its
+                                                   instructions now; the panel
+                                                   calls it on open. Returns 202
 POST       /api/chat/stream                        the same turn as server-sent
                                                    events: each lookup as it runs,
                                                    then the answer as it is written

@@ -177,7 +177,11 @@ def _warm_model():
     """
     try:
         from ai.runtime import ensure_running
-        ensure_running()
+        if ensure_running():
+            # And read the instructions while the dashboard draws, so the
+            # first question does not spend twenty seconds on them.
+            from ai.chat import warm_up
+            warm_up()
     except Exception:
         pass
 
