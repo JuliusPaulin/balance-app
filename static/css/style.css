@@ -4612,6 +4612,15 @@ body.kbd-hints .kbd-card { display: grid; }
 }
 .chat-dots span:nth-child(2) { animation-delay: 0.15s; }
 .chat-dots span:nth-child(3) { animation-delay: 0.3s; }
+.chat-elapsed { font-variant-numeric: tabular-nums; }
+.chat-status-swap { animation: chatStatusIn 0.35s ease-out; }
+@keyframes chatStatusIn {
+    from { opacity: 0; transform: translateY(3px); }
+    to   { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .chat-status-swap { animation: none; }
+}
 @keyframes chatPulse {
     0%, 60%, 100% { opacity: 0.25; transform: translateY(0); }
     30% { opacity: 1; transform: translateY(-2px); }
@@ -4695,9 +4704,12 @@ body.kbd-hints .kbd-card { display: grid; }
     line-height: 1.45;
     background: var(--bg);
     color: var(--text-primary);
-    max-height: 132px;
+    max-height: 160px;
+    overflow-y: hidden;
+    scrollbar-width: none;
     transition: border-color var(--transition), box-shadow var(--transition);
 }
+.chat-input::-webkit-scrollbar { display: none; }
 .chat-input:focus {
     outline: none;
     border-color: var(--accent);

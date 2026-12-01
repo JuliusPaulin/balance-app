@@ -10,10 +10,11 @@ knowledge of the database, of what a category is, or of a provider's wire format
 """
 
 import json
+import threading
 
 import config
 from ai.backends import BackendUnavailable, get_backend
-from ai.tools import TOOL_SCHEMAS, context_block, run_tool
+from ai.tools import TOOL_SCHEMAS, context_block, dates_in_question, run_tool
 
 # How many times the model may call tools before we stop and answer with what
 # we have. Every question this assistant can be asked is answerable in one or
@@ -83,8 +84,9 @@ August".
 without it puts the salary at the top of the list.
 
 8. Whenever you name a transaction, quote its "store" field exactly as it is \
-written, then its category and its date: "Vuokra Esimerkkikatu 1 A 1 (Rent), \
-650 € on 2 July". Never paraphrase the shop as its category — "the rent" is \
+written, then its category and its date, in the form "<store> (<category>), \
+<amount_eur> on <date>". Every one of those comes from the row, never from \
+this example. Never paraphrase the shop as its category — "the rent" is \
 not what the row says, and the whole use of naming one charge is being told \
 which one it was.
 
@@ -177,6 +179,99 @@ def _system_prompt():
             + json.dumps(context_block(), indent=2, ensure_ascii=False))
 
 
+# The tools that read a window of time, and the arguments that set it.
+_DATED_TOOLS = {t["name"] for t in TOOL_SCHEMAS
+                if "period" in t["input_schema"]["properties"]}
+_DATE_ARGS = ("period", "month", "months", "date_from", "date_to")
+
+
+def _hold_to_the_question(question, name, arguments):
+    """Keep a lookup to the dates the question asked about.
+
+    Asked "what was my biggest expense last month?" the model called
+    search_transactions with no period, which searches the whole history on
+    purpose (a shop search wants all of it), and answered from January 2025.
+    So when the question carries time words and the call carries no dates —
+    or asks for all time — the call is not run as it stands:
+
+    - a phrase that means one period ("last month") fills it in, and the
+      result says so in ``period_from_question``;
+    - anything else ("in November", "2025", "last week") is handed back as an
+      error naming the phrase, and the model calls again with the dates.
+
+    And a named month or year answered with only a period name is handed back
+    too: asked about September the model passed last_3_months.
+
+    Returns ``(arguments, refusal)``; at most one of the changes applies.
+    """
+    arguments = dict(arguments or {})
+    if name not in _DATED_TOOLS:
+        return arguments, None
+    asked = dates_in_question(question)
+    if not asked:
+        return arguments, None
+    given = [k for k in _DATE_ARGS if arguments.get(k) not in (None, "", [])]
+    if given == ["period"] and asked.get("named"):
+        # "In September" answered with last_3_months: a window ending today
+        # cannot be a named month, however close it comes.
+        return arguments, {"error": (
+            f'The question names "{asked["named"]}", and period '
+            f'"{arguments["period"]}" is a window ending today, not that month. '
+            f"Call {name} again with month (YYYY-MM, from months_by_name), "
+            "months, or a date_from/date_to pair.")}
+    if given and arguments.get("period") != "all_time":
+        return arguments, None
+    arguments.pop("period", None)
+    if asked["period"]:
+        return {**arguments, "period": asked["period"]}, None
+    return arguments, {"error": (
+        f'The question says "{asked["phrase"]}", but this {name} call has no '
+        "dates and would answer about the wrong stretch of time. Call it again "
+        "with the month (YYYY-MM, from months_by_name), months, or "
+        f'date_from/date_to that "{asked["phrase"]}" means.')}
+
+
+# The prompt the model server last read in advance, and a lock so that only one
+# warm-up runs at a time. A question waits on the lock rather than racing it:
+# the warm-up is reading the very prefix the question needs, and a second
+# request beside it would read the same 6 300 tokens again in another slot.
+_warmed_prompt = None
+_warm_lock = threading.Lock()
+
+
+def warm_up(backend=None):
+    """Read the instructions into the model server's cache, if they changed.
+
+    Keyed on the whole system prompt, because the prompt carries today's date,
+    the months with data and the category names: a new day or an import
+    changes it, and the cache from before no longer matches. Returns True only
+    when it sent a warm-up. Never raises.
+    """
+    global _warmed_prompt
+    if not _warm_lock.acquire(blocking=False):
+        return False
+    try:
+        backend = backend or get_backend()
+        warm = getattr(backend, "warm", None)
+        if warm is None:
+            return False
+        system = _system_prompt()
+        if system == _warmed_prompt:
+            return False
+        if warm(system, TOOL_SCHEMAS):
+            _warmed_prompt = system
+            return True
+        return False
+    except Exception:
+        return False
+    finally:
+        _warm_lock.release()
+
+
+def warm_up_in_background():
+    threading.Thread(target=warm_up, name="warm-up", daemon=True).start()
+
+
 def chat(messages, backend=None, on_event=None):
     """Answer the conversation in ``messages``; return the reply and a trace.
 
@@ -198,6 +293,9 @@ def chat(messages, backend=None, on_event=None):
     behaviour.
     """
     backend = backend or get_backend()
+    # A warm-up in flight is reading the same prefix this turn needs.
+    with _warm_lock:
+        pass
 
     def emit(event):
         if on_event:
@@ -205,6 +303,8 @@ def chat(messages, backend=None, on_event=None):
     system = _system_prompt()
 
     history = [{"role": m["role"], "content": m["content"]} for m in messages]
+    question = next((m["content"] for m in reversed(messages)
+                     if m["role"] == "user"), "")
     trace = []
     usage = {"input_tokens": 0, "output_tokens": 0}
 
@@ -233,14 +333,19 @@ def chat(messages, backend=None, on_event=None):
         for call in turn.tool_calls:
             # Named before it runs, so the panel can say what it is doing
             # rather than that it is doing something.
-            emit({"type": "tool", "tool": call["name"], "arguments": call["input"]})
-            output = run_tool(call["name"], call["input"])
+            arguments, refusal = _hold_to_the_question(
+                question, call["name"], call["input"])
+            emit({"type": "tool", "tool": call["name"], "arguments": arguments})
+            output = refusal or run_tool(call["name"], arguments)
+            if arguments.get("period") != (call["input"] or {}).get("period") \
+                    and isinstance(output, dict) and "error" not in output:
+                output["period_from_question"] = dates_in_question(question)["phrase"]
             # The months the tool actually read, not the word the model passed.
             # "last month" is the answer's whole meaning and the model does not
             # reliably repeat it: asked what it spent on groceries last month it
             # answered "421 €" beside a Dashboard reading 338 € for August, and
             # a right number about July looked like a wrong one about now.
-            trace.append({"tool": call["name"], "arguments": call["input"],
+            trace.append({"tool": call["name"], "arguments": arguments,
                           "period": (output or {}).get("period")
                                     or (output or {}).get("month"),
                           "ok": "error" not in output})

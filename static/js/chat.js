@@ -60,6 +60,57 @@ const CHAT_SUGGESTIONS = [
     "What are my subscriptions costing me?",
 ];
 
+// What the panel says while it waits. Each stage is a short run of lines that
+// steps on every CHAT_STAGE_STEP and then holds on its last: a status that
+// never changes reads as stuck, and one that loops back to its start reads as
+// starting over. Every line is true of that stage. The long wait is the model
+// reading a lookup's result back before it writes, so that stage has most.
+const CHAT_STAGE_STEP = 2800;
+const CHAT_ELAPSED_AFTER = 8;   // seconds before the count appears
+const CHAT_STAGE_THINKING = ["Thinking…", "Working out what to look up…"];
+const CHAT_STAGE_READING = [
+    "Reading what came back…",
+    "Going through the figures…",
+    "Picking out what matters…",
+    "Still reading — this one has a lot in it…",
+];
+const CHAT_STAGE_WRITING = ["Writing…"];
+let chatStatusTimer = null;
+
+function setChatStage(lines) {
+    chatPending.stage = lines;
+    chatPending.stageAt = Date.now();
+}
+
+function chatStatusText() {
+    const lines = chatPending.stage;
+    const step = Math.floor((Date.now() - chatPending.stageAt) / CHAT_STAGE_STEP);
+    return lines[Math.min(step, lines.length - 1)];
+}
+
+function chatElapsedText() {
+    const secs = Math.floor((Date.now() - chatPending.startedAt) / 1000);
+    return secs >= CHAT_ELAPSED_AFTER ? ` · ${secs} s` : "";
+}
+
+// Patches the two spans in place rather than rebuilding the transcript, which
+// would drop any text the user had selected in an earlier answer.
+function tickChatStatus() {
+    if (!chatPending) return;
+    const text = document.getElementById("chat-status-text");
+    const elapsed = document.getElementById("chat-elapsed");
+    if (text) {
+        const next = chatStatusText();
+        if (text.textContent !== next) {
+            text.textContent = next;
+            text.classList.remove("chat-status-swap");
+            void text.offsetWidth;          // restart the fade
+            text.classList.add("chat-status-swap");
+        }
+    }
+    if (elapsed) elapsed.textContent = chatElapsedText();
+}
+
 function toggleChat() {
     document.getElementById("chat-panel").classList.contains("open")
         ? closeChat() : openChat();
@@ -76,6 +127,9 @@ function openChat() {
     // off, so what matters is whether it is answering *now*.
     if (chatReady === null) loadChatStatus().then(resumePollingIfBusy);
     else resumePollingIfBusy();
+    // Have the model read its instructions while the question is typed. Does
+    // nothing when it already has them; a failure costs only the head start.
+    fetch("/api/chat/warm", { method: "POST" }).catch(() => {});
     document.getElementById("chat-input").focus({ preventScroll: true });
 }
 
@@ -180,7 +234,7 @@ function chatPendingHtml() {
 
     const status = `<div class="chat-thinking">
         <span class="chat-dots"><span></span><span></span><span></span></span>
-        ${escapeHtml(chatPending.status)}
+        <span class="chat-status-text chat-status-swap" id="chat-status-text">${escapeHtml(chatStatusText())}</span><span class="chat-elapsed" id="chat-elapsed">${chatElapsedText()}</span>
     </div>`;
     const text = chatPending.text
         ? `<div class="chat-msg chat-msg-assistant">
@@ -536,8 +590,11 @@ async function sendChat(event) {
     input.value = "";
     autoGrowChatInput();
     setChatBusy(true);
-    chatPending = { status: "Thinking…", text: "", toolCalls: [] };
+    const now = Date.now();
+    chatPending = { stage: CHAT_STAGE_THINKING, stageAt: now, startedAt: now,
+                    text: "", toolCalls: [] };
     renderChatLog();
+    chatStatusTimer = setInterval(tickChatStatus, 500);
 
     try {
         // Only role and content go up; the tool trace is ours to display and
@@ -561,6 +618,8 @@ async function sendChat(event) {
         // A model that is off now was probably on when the panel opened.
         if (e.status === 503 || e.status === 400) chatReady = null;
     } finally {
+        clearInterval(chatStatusTimer);
+        chatStatusTimer = null;
         chatPending = null;
         setChatBusy(false);
         renderChatLog();
@@ -636,14 +695,15 @@ function applyChatEvent(event) {
     if (event.type === "tool") {
         // Anything written before a lookup was a preamble, not the answer.
         chatPending.text = "";
-        chatPending.status = (CHAT_TOOL_DOING[event.tool] || "Looking that up") + "…";
+        setChatStage([(CHAT_TOOL_DOING[event.tool] || "Looking that up") + "…"]);
         renderChatLog();
     } else if (event.type === "looked_up") {
         chatPending.toolCalls.push(event);
-        chatPending.status = "Writing the answer…";
+        setChatStage(CHAT_STAGE_READING);
         renderChatLog();
     } else if (event.type === "token") {
         const first = !chatPending.text;
+        if (first) setChatStage(CHAT_STAGE_WRITING);
         chatPending.text += event.text;
         const live = document.getElementById("chat-live");
         if (live && !first) {
@@ -664,10 +724,18 @@ function setChatBusy(busy) {
         || !document.getElementById("chat-input").value.trim();
 }
 
+const CHAT_INPUT_MAX = 160;
+
 function autoGrowChatInput() {
     const input = document.getElementById("chat-input");
+    // scrollHeight leaves out the border, so a box set to it alone is a
+    // pixel short and shows a scrollbar on the very first line.
+    const border = input.offsetHeight - input.clientHeight;
     input.style.height = "auto";
-    input.style.height = Math.min(input.scrollHeight, 132) + "px";
+    const full = input.scrollHeight + border;
+    input.style.height = Math.min(full, CHAT_INPUT_MAX) + "px";
+    // Scroll only once the box has stopped growing.
+    input.style.overflowY = full > CHAT_INPUT_MAX ? "auto" : "hidden";
 }
 
 function initChat() {

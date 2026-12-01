@@ -142,6 +142,64 @@ def resolve_period(period=None, month=None, date_from=None, date_to=None, today=
     )
 
 
+# The time words a question can carry, and the period each one means. Read in
+# Python because the model drops them: asked "what was my biggest expense last
+# month?" it called search_transactions with no period at all, which searches
+# the whole history on purpose, and answered from a charge in January 2025.
+_PERIOD_PHRASES = (
+    (r"\b(?:last|previous|past) month\b", "last_month"),
+    (r"\bthis month\b", "this_month"),
+    (r"\b(?:last|past|previous) (?:3|three) months\b", "last_3_months"),
+    (r"\b(?:last|past|previous) (?:6|six) months\b", "last_6_months"),
+    (r"\b(?:last|past|previous) (?:12|twelve) months\b", "last_12_months"),
+    (r"\bthis year\b", "this_year"),
+    (r"\blast year\b", "last_year"),
+    (r"\b(?:year to date|ytd)\b", "ytd"),
+)
+# Dated, but not one period name: the model has to choose the month or range.
+# "May" counts only where it cannot be the verb.
+_OTHER_DATE_PHRASES = (
+    r"\b(?:january|february|march|april|june|july|august|september|october|"
+    r"november|december)\b",
+    r"\b(?:in|of|during|since|until) may\b|\bmay 20\d\d\b",
+    r"\b20\d\d-\d\d\b",
+    r"\b20\d\d\b",
+    r"\b(?:last|this|past) week\b|\byesterday\b|\btoday\b",
+    r"\b(?:last|past|previous) \d+ (?:days|weeks)\b",
+    r"\b(?:last|past|previous) (?!3\b|6\b|12\b)\d+ months\b",
+)
+
+
+def dates_in_question(text):
+    """What the question says about time, read without the model.
+
+    Returns ``None`` for a question with no time words in it. Otherwise
+    ``{"phrase": ..., "period": ..., "named": ...}``, where ``period`` is the
+    one period name the question means, or ``None`` when it names something
+    else — a month, a year, a week — or more than one period ("last month
+    against this year"). ``named`` is the month or year the question names,
+    when it names one.
+    """
+    t = (text or "").lower()
+    found = {}
+    for pattern, period in _PERIOD_PHRASES:
+        m = re.search(pattern, t)
+        if m:
+            found.setdefault(period, m.group(0))
+    other = [m.group(0) for p in _OTHER_DATE_PHRASES
+             for m in [re.search(p, t)] if m]
+    # A month or a year by name. No period name can say one of those.
+    named = next((m.group(0) for p in _OTHER_DATE_PHRASES[:4]
+                  for m in [re.search(p, t)] if m), None)
+    if not found and not other:
+        return None
+    if len(found) == 1 and not other:
+        period, phrase = next(iter(found.items()))
+        return {"phrase": phrase, "period": period, "named": None}
+    return {"phrase": (list(found.values()) + other)[0], "period": None,
+            "named": named}
+
+
 class ToolDispatchError(RuntimeError):
     """An endpoint the tools read did not answer.
 

@@ -500,6 +500,31 @@ class LlamaCppBackend:
             raw=None,
         )
 
+    def warm(self, system, tools):
+        """Have the server read the instructions before anyone asks.
+
+        The system prompt and the tool schemas are about 6 300 tokens, and the
+        first question after a launch, or after the date in the prompt moves
+        on, read all of them: 19 to 26 seconds before the model chose a tool.
+        One throwaway request with the same prefix leaves it in the server's
+        cache, so the real question re-reads only its own words.
+
+        Never starts the server and never raises: it is a head start, and a
+        question asked before it lands is answered all the same.
+        """
+        from ai.runtime import server_responding
+        if not server_responding(self.host):
+            return False
+        payload = self._payload(system, [{"role": "user", "content": "Hello"}], tools)
+        try:
+            response = requests.post(
+                f"{self.host}/v1/chat/completions",
+                json={**payload, "stream": False, "max_tokens": 1},
+                timeout=config.OLLAMA_TIMEOUT)
+        except requests.RequestException:
+            return False
+        return response.ok
+
     def _stream(self, url, payload, on_token):
         """Server-sent events, assembled back into one Turn.
 

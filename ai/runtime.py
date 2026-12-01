@@ -136,6 +136,14 @@ def runtime_patched():
 # crash for silence, which is worse, because a crash says something.
 MIN_CTX = 16384
 
+# How often, in tokens, the server saves a point it can roll its cache back to.
+# Qwen 3.5 is a hybrid model: part of what it remembers is a running state
+# that cannot be cut back token by token, only restored from a saved point.
+# The build's default spacing is 8 192, longer than a whole turn, so every new
+# question rolled back to a point about 520 tokens early and read them again.
+# At 256 it re-reads 20 to 80, which measured 1.5 to 2 seconds a question.
+CHECKPOINT_STEP = 256
+
 # Two ways to run:
 #
 #   0  the GPU
@@ -214,6 +222,7 @@ def _fit_args(level):
     """
     ctx = max(config.OLLAMA_NUM_CTX, MIN_CTX)
     return ["--ctx-size", str(ctx), "--load-mode", "none",
+            "--checkpoint-min-step", str(CHECKPOINT_STEP),
             "--n-gpu-layers", "999" if level <= 0 else "0"]
 
 
