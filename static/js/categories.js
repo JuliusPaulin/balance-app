@@ -233,10 +233,10 @@ function openCategoryModal(id = null, name = "", type = "expense") {
             </div>
             <div class="form-group">
                 <label class="form-label">Type</label>
-                <select class="form-select" id="modal-cat-type" ${isEdit ? "disabled" : ""} onchange="onCatModalTypeChange()">
+                <span class="pf-select"><select class="form-select" id="modal-cat-type" ${isEdit ? "disabled" : ""} onchange="onCatModalTypeChange()">
                     <option value="expense" ${type === "expense" ? "selected" : ""}>Expense</option>
                     <option value="income" ${type === "income" ? "selected" : ""}>Income</option>
-                </select>
+                </select>${PF_CHEV}</span>
             </div>
             <div class="form-group">
                 <label class="form-label">Icon</label>
@@ -299,7 +299,7 @@ async function deleteCategory(id, name) {
         <div class="modal">
             <div class="modal-title">Delete "${escapeHtml(name)}"?</div>
             <p class="text-sm text-muted mb-4">${txCount ? `Reassign its ${txCount.toLocaleString()} transaction${txCount === 1 ? "" : "s"} to:` : "No transactions use this category. Pick a fallback anyway:"}</p>
-            <select class="form-select" id="modal-reassign">${options}</select>
+            <span class="pf-select"><select class="form-select" id="modal-reassign">${options}</select>${PF_CHEV}</span>
             <div class="modal-actions">
                 <button class="btn btn-secondary" onclick="this.closest('.modal-overlay').remove()">Cancel</button>
                 <button class="btn btn-danger" onclick="confirmDeleteCategory(${id})">Delete</button>

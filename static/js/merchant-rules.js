@@ -143,15 +143,15 @@ function openMerchantRuleModal(rule = null) {
             </div>
             <div class="form-group">
                 <label class="form-label">Category</label>
-                <select class="form-select" id="modal-rule-category">${catOptions}</select>
+                <span class="pf-select"><select class="form-select" id="modal-rule-category">${catOptions}</select>${PF_CHEV}</span>
             </div>
             <div class="form-group">
                 <label class="form-label">Match Type</label>
-                <select class="form-select" id="modal-rule-matchtype" onchange="debouncedRulePreview()">
+                <span class="pf-select"><select class="form-select" id="modal-rule-matchtype" onchange="debouncedRulePreview()">
                     <option value="exact" ${!rule || rule.match_type === "exact" ? "selected" : ""}>Exact — store name must match exactly</option>
                     <option value="contains" ${rule && rule.match_type === "contains" ? "selected" : ""}>Contains — store name contains pattern</option>
                     <option value="smart" ${rule && rule.match_type === "smart" ? "selected" : ""}>Smart — fuzzy match (≥72% similarity)</option>
-                </select>
+                </select>${PF_CHEV}</span>
             </div>
             <div class="form-group">
                 <label class="form-label">Preview <span id="rule-preview-count" style="color:var(--text-tertiary);font-weight:400">— enter a pattern</span></label>

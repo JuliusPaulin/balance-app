@@ -72,7 +72,8 @@
    The native <select> drew WebKit's stock up/down stepper. Same box, its own
    chevron: .pf-select wraps the select and lays the icon over its right edge. */
 .pf-select { position: relative; display: inline-block; min-width: 0; }
-.portfolio-form .pf-select, .portfolio-targets .pf-select, .portfolio-flow-form .pf-select, .portfolio-assumption-grid .pf-select { display: block; }
+.portfolio-form .pf-select, .portfolio-targets .pf-select, .portfolio-flow-form .pf-select, .portfolio-assumption-grid .pf-select,
+.form-group > .pf-select, .modal > .pf-select { display: block; }
 .pf-select select {
     -webkit-appearance: none;
     appearance: none;

@@ -744,8 +744,11 @@
     <div class="page" id="page-reports">
         <div class="page-header">
             <h1 class="page-title">Annual Report</h1>
-            <select class="form-select" id="report-year-select" onchange="loadReport()" style="width:120px">
-            </select>
+            <span class="pf-select">
+                <select class="form-select" id="report-year-select" onchange="loadReport()" style="width:120px">
+                </select>
+                <svg class="pf-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </span>
         </div>
 
         <!-- Summary cards -->
@@ -1135,15 +1138,21 @@
             </div>
             <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;align-items:center">
                 <input class="form-input" id="merchant-rules-search" placeholder="Search patterns..." oninput="filterMerchantRulesView()" style="flex:1;min-width:180px;max-width:300px">
-                <select class="form-select" id="merchant-rules-cat-filter" onchange="filterMerchantRulesView()" style="width:auto;min-width:140px">
-                    <option value="">All categories</option>
-                </select>
-                <select class="form-select" id="merchant-rules-type-filter" onchange="filterMerchantRulesView()" style="width:auto;min-width:120px">
-                    <option value="">All types</option>
-                    <option value="exact">Exact</option>
-                    <option value="contains">Contains</option>
-                    <option value="smart">Smart</option>
-                </select>
+                <span class="pf-select">
+                    <select class="form-select" id="merchant-rules-cat-filter" onchange="filterMerchantRulesView()" style="width:auto;min-width:140px">
+                        <option value="">All categories</option>
+                    </select>
+                    <svg class="pf-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </span>
+                <span class="pf-select">
+                    <select class="form-select" id="merchant-rules-type-filter" onchange="filterMerchantRulesView()" style="width:auto;min-width:120px">
+                        <option value="">All types</option>
+                        <option value="exact">Exact</option>
+                        <option value="contains">Contains</option>
+                        <option value="smart">Smart</option>
+                    </select>
+                    <svg class="pf-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </span>
             </div>
             <div id="merchant-rules-list" style="max-height:500px;overflow-y:auto">
                 <div style="text-align:center;padding:24px;color:var(--text-tertiary);font-size:var(--text-subhead)">No rules yet</div>
