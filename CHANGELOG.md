@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.21.2
+
+The annual report's bars now use the same colours as the Dashboard, in light and dark mode. Dropdowns for merchant rules, categories, subscriptions and the report year use the same chevron as the rest of the app.
+
 ## 1.21.1
 
 Balance AI answers sooner. It now reads its instructions when Balance opens, not when you ask, so the first question of the day no longer takes 20 seconds longer than the rest. Each question after that is a second or two quicker too.
