@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.22.0
+
+When a new version is available, the sidebar pill, the Settings dot and Check for updates open one card in Balance's own style. It shows the new version, the version you have, and the release notes when there are any. The download shows its progress, then the card says Ready to install, with Install and relaunch. If you are offline, the same card offers Try again. Automatic download and install still works.
+
+This update itself still arrives through the old dialog, one last time.
+
 ## 1.21.2
 
 The annual report's bars now use the same colours as the Dashboard, in light and dark mode. Dropdowns for merchant rules, categories, subscriptions and the report year use the same chevron as the rest of the app.
