@@ -1197,6 +1197,27 @@
     <kbd class="kbd">esc</kbd><span>Close</span>
 </div>
 
+<!-- Update card. Sparkle decides when an update exists; this is the only UI. -->
+<div id="update-overlay" class="modal-overlay" style="display:none" data-close="dismissUpdateCard" onclick="if (event.target === this) dismissUpdateCard()">
+    <div class="modal update-modal" role="dialog" aria-modal="true" aria-labelledby="update-card-title">
+        <div class="modal-title" id="update-card-title"></div>
+        <p class="confirm-text" id="update-card-body"></p>
+        <p class="update-notes" id="update-card-notes" hidden></p>
+        <div class="update-progress" id="update-card-progress" hidden>
+            <div class="update-progress-track"><div class="update-progress-fill" id="update-card-fill"></div></div>
+            <div class="update-progress-label" id="update-card-progress-label"></div>
+        </div>
+        <label class="updates-preference" id="update-card-auto" hidden>
+            <span class="updates-preference-copy">
+                <span class="updates-preference-title">Download and install automatically</span>
+                <span class="updates-preference-hint">Future updates download in the background and install when you quit.</span>
+            </span>
+            <input class="updates-toggle" id="update-card-auto-input" type="checkbox" onchange="saveUpdatePreference('automatic_installation', this)">
+        </label>
+        <div class="modal-actions" id="update-card-actions"></div>
+    </div>
+</div>
+
 <!-- Toast Container -->
 <div class="toast-container" id="toast-container"></div>
 

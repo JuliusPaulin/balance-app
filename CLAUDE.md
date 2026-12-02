@@ -583,8 +583,16 @@ comes through the delegate callbacks, so `/api/updates` carries
 session runs, when the user turned automatic checks off, or when Sparkle has no
 such call. The page asks `/api/updates` at start-up and every 6 hours (every 30s
 until the first probe has answered, ten tries at most). When a version waits, a
-pill "Update to X" sits above Balance AI and Settings gets a dot; the pill starts
-Sparkle's normal user-initiated check, and × hides both until the next version
+pill "Update to X" sits above Balance AI and Settings gets a dot. The pill, the
+dot and Check for updates open one card in Balance's own sheet, not Sparkle's
+window: the new version and the installed one, release notes when the appcast
+has them, then downloading with progress, then ready to install and relaunch.
+Later and Skip this version are the secondary actions, and the automatic
+download preference sits on the available card as well as in Settings. A failed
+or offline download stays in that card with Try again. Sparkle still downloads,
+verifies and installs; `SPUUserDriver` is the only piece replaced.
+`services/update_session.py` is the state the card and the tests share. × on
+the pill hides the notice until the next version
 (`balance.updateDismissed` in localStorage). Source runs report "unavailable"
 and show nothing.
 

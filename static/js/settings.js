@@ -94,7 +94,7 @@ function mergeUpdatesState(data) {
     const fields = [
         "available", "version", "automatic_checks", "automatic_installation",
         "can_check", "checking", "last_check", "message",
-        "update_available", "available_version",
+        "update_available", "available_version", "session",
     ];
     const next = { ...(updatesState || {}) };
     let changed = false;
@@ -154,6 +154,7 @@ async function refreshUpdatesSettings({ fromPoll = false } = {}) {
         const data = await api("/api/updates");
         if (!updatesPageIsVisible()) return;
         mergeUpdatesState(data);
+        if (data.session) renderUpdateCard(data.session);
         if (data.pending === true) {
             updatesPollForCheck = true;
             updatesLastCheckBeforeRequest = updatesState.last_check ?? null;
@@ -221,6 +222,7 @@ async function checkForUpdates() {
 
     updatesCheckPending = true;
     updatesLastCheckBeforeRequest = updatesState.last_check ?? null;
+    renderUpdateCard(checkingUpdateView(), { force: true });
     renderUpdatesSettings();
     try {
         const result = await api("/api/updates/check", { method: "POST" });
@@ -228,9 +230,13 @@ async function checkForUpdates() {
         updatesPollForCheck = true;
         updatesPollDeadline = Date.now() + UPDATES_POLL_LIMIT_MS;
         renderUpdatesSettings();
+        if (result.session) renderUpdateCard(result.session);
         await refreshUpdatesSettings();
         scheduleUpdatesPoll();
+        clearTimeout(updateNoticeTimer);
+        updateNoticeTimer = setTimeout(pollUpdateNotice, 1000);
     } catch (error) {
+        hideUpdateCard();
         toast(`Couldn't start the update check: ${error.message}`);
         await refreshUpdatesSettings();
     } finally {
@@ -269,7 +275,8 @@ function applyUpdateNotice(state) {
     const found = state && state.available === true && state.update_available === true &&
         state.available_version ? String(state.available_version) : null;
     updateNoticeVersion = found;
-    const show = !!found && dismissedUpdateVersion() !== found;
+    const skipped = state?.session?.skipped_version || null;
+    const show = !!found && dismissedUpdateVersion() !== found && skipped !== found;
     const pill = document.getElementById("update-pill");
     const dot  = document.getElementById("settings-update-dot");
     if (pill) {
@@ -278,6 +285,7 @@ function applyUpdateNotice(state) {
         if (text && found) text.textContent = `Update to ${found}`;
     }
     if (dot) dot.hidden = !show;
+    if (state?.session) renderUpdateCard(state.session);
 }
 
 function dismissUpdateNotice() {
@@ -287,14 +295,207 @@ function dismissUpdateNotice() {
     applyUpdateNotice(updatesState || { available: false });
 }
 
-// Sparkle's own user-initiated flow, the same call the Updates card makes. It
-// shows Sparkle's install dialog.
+// The pill, the Settings dot and the Check button all open this card.
+// Sparkle's own window is not used.
 async function startUpdateFromPill() {
+    const phase = updatesState?.session?.phase;
+    if (phase && phase !== "idle" && phase !== "uptodate") {
+        renderUpdateCard(updatesState.session, { force: true });
+        return;
+    }
     try {
-        await api("/api/updates/check", { method: "POST" });
+        await checkForUpdates();
     } catch (error) {
         toast(`Couldn't start the update: ${error.message}`);
     }
+}
+
+let updateCardHold = false;
+let updateCardView = null;
+let updateCardSeenPrompt = 0;
+
+function checkingUpdateView() {
+    return {
+        phase: "checking",
+        current_version: updatesState?.version || "",
+        version: null,
+        notes: null,
+        progress: null,
+        detail: null,
+        error: null,
+        error_kind: null,
+        actions: ["cancel"],
+    };
+}
+
+function hideUpdateCard() {
+    const overlay = document.getElementById("update-overlay");
+    if (overlay) overlay.style.display = "none";
+}
+
+function showUpdateCard() {
+    const overlay = document.getElementById("update-overlay");
+    if (overlay) overlay.style.display = "flex";
+}
+
+const UPDATE_ACTION_LABELS = {
+    install: "Download update",
+    later: "Later",
+    skip: "Skip this version",
+    cancel: "Cancel",
+    retry: "Try again",
+    close: "Close",
+};
+
+function updateCardCopy(view) {
+    const version = view.version || "the update";
+    const current = view.current_version || "";
+    if (view.phase === "checking") {
+        return ["Checking for updates", "Looking for a newer version of Balance."];
+    }
+    if (view.phase === "available") {
+        return [`Update to ${version}`, current ? `You have ${current}.` : ""];
+    }
+    if (view.phase === "downloading" && view.detail === "extract") {
+        return [`Preparing ${version}`, "The download finished. Balance is getting it ready to install."];
+    }
+    if (view.phase === "downloading") {
+        return [`Downloading ${version}`, "Balance is downloading the update."];
+    }
+    if (view.phase === "ready") {
+        return ["Ready to install", `${version} is downloaded. Balance will quit and reopen.`];
+    }
+    if (view.phase === "installing") {
+        return [`Installing ${version}`, "Balance will quit and reopen in a moment."];
+    }
+    if (view.phase === "uptodate") {
+        return ["You're up to date", current ? `Balance ${current} is the latest version.` : "Balance is up to date."];
+    }
+    if (view.phase === "error" && view.error_kind === "offline") {
+        return ["You're offline", view.error || "Balance couldn't reach the update server."];
+    }
+    if (view.phase === "error") {
+        return ["Couldn't update", view.error || "The update didn't finish. Nothing was changed."];
+    }
+    return ["Update", ""];
+}
+
+function renderUpdateCard(view, { force = false } = {}) {
+    if (updateCardHold && !force) return;
+    if (!view) return;
+    updateCardView = view;
+    const opened = !updateCardHold && !!view.prompt && view.prompt !== updateCardSeenPrompt;
+    if (!updateCardHold && view.prompt) updateCardSeenPrompt = view.prompt;
+    if (view.phase === "idle") {
+        if (!force) hideUpdateCard();
+        return;
+    }
+    if (!force && !opened && !updateCardIsOpen() && view.phase !== "downloading" &&
+        view.phase !== "ready" && view.phase !== "installing" && view.phase !== "error") {
+        return;
+    }
+    const title = document.getElementById("update-card-title");
+    const body = document.getElementById("update-card-body");
+    const notes = document.getElementById("update-card-notes");
+    const progress = document.getElementById("update-card-progress");
+    const fill = document.getElementById("update-card-fill");
+    const label = document.getElementById("update-card-progress-label");
+    const actions = document.getElementById("update-card-actions");
+    const auto = document.getElementById("update-card-auto");
+    const autoInput = document.getElementById("update-card-auto-input");
+    if (!title || !actions) return;
+
+    const [heading, sentence] = updateCardCopy(view);
+    title.textContent = heading;
+    body.textContent = sentence;
+    body.hidden = !sentence;
+
+    const showNotes = view.phase === "available" && view.notes;
+    notes.hidden = !showNotes;
+    notes.textContent = showNotes ? view.notes : "";
+
+    const showProgress = view.phase === "checking" || view.phase === "downloading" || view.phase === "installing";
+    progress.hidden = !showProgress;
+    if (showProgress && fill) {
+        const known = typeof view.progress === "number";
+        fill.classList.toggle("is-indeterminate", !known);
+        fill.style.width = known ? `${Math.round(view.progress * 100)}%` : "";
+        if (label) {
+            if (view.phase === "checking") label.textContent = "";
+            else if (view.detail === "extract" && known) label.textContent = `${Math.round(view.progress * 100)}%`;
+            else if (known) label.textContent = `${Math.round(view.progress * 100)}% downloaded`;
+            else label.textContent = view.detail === "extract" ? "Preparing…" : "Downloading…";
+        }
+    }
+
+    const showAuto = view.phase === "available" &&
+        (updatesState?.available === true || updateCardHold);
+    if (auto) auto.hidden = !showAuto;
+    if (showAuto && autoInput && document.activeElement !== autoInput) {
+        autoInput.checked = updateCardHold
+            ? !!view.automatic_installation
+            : updatesState?.automatic_installation === true;
+        autoInput.disabled = !updateCardHold && updatesState?.automatic_checks !== true;
+    }
+
+    actions.replaceChildren();
+    for (const name of view.actions || []) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = name === "install" || name === "retry" ? "btn btn-primary" : "btn btn-secondary";
+        button.textContent = name === "install" && view.phase === "ready"
+            ? "Install and relaunch"
+            : (UPDATE_ACTION_LABELS[name] || name);
+        button.addEventListener("click", () => sendUpdateAction(name));
+        actions.appendChild(button);
+    }
+    showUpdateCard();
+}
+
+function updateCardIsOpen() {
+    const overlay = document.getElementById("update-overlay");
+    return !!overlay && getComputedStyle(overlay).display !== "none";
+}
+
+async function sendUpdateAction(name) {
+    if (updateCardHold) {
+        hideUpdateCard();
+        updateCardHold = false;
+        return;
+    }
+    try {
+        const data = await api("/api/updates/session", { method: "POST", body: { action: name } });
+        mergeUpdatesState(data);
+        if (name === "skip" && data.session?.skipped_version) {
+            try { localStorage.setItem(UPDATE_DISMISSED_KEY, data.session.skipped_version); } catch (e) { /* private mode */ }
+        }
+        applyUpdateNotice(data);
+        renderUpdatesSettings();
+    } catch (error) {
+        toast(error.message || "Couldn't update.");
+    }
+}
+
+function dismissUpdateCard() {
+    const phase = updateCardView?.phase;
+    if (phase === "installing") return;
+    if (updateCardHold) {
+        hideUpdateCard();
+        updateCardHold = false;
+        return;
+    }
+    if (phase === "available" || phase === "ready") return sendUpdateAction("later");
+    if (phase === "checking" || (phase === "downloading" && updateCardView?.detail !== "extract")) {
+        return sendUpdateAction("cancel");
+    }
+    if (phase === "error" || phase === "uptodate") return sendUpdateAction("close");
+    hideUpdateCard();
+}
+
+// Screenshots and a local check drive the same card the live session does.
+function previewUpdateCard(view) {
+    updateCardHold = true;
+    renderUpdateCard(view, { force: true });
 }
 
 async function refreshUpdateNotice() {
@@ -320,7 +521,10 @@ async function pollUpdateNotice() {
     clearTimeout(updateNoticeTimer);
     const data = await refreshUpdateNotice();
     let delay = UPDATE_NOTICE_INTERVAL_MS;
-    if (data && data.available === true && data.update_available === null &&
+    const phase = data?.session?.phase;
+    if (phase && phase !== "idle") {
+        delay = 1000;
+    } else if (data && data.available === true && data.update_available === null &&
         updateNoticeTries < UPDATE_NOTICE_WARMUP_TRIES) {
         updateNoticeTries += 1;
         delay = UPDATE_NOTICE_WARMUP_MS;
