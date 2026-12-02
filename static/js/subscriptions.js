@@ -386,24 +386,24 @@ function openAddSubscription() {
                 </div>
                 <div class="form-group">
                     <label class="form-label">Cadence</label>
-                    <select class="form-select" id="sub-cadence">
+                    <span class="pf-select"><select class="form-select" id="sub-cadence">
                         <option value="monthly">Monthly</option>
                         <option value="quarterly">Quarterly</option>
                         <option value="yearly">Yearly</option>
-                    </select>
+                    </select>${PF_CHEV}</span>
                 </div>
             </div>
             <div class="form-row">
                 <div class="form-group">
                     <label class="form-label">Type</label>
-                    <select class="form-select" id="sub-type">
+                    <span class="pf-select"><select class="form-select" id="sub-type">
                         <option value="expense">Expense</option>
                         <option value="income">Income</option>
-                    </select>
+                    </select>${PF_CHEV}</span>
                 </div>
                 <div class="form-group">
                     <label class="form-label">Category</label>
-                    <select class="form-select" id="sub-category">${catOptions}</select>
+                    <span class="pf-select"><select class="form-select" id="sub-category">${catOptions}</select>${PF_CHEV}</span>
                 </div>
             </div>
             <div class="modal-actions">
