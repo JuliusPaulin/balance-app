@@ -6,6 +6,7 @@ from data.schema import db_conn, backup_db, list_backups
 import config
 from core import current_user_id, _ensure_csrf_token
 from services import updates
+from services.update_session import UpdateActionError
 
 bp = Blueprint("system", __name__)
 
@@ -123,10 +124,28 @@ def get_update_status():
 
 @bp.route("/api/updates/check", methods=["POST"])
 def check_for_updates():
-    """Ask Sparkle to show its native user-initiated update check UI."""
+    """Start Sparkle's user-initiated check. The card draws the progress."""
     try:
         updates.check_for_updates()
         return jsonify(updates.status()), 202
+    except (updates.UpdateUnavailable, updates.UpdateBusy,
+            updates.MainThreadTimeout) as exc:
+        return _update_error_response(exc)
+
+
+@bp.route("/api/updates/session", methods=["POST"])
+def update_session_action():
+    """Answer the update card: install, later, skip, cancel, retry, or close."""
+    body = request.get_json(silent=True)
+    if (not isinstance(body, dict) or set(body) != {"action"}
+            or not isinstance(body.get("action"), str)):
+        return jsonify({"error": "An update action is required."}), 400
+    action = body["action"]
+    try:
+        updates.act(action)
+        return jsonify(updates.status())
+    except UpdateActionError as exc:
+        return jsonify({"error": str(exc)}), 409
     except (updates.UpdateUnavailable, updates.UpdateBusy,
             updates.MainThreadTimeout) as exc:
         return _update_error_response(exc)
