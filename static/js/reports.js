@@ -173,7 +173,7 @@ function renderReportCategoryBars(data) {
         }
         return `<div class="cat-bar-row">
             <div class="cat-bar-label" title="${escapeHtml(item.name)}">${categoryIcon(cat || { name: item.name })}<span class="cat-bar-name">${escapeHtml(item.name)}</span></div>
-            <div class="cat-bar-track"><div class="cat-bar-fill" style="width:${width}%;background:${rgbaVar("--accent", 0.55)}"></div></div>
+            <div class="cat-bar-track"><div class="cat-bar-fill" style="width:${width}%;background:${cssVar("--bar-category")}"></div></div>
             <div class="cat-bar-amount">${fmt(item.total)} <span class="cat-bar-pct-inline">· ${pct}%</span> ${delta}</div>
         </div>`;
     }).join("");
@@ -210,14 +210,14 @@ function renderReportMonthlyChart(data) {
     const hasPrev = prevExpData.some(v => v !== null);
 
     const datasets = [
-        { label: "Income", data: incData, backgroundColor: rgbaVar("--accent", 0.7), borderRadius: 4, order: 2 },
-        { label: "Expenses", data: expData, backgroundColor: rgbaVar("--red", 0.7), borderRadius: 4, order: 2 },
+        { label: "Income", data: incData, backgroundColor: cssVar("--bar-income"), borderRadius: 4, order: 2 },
+        { label: "Expenses", data: expData, backgroundColor: cssVar("--bar-expense"), borderRadius: 4, order: 2 },
     ];
 
     if (hasPrev) {
         datasets.push({
             label: `${data.year - 1} Expenses`, type: "line", data: prevExpData,
-            borderColor: rgbaVar("--red", 0.3), borderDash: [5, 4], borderWidth: 1.5,
+            borderColor: rgbaVar("--bar-expense", 0.3), borderDash: [5, 4], borderWidth: 1.5,
             pointRadius: 0, tension: 0, fill: false, order: 1,
         });
     }
@@ -285,7 +285,7 @@ function renderReportIncomeBars(data) {
         const cat = categories.find(c => c.name === item.name && c.type === "income");
         return `<div class="cat-bar-row">
             <div class="cat-bar-label" title="${escapeHtml(item.name)}">${categoryIcon(cat || { name: item.name })}<span class="cat-bar-name">${escapeHtml(item.name)}</span></div>
-            <div class="cat-bar-track"><div class="cat-bar-fill" style="width:${width}%;background:${rgbaVar("--green", 0.55)}"></div></div>
+            <div class="cat-bar-track"><div class="cat-bar-fill" style="width:${width}%;background:${cssVar("--bar-category")}"></div></div>
             <div class="cat-bar-amount">${fmt(item.total)} <span class="cat-bar-pct-inline">· ${pct}%</span></div>
         </div>`;
     }).join("");
