@@ -49,7 +49,7 @@ hiddenimports += ['core', 'config', 'ai', 'data', 'services', 'routes'] + [
         'category_icons', 'networth', 'planning', 'recurring', 'investment_import', 'enable_banking',
         'exchange_rates',
         'portfolio', 'portfolio_catalog', 'portfolio_market', 'portfolio_math',
-        'updates',
+        'updates', 'update_session',
     )
 ]
 tmp_ret = collect_all('webview')

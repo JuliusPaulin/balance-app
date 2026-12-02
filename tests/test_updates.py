@@ -6,6 +6,7 @@ import pytest
 
 import app as app_module
 from services import updates
+from services.update_session import UpdateActionError
 
 
 class FakeUpdateManager:
@@ -15,6 +16,7 @@ class FakeUpdateManager:
             "automatic_installation": False,
         }
         self.check_calls = 0
+        self.actions = []
         self.unavailable_preference = False
 
     def status(self):
@@ -33,6 +35,11 @@ class FakeUpdateManager:
 
     def check(self):
         self.check_calls += 1
+
+    def act(self, name):
+        if name == "nope":
+            raise UpdateActionError("That update action isn't available.")
+        self.actions.append(name)
 
     def set_preferences(self, preferences):
         if self.unavailable_preference and preferences.get("automatic_installation"):
@@ -118,6 +125,8 @@ def test_update_status_is_honestly_unavailable_outside_native_app(client, monkey
     assert data["automatic_installation"] is False
     assert data["last_check"] is None
     assert "packaged macOS desktop app" in data["message"]
+    assert data["session"]["phase"] == "idle"
+    assert data["session"]["current_version"] == data["version"]
 
 
 def test_update_status_and_check_use_the_injected_native_manager(
@@ -188,6 +197,33 @@ def test_update_check_and_preferences_keep_csrf_protection(
                                headers={"X-CSRF-Token": token})
     assert response.status_code == 200
     assert fake_update_manager.preferences["automatic_checks"] is False
+
+
+def test_update_card_action_reaches_the_session(client, fake_update_manager):
+    response = client.post("/api/updates/session", json={"action": "later"})
+    assert response.status_code == 200
+    assert fake_update_manager.actions == ["later"]
+
+    refused = client.post("/api/updates/session", json={"action": "nope"})
+    assert refused.status_code == 409
+
+    for body in ({}, {"action": 1}, {"action": "later", "extra": True}, ["later"]):
+        assert client.post("/api/updates/session", json=body).status_code == 400
+
+
+def test_update_card_action_keeps_csrf_and_reports_when_sparkle_is_absent(
+        csrf_client, fake_update_manager, monkeypatch):
+    assert csrf_client.post("/api/updates/session", json={"action": "later"}).status_code == 403
+    token = _csrf_token(csrf_client)
+    ok = csrf_client.post("/api/updates/session", json={"action": "later"},
+                          headers={"X-CSRF-Token": token})
+    assert ok.status_code == 200
+
+    monkeypatch.setattr(updates, "_manager", None)
+    monkeypatch.setattr(updates, "_initialization_message", None)
+    missing = csrf_client.post("/api/updates/session", json={"action": "later"},
+                               headers={"X-CSRF-Token": token})
+    assert missing.status_code == 503
 
 
 def test_update_mutations_return_unavailable_when_native_sparkle_is_absent(

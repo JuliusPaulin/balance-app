@@ -17,6 +17,7 @@ from collections.abc import Callable
 from urllib.parse import urlparse
 
 import config
+from services.update_session import UpdateDriver, UpdateSession, error_kind
 
 
 MAIN_THREAD_TIMEOUT = 5.0
@@ -131,6 +132,7 @@ def _unavailable_status(message: str = _UNAVAILABLE_MESSAGE) -> dict:
         "checking": False,
         "last_check": None,
         "message": message,
+        "session": UpdateSession(config.APP_VERSION).view(),
     }
 
 
@@ -202,10 +204,11 @@ class NativeUpdateManager:
     """Small main-thread facade around Sparkle's standard updater controller."""
 
     def __init__(self, controller, updater, state: _UpdateState,
-                 main_dispatch=None):
+                 main_dispatch=None, driver: UpdateDriver | None = None):
         self.controller = controller  # Keep Sparkle alive for the app lifetime.
         self.updater = updater
         self.state = state
+        self.driver = driver or UpdateDriver(UpdateSession(config.APP_VERSION))
         self._main_dispatch = main_dispatch or _dispatch_to_main
 
     def _read_status_on_main(self):
@@ -239,6 +242,7 @@ class NativeUpdateManager:
             "checking": checking,
             "last_check": last_check,
             "message": message,
+            "session": self.driver.session.view(),
         }
 
     def status(self):
@@ -249,11 +253,33 @@ class NativeUpdateManager:
             if not self.updater.canCheckForUpdates():
                 raise UpdateBusy("Sparkle is already checking or installing an update.")
             self.state.begin_check()
-            # This is Sparkle's native, user-visible check UI. The HTTP route
-            # never downloads or inspects the feed itself.
-            self.controller.checkForUpdates_(None)
+            self.driver.session.check_started()
+            # The custom user driver draws the card. A test double that has
+            # no checkForUpdates still goes through the controller.
+            direct = getattr(self.updater, "checkForUpdates", None)
+            if direct is not None:
+                direct()
+            else:
+                self.controller.checkForUpdates_(None)
 
         self._main_dispatch(start)
+
+    def act(self, name: str):
+        """Answer the card: install, later, skip, cancel, retry, or close."""
+        def run():
+            instruction = self.driver.perform(name)
+            if instruction["kind"] != "retry":
+                return
+            if not self.updater.canCheckForUpdates():
+                raise UpdateBusy("Sparkle is already checking or installing an update.")
+            self.state.begin_check()
+            direct = getattr(self.updater, "checkForUpdates", None)
+            if direct is not None:
+                direct()
+            elif self.controller is not None:
+                self.controller.checkForUpdates_(None)
+
+        self._main_dispatch(run)
 
     def probe(self) -> bool:
         """Ask Sparkle, with no window, whether a newer version exists.
@@ -445,9 +471,12 @@ def _make_native_manager(cleanup=None) -> NativeUpdateManager:
 
     objc.loadBundle("Sparkle", globals(), bundle_path=framework_path,
                     scan_classes=False)
-    controller_class = objc.lookUpClass("SPUStandardUpdaterController")
+    updater_class = objc.lookUpClass("SPUUpdater")
     updater_protocol = objc.protocolNamed("SPUUpdaterDelegate")
+    user_driver_protocol = objc.protocolNamed("SPUUserDriver")
     state = _UpdateState(settings["feed_url"], cleanup)
+    session = UpdateSession(config.APP_VERSION)
+    bridge = UpdateDriver(session)
 
     class BalanceSparkleDelegate(NSObject, protocols=[updater_protocol]):
         def feedURLStringForUpdater_(self, updater):
@@ -472,12 +501,101 @@ def _make_native_manager(cleanup=None) -> NativeUpdateManager:
         def updaterWillRelaunchApplication_(self, updater):
             state.prepare_for_relaunch()
 
+    class BalanceUserDriver(NSObject, protocols=[user_driver_protocol]):
+        """Sparkle's UI callbacks, drawn by the in-app card instead of AppKit."""
+
+        def showUpdatePermissionRequest_reply_(self, request, reply):
+            # The Settings card already holds these choices. Answering here
+            # keeps Sparkle from putting up its own first-run alert.
+            response_class = objc.lookUpClass("SUUpdatePermissionResponse")
+            response = response_class.alloc().initWithAutomaticUpdateChecks_sendSystemProfile_(
+                True, False)
+            reply(response)
+
+        def showUserInitiatedUpdateCheckWithCancellation_(self, cancellation):
+            bridge.user_check(cancellation)
+
+        def showUpdateFoundWithAppcastItem_state_reply_(self, item, update_state, reply):
+            version = _objc_string(_objc_call(item, "displayVersionString"))
+            if not version:
+                version = _objc_string(_objc_call(item, "versionString"))
+            bridge.found(
+                version=version,
+                notes=_objc_string(_objc_call(item, "itemDescription")),
+                stage=int(update_state.stage()),
+                information_only=bool(_objc_call(item, "informationOnlyUpdate")),
+                reply=reply,
+            )
+
+        def showUpdateReleaseNotesWithDownloadData_(self, download_data):
+            try:
+                text = bytes(download_data.data()).decode("utf-8", "replace")
+            except Exception:
+                return
+            bridge.notes(text)
+
+        def showUpdateReleaseNotesFailedToDownloadWithError_(self, error):
+            return None
+
+        def showUpdateNotFoundWithError_acknowledgement_(self, error, acknowledgement):
+            kind = error_kind(
+                _objc_call(error, "domain"), _objc_call(error, "code"),
+                _error_message(error) or "")
+            bridge.not_found(
+                offline=kind == "offline" and not _is_sparkle_no_update_error(error),
+                acknowledgement=acknowledgement,
+            )
+
+        def showUpdaterError_acknowledgement_(self, error, acknowledgement):
+            kind = error_kind(
+                _objc_call(error, "domain"), _objc_call(error, "code"),
+                _error_message(error) or "")
+            phase = bridge.session.view()["phase"]
+            if kind != "offline" and phase in {"idle", "checking", "available", "uptodate"}:
+                kind = "check"
+            bridge.failed(kind, acknowledgement)
+
+        def showDownloadInitiatedWithCancellation_(self, cancellation):
+            bridge.download(cancellation)
+
+        def showDownloadDidReceiveExpectedContentLength_(self, length):
+            bridge.expected(length)
+
+        def showDownloadDidReceiveDataOfLength_(self, length):
+            bridge.received(length)
+
+        def showDownloadDidStartExtractingUpdate(self):
+            bridge.extracting()
+
+        def showExtractionReceivedProgress_(self, progress):
+            bridge.extraction(progress)
+
+        def showReadyToInstallAndRelaunch_(self, reply):
+            bridge.ready(reply)
+
+        def showInstallingUpdateWithApplicationTerminated_retryTerminatingApplication_(
+                self, application_terminated, retry):
+            bridge.installing()
+
+        def showUpdateInstalledAndRelaunched_acknowledgement_(
+                self, relaunched, acknowledgement):
+            acknowledgement()
+            bridge.dismissed()
+
+        def dismissUpdateInstallation(self):
+            bridge.dismissed()
+
+        def showUpdateInFocus(self):
+            bridge.focus()
+
     delegate = BalanceSparkleDelegate.alloc().init()
-    controller = controller_class.alloc().initWithStartingUpdater_updaterDelegate_userDriverDelegate_(
-        False, delegate, None)
-    if controller is None:
-        raise UpdateUnavailable("Sparkle could not create its updater controller.")
-    updater = controller.updater()
+    user_driver = BalanceUserDriver.alloc().init()
+    if user_driver is None:
+        raise UpdateUnavailable("Sparkle could not create its update UI.")
+    updater = updater_class.alloc().initWithHostBundle_applicationBundle_userDriver_delegate_(
+        bundle, bundle, user_driver, delegate)
+    if updater is None:
+        raise UpdateUnavailable("Sparkle could not create its updater.")
     started = updater.startUpdater_(None)
     if isinstance(started, tuple):
         started, error = started
@@ -487,9 +605,27 @@ def _make_native_manager(cleanup=None) -> NativeUpdateManager:
         detail = error.localizedDescription() if error else "Sparkle could not start."
         raise UpdateUnavailable(str(detail))
 
-    manager = NativeUpdateManager(controller, updater, state)
+    manager = NativeUpdateManager(None, updater, state, driver=bridge)
     manager.delegate = delegate  # Sparkle holds delegates weakly.
+    manager.user_driver = user_driver  # and the driver that draws the card.
     return manager
+
+
+def _objc_call(value, name):
+    method = getattr(value, name, None)
+    if method is None:
+        return None
+    try:
+        return method()
+    except Exception:
+        return None
+
+
+def _objc_string(value):
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
 
 
 _manager = None
@@ -553,6 +689,13 @@ def check_for_updates():
     if manager is None:
         raise UpdateUnavailable(_initialization_message or _UNAVAILABLE_MESSAGE)
     manager.check()
+
+
+def act(name: str):
+    manager = _manager
+    if manager is None:
+        raise UpdateUnavailable(_initialization_message or _UNAVAILABLE_MESSAGE)
+    manager.act(name)
 
 
 def set_preferences(preferences: dict):
