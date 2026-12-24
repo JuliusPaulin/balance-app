@@ -1,15 +1,32 @@
 """Recurring charges: what was detected, what was dismissed, what was added by hand."""
 
-from datetime import date
-
 from flask import Blueprint, request, jsonify
 from data.schema import db_conn
-from services.recurring import (detect_recurring, GROUPS, GROUP_SUBSCRIPTION,
-                       _load_dismissed)
+from services.recurring import (detect_recurring, build_recurring_calendar,
+                       latest_imported_date, GROUPS, GROUP_SUBSCRIPTION,
+                       _load_dismissed, _month_key, _shift_month)
 import core
 from core import current_user_id, bump_data_version
 
 bp = Blueprint("subscriptions", __name__)
+
+
+def _dismissed_payload(signatures):
+    """Shape hidden signatures for the UI.
+
+    A signature is ``store|cadence`` or ``store|cadence|amount`` when one
+    descriptor was split into amount-stable series. The store is everything
+    before the first ``|``; the cadence is the second segment.
+    """
+    out = []
+    for sig in sorted(signatures):
+        parts = sig.split("|")
+        out.append({
+            "signature": sig,
+            "store": parts[0] if parts else sig,
+            "cadence": parts[1] if len(parts) > 1 else None,
+        })
+    return out
 
 
 @bp.route("/api/recurring")
@@ -40,14 +57,7 @@ def recurring():
         # on a row wrote to `recurring_dismissed` and detection then dropped the
         # series without a word, so a series hidden by a misclick left no trace
         # anywhere in the app and took its cost out of the headline with it.
-        # A signature is "<normalized store>|<cadence>", which is enough to name
-        # the thing being offered back.
-        result["dismissed"] = [
-            {"signature": sig,
-             "store": sig.rsplit("|", 1)[0],
-             "cadence": sig.rsplit("|", 1)[-1] if "|" in sig else None}
-            for sig in sorted(_load_dismissed(conn, uid))
-        ]
+        result["dismissed"] = _dismissed_payload(_load_dismissed(conn, uid))
     core.recurring_cache[key] = (core.data_version, result)
     return jsonify(result)
 
@@ -130,6 +140,10 @@ def recurring_history():
     can answer "is this creeping?" rather than restating today's total twelve
     times.
 
+    The window ends on the latest imported month, not the wall-clock month —
+    otherwise a December check of a ledger that ends in November pads a blank
+    current month onto every chart.
+
     Stopped series are included for the same reason — they are what the money
     went on at the time. Only the group is filtered.
     """
@@ -139,17 +153,16 @@ def recurring_history():
     except (TypeError, ValueError):
         months = 12
 
-    today = date.today()
-    first = date(today.year, today.month, 1)
-    # Walk back `months - 1` whole months from the current one.
-    y, m = first.year, first.month
-    for _ in range(months - 1):
-        m -= 1
-        if m == 0:
-            y, m = y - 1, 12
-    start = date(y, m, 1)
-
     with db_conn() as conn:
+        imported = latest_imported_date(conn, uid)
+        # Empty ledger: still return a zero-filled window so callers get a
+        # stable shape; anchor on today only when there is nothing to import.
+        from datetime import date as _date
+        anchor = imported or _date.today()
+        end_month = _month_key(imported) if imported else None
+        y, m = _shift_month(anchor.year, anchor.month, -(months - 1))
+        start = f"{y:04d}-{m:02d}-01"
+
         result = detect_recurring(conn, uid)
         # Every original store string of every subscription series, including
         # the merged variants — matching on the display name alone would drop
@@ -163,20 +176,56 @@ def recurring_history():
                 "SELECT substr(date, 1, 7) AS month, store, amount "
                 "FROM transactions "
                 "WHERE user_id = %s AND type = 'expense' AND date >= %s",
-                (uid, start.isoformat()),
+                (uid, start),
             ).fetchall()
             for r in rows:
                 if (r["store"] or "").strip().lower() in stores:
                     buckets[r["month"]] = buckets.get(r["month"], 0.0) + abs(float(r["amount"]))
 
-    out, y, m = [], start.year, start.month
+    out = []
+    cy, cm = y, m
     for _ in range(months):
-        key = f"{y:04d}-{m:02d}"
+        key = f"{cy:04d}-{cm:02d}"
         out.append({"month": key, "total": round(buckets.get(key, 0.0), 2)})
-        m += 1
-        if m == 13:
-            y, m = y + 1, 1
-    return jsonify({"months": out})
+        cy, cm = _shift_month(cy, cm, 1)
+    return jsonify({
+        "months": out,
+        "latest_imported_month": end_month,
+    })
+
+
+@bp.route("/api/recurring/calendar")
+def recurring_calendar():
+    """Dated recurring charges for one month. ``?month=YYYY-MM``.
+
+    Defaults to the latest imported month. Built for the upcoming calendar-style
+    Subscriptions screen; ``/api/recurring`` is unchanged for existing callers.
+    """
+    uid = current_user_id()
+    month = request.args.get("month")
+    if month is not None:
+        month = month.strip() or None
+
+    def _int_arg(name, default):
+        try:
+            return int(request.args.get(name, default))
+        except (TypeError, ValueError):
+            return default
+
+    lookback = _int_arg("lookback_months", 18)
+    min_occ = _int_arg("min_occurrences", 3)
+    if min_occ < 2:
+        return jsonify({"error": "min_occurrences must be at least 2"}), 400
+
+    with db_conn() as conn:
+        try:
+            payload = build_recurring_calendar(
+                conn, uid, month=month,
+                lookback_months=lookback, min_occurrences=min_occ,
+            )
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+    return jsonify(payload)
 
 
 _SUB_CADENCES = ("monthly", "quarterly", "yearly")
