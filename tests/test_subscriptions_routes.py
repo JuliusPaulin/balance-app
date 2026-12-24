@@ -252,7 +252,6 @@ def test_calendar_historical_month_and_prev_delta(client):
 
 def test_calendar_merges_merchant_variants_into_charges(client):
     ent = cat_id(client, "Entertainment")
-    end = date(2025, 11, 20)
     # Build a Spotify series under rotating *ref descriptors.
     y, m = 2025, 4
     for k in range(8):
