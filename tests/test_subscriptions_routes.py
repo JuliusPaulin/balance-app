@@ -9,6 +9,8 @@ with nothing calling it.
 """
 from datetime import date, timedelta
 
+import pytest
+
 from services.recurring import GROUP_BILL, GROUP_SUBSCRIPTION, signature
 from tests.helpers import cat_id
 
@@ -150,3 +152,151 @@ def test_recurring_rejects_minimum_occurrences_below_two(client):
         res = client.get(f"/api/recurring?min_occurrences={minimum}")
         assert res.status_code == 400
         assert "at least 2" in res.get_json()["error"]
+
+
+def test_recurring_exposes_import_anchor_metadata(client):
+    ent = cat_id(client, "Entertainment")
+    for k in range(8):
+        d = date(2025, 3, 1) + timedelta(days=30 * k)
+        client.post("/api/transactions", json={
+            "date": d.isoformat(), "store": "Netflix", "category_id": ent,
+            "amount": -16.0, "type": "expense"})
+    # Statement closed out through the end of the last month.
+    last = date(2025, 3, 1) + timedelta(days=30 * 7)
+    client.post("/api/transactions", json={
+        "date": f"{last.year:04d}-{last.month:02d}-28", "store": "Corner Shop",
+        "category_id": cat_id(client, "Groceries"), "amount": -5.0,
+        "type": "expense"})
+
+    data = client.get("/api/recurring").get_json()
+    assert data["latest_imported_month"] == f"{last.year:04d}-{last.month:02d}"
+    assert data["reference_date"].startswith(data["latest_imported_month"])
+    assert "summary" in data and "items" in data
+
+
+# ── Per-month calendar ──────────────────────────────────────────────────
+def _post_monthly(client, store, category_id, amount, months, day=4,
+                  end=None):
+    """Post `months` charges ending on `end` (default: last month)."""
+    end = end or (date.today().replace(day=1) - timedelta(days=1))
+    # Walk back so the last charge lands in end's month on `day`.
+    y, m = end.year, end.month
+    for k in range(months - 1, -1, -1):
+        # k=0 → oldest
+        pass
+    start_y, start_m = y, m
+    for _ in range(months - 1):
+        start_m -= 1
+        if start_m == 0:
+            start_y, start_m = start_y - 1, 12
+    cy, cm = start_y, start_m
+    for _ in range(months):
+        d = date(cy, cm, min(day, 28))
+        r = client.post("/api/transactions", json={
+            "date": d.isoformat(), "store": store, "category_id": category_id,
+            "amount": -abs(amount), "type": "expense"})
+        assert r.status_code in (200, 201), r.data
+        cm += 1
+        if cm == 13:
+            cy, cm = cy + 1, 1
+    return f"{end.year:04d}-{end.month:02d}"
+
+
+def test_calendar_defaults_to_latest_imported_month(client):
+    ent = cat_id(client, "Entertainment")
+    end = date(2025, 11, 30)
+    _post_monthly(client, "Netflix", ent, 16.0, 8, day=4, end=end)
+    # Push latest import through Nov 30 with a non-subscription row.
+    client.post("/api/transactions", json={
+        "date": "2025-11-30", "store": "Corner Shop",
+        "category_id": cat_id(client, "Groceries"), "amount": -9.0,
+        "type": "expense"})
+
+    data = client.get("/api/recurring/calendar").get_json()
+    assert data["month"] == "2025-11"
+    assert data["latest_imported_month"] == "2025-11"
+    assert data["available_months"]["min"] is not None
+    assert data["available_months"]["max"] == "2025-11"
+    assert any(c["store"] == "Netflix" for c in data["charges"])
+    assert data["summary"]["month_total"] == pytest.approx(16.0)
+    assert data["summary"]["charge_count"] == 1
+    assert data["summary"]["active_subscriptions_count"] >= 1
+    assert data["summary"]["top_category"]["name"] == "Entertainment"
+
+
+def test_calendar_historical_month_and_prev_delta(client):
+    ent = cat_id(client, "Entertainment")
+    end = date(2025, 11, 30)
+    _post_monthly(client, "Netflix", ent, 16.0, 6, day=4, end=end)
+    # October had an extra charge under a second subscription.
+    client.post("/api/transactions", json={
+        "date": "2025-10-12", "store": "Spotify", "category_id": ent,
+        "amount": -10.99, "type": "expense"})
+    for k in range(5):
+        d = date(2025, 6, 12) + timedelta(days=30 * k)
+        if d.month == 10 and d.year == 2025:
+            continue  # already posted
+        client.post("/api/transactions", json={
+            "date": d.isoformat(), "store": "Spotify", "category_id": ent,
+            "amount": -10.99, "type": "expense"})
+
+    nov = client.get("/api/recurring/calendar?month=2025-11").get_json()
+    oct_ = client.get("/api/recurring/calendar?month=2025-10").get_json()
+    assert nov["month"] == "2025-11"
+    assert oct_["month"] == "2025-10"
+    assert oct_["summary"]["month_total"] > nov["summary"]["month_total"]
+    assert nov["summary"]["prev_month_total"] == oct_["summary"]["month_total"]
+    assert nov["summary"]["delta_vs_prev_month"] == pytest.approx(
+        nov["summary"]["month_total"] - nov["summary"]["prev_month_total"])
+
+
+def test_calendar_merges_merchant_variants_into_charges(client):
+    ent = cat_id(client, "Entertainment")
+    # Build a Spotify series under rotating *ref descriptors.
+    y, m = 2025, 4
+    for k in range(8):
+        d = date(y, m, 6)
+        store = f"SPOTIFY*{k:04X}REF"
+        client.post("/api/transactions", json={
+            "date": d.isoformat(), "store": store, "category_id": ent,
+            "amount": -10.99, "type": "expense"})
+        m += 1
+        if m == 13:
+            y, m = y + 1, 1
+    client.post("/api/transactions", json={
+        "date": "2025-11-30", "store": "Corner Shop",
+        "category_id": cat_id(client, "Groceries"), "amount": -3.0,
+        "type": "expense"})
+
+    data = client.get("/api/recurring/calendar?month=2025-11").get_json()
+    spot = [c for c in data["charges"] if "spotify" in c["raw_store"].lower()]
+    assert len(spot) == 1
+    assert spot[0]["share_pct"] == pytest.approx(100.0)
+    assert spot[0]["signature"] == "spotify|monthly"
+    assert "raw_store" in spot[0] and spot[0]["raw_store"].startswith("SPOTIFY*")
+
+
+def test_calendar_empty_month(client):
+    ent = cat_id(client, "Entertainment")
+    _post_monthly(client, "Netflix", ent, 16.0, 6, day=4, end=date(2025, 11, 30))
+    data = client.get("/api/recurring/calendar?month=2024-01").get_json()
+    assert data["month"] == "2024-01"
+    assert data["charges"] == []
+    assert data["summary"]["month_total"] == 0.0
+    assert data["summary"]["charge_count"] == 0
+    assert data["summary"]["top_category"] is None
+    assert data["summary"]["daily_average"] == 0.0
+
+
+def test_calendar_rejects_bad_month(client):
+    assert client.get("/api/recurring/calendar?month=2025-13").status_code == 400
+    assert client.get("/api/recurring/calendar?month=nope").status_code == 400
+
+
+def test_history_anchors_to_latest_imported_month(client):
+    ent = cat_id(client, "Entertainment")
+    _post_monthly(client, "Netflix", ent, 16.0, 6, day=4, end=date(2025, 11, 30))
+    data = client.get("/api/recurring/history?months=6").get_json()
+    assert data["latest_imported_month"] == "2025-11"
+    assert data["months"][-1]["month"] == "2025-11"
+    assert len(data["months"]) == 6

@@ -129,15 +129,44 @@ _MERGE_RATIO = 0.84
 # Payment-processor / gateway prefixes that wrap the real merchant name. Stripped
 # before fuzzy comparison so "PAYPAL *GOOGLE YOUTUBE" lines up with "Google
 # YouTube". Order-independent; applied repeatedly until none remain.
+#
+# Apple and Amazon marketplace are NOT in this list on purpose. Stripping
+# ``apple.com/bill`` left an empty key (and ``apple.com/bill cork`` reduced to
+# the city), and stripping ``amzn mktp`` left ``fi*<ref>`` — the random
+# reference, not the merchant. Those get stable keys below instead.
 _PAYMENT_PREFIXES = (
     "paypal *", "paypal*", "paypal ",
     "google *", "google*",
     "chf*", "chf *",
     "klarna*", "klarna *", "klarna ",
     "sumup *", "sumup*", "sq *", "sq*", "izettle *", "izettle*",
-    "apl*", "apple.com/bill", "apple.com",
-    "amzn mktp", "amazon *", "amazon*",
+    "apl*",
 )
+
+# Trailing city / country tokens bank statements append after a billing
+# descriptor (``APPLE.COM/BILL CORK``). Dropped only after a known descriptor
+# stem, so a real merchant named after a city is not emptied.
+_TRAILING_PLACE_TOKENS = frozenset({
+    "cork", "dublin", "london", "helsinki", "oulu", "tampere", "turku",
+    "stockholm", "oslo", "copenhagen", "amsterdam", "berlin", "paris",
+    "fi", "se", "no", "dk", "de", "fr", "gb", "uk", "ie", "nl", "us", "eu",
+})
+
+# Yearly series need only two charges ~a year apart when the amount is tight —
+# the default min_occurrences=3 can never fire inside an 18-month lookback.
+_YEARLY_MIN_OCCURRENCES = 2
+_YEARLY_AMOUNT_COV = 0.05
+# How far two amounts may differ and still count as one price point when
+# splitting a shared billing descriptor into separate series.
+_AMOUNT_CLUSTER_REL = 0.05
+_AMOUNT_CLUSTER_ABS = 0.05
+# Two amount modes under one merchant only split when they differ by this much;
+# otherwise a variable utility (60/70/80) stays one series.
+_AMOUNT_MODE_SEP = 0.12
+# Always fetch at least this many months so two yearly charges near the edge of
+# the window are not cut off. The caller's lookback still applies to monthly
+# analysis; this only widens the SQL window.
+_YEARLY_LOOKBACK_MONTHS = 26
 
 
 def _normalize_store(store: str) -> str:
@@ -149,9 +178,24 @@ def _merge_key(norm: str) -> str:
     variants of the same service line up for fuzzy comparison.
 
     Removes known processor prefixes, drops a trailing geo/branch suffix (e.g.
-    "ouraring, oulu, fi" -> "ouraring"), and collapses non-alphanumerics.
+    "ouraring, oulu, fi" -> "ouraring"), strips ``MERCHANT*<ref>`` payment
+    references, and collapses non-alphanumerics.
+
+    Apple App Store billing (``apple.com/bill``, with or without a trailing
+    city) collapses to a stable ``apple``. Amazon Marketplace
+    (``amzn mktp fi*<ref>``) collapses to ``amznmktp``. Without those special
+    cases the descriptor either empties or becomes the random reference.
     """
     s = norm
+    if s.startswith("apple.com/bill") or s.startswith("apple.com"):
+        return "apple"
+    if s.startswith("amzn mktp") or s.startswith("amznmktp"):
+        return "amznmktp"
+    if s.startswith("amazon mktp") or s.startswith("amazon.com") or s.startswith("amazon "):
+        return "amznmktp"
+    if s == "amazon" or s.startswith("amazon*"):
+        return "amznmktp"
+
     # Repeatedly peel known payment prefixes (e.g. "paypal *google*...").
     changed = True
     while changed:
@@ -162,6 +206,18 @@ def _merge_key(norm: str) -> str:
                 changed = True
     # Drop a trailing ", city, country"-style location suffix.
     s = s.split(",", 1)[0].strip()
+    # ``SPOTIFY*<ref>`` / ``NETFLIX*<ref>``: the star-separated token is a
+    # payment reference, not part of the merchant. Keep the left side.
+    if "*" in s:
+        left, _right = s.split("*", 1)
+        left = left.strip()
+        if left:
+            s = left
+    # Trailing place noise after a billing stem ("… bill cork").
+    parts = s.split()
+    while len(parts) > 1 and parts[-1] in _TRAILING_PLACE_TOKENS:
+        parts.pop()
+    s = " ".join(parts)
     # Collapse to alphanumerics only (kills "*", "-", spaces, "fi" separators).
     s = re.sub(r"[^a-z0-9]+", "", s)
     return s
@@ -356,6 +412,44 @@ def _parse_date(value: str):
         return None
 
 
+def _month_key(d: date) -> str:
+    return f"{d.year:04d}-{d.month:02d}"
+
+
+def _shift_month(year: int, month: int, delta: int) -> tuple[int, int]:
+    """Shift a calendar month by ``delta`` months (may be negative)."""
+    idx = year * 12 + (month - 1) + delta
+    return idx // 12, idx % 12 + 1
+
+
+def latest_imported_date(conn, user_id) -> date | None:
+    """Newest transaction date for ``user_id``, or ``None`` if the ledger is empty.
+
+    Status, lookback and the calendar default month all anchor here rather than
+    ``date.today()``: Julius imports a whole prior month at once, so "today" in
+    December against November data would mark every live series overdue.
+    """
+    row = conn.execute(
+        "SELECT MAX(date) AS d FROM transactions WHERE user_id = %s",
+        (user_id,),
+    ).fetchone()
+    if not row or not row["d"]:
+        return None
+    return _parse_date(row["d"])
+
+
+def imported_month_bounds(conn, user_id) -> tuple[str | None, str | None]:
+    """``(min_month, max_month)`` as ``YYYY-MM``, or ``(None, None)`` if empty."""
+    row = conn.execute(
+        "SELECT MIN(substr(date, 1, 7)) AS lo, MAX(substr(date, 1, 7)) AS hi "
+        "FROM transactions WHERE user_id = %s",
+        (user_id,),
+    ).fetchone()
+    if not row or not row["lo"]:
+        return None, None
+    return row["lo"], row["hi"]
+
+
 def _classify_cadence(median_gap: float):
     """Return (label, ideal_interval_days) for the closest bucket, else (None, None)."""
     for label, ideal, low, high in CADENCES:
@@ -374,13 +468,217 @@ def _cov(values) -> float:
     return statistics.pstdev(values) / abs(mean)
 
 
-def signature(store: str, cadence: str) -> str:
+def _signature_stem(store: str) -> str:
+    """Merchant stem used inside :func:`signature`.
+
+    Strips ``MERCHANT*<ref>`` payment references and collapses Apple / Amazon
+    marketplace descriptors onto one stem so a dismissal survives the next
+    month's random reference — without rewriting unrelated store strings (that
+    would invalidate existing ``recurring_dismissed`` rows).
+    """
+    norm = _normalize_store(store)
+    key = _merge_key(norm)
+    if key == "apple":
+        return "apple.com/bill"
+    if key == "amznmktp":
+        return "amzn mktp"
+    if "*" in norm:
+        left = norm.split("*", 1)[0].strip()
+        if left:
+            return left
+    return norm
+
+
+def signature(store: str, cadence: str, amount: float | None = None) -> str:
     """Stable identifier for a detected series, used for dismiss persistence.
 
-    Normalized merchant + cadence. Kept deliberately coarse (cadence, not exact
+    Merchant stem + cadence. Kept deliberately coarse (cadence, not exact
     amount/date) so a dismissal survives the next month's new charge.
+
+    When one billing descriptor carries two distinct steady subscriptions
+    (``APPLE.COM/BILL`` at 2.99 and 10.99), ``amount`` is appended so each
+    series has its own signature. Single-amount series keep the old
+    ``store|cadence`` form — existing dismissals and overrides still match.
     """
-    return f"{_normalize_store(store)}|{cadence}"
+    base = f"{_signature_stem(store)}|{cadence}"
+    if amount is None:
+        return base
+    return f"{base}|{amount:.2f}"
+
+
+def _cluster_amounts(events: list) -> list:
+    """Group ``(date, amount)`` events whose amounts sit within a tight band."""
+    if not events:
+        return []
+    ordered = sorted(events, key=lambda e: e[1])
+    clusters: list[list] = []
+    for d, a in ordered:
+        placed = False
+        for cluster in clusters:
+            ref = statistics.median(x[1] for x in cluster)
+            if abs(a - ref) <= max(_AMOUNT_CLUSTER_ABS, _AMOUNT_CLUSTER_REL * ref):
+                cluster.append((d, a))
+                placed = True
+                break
+        if not placed:
+            clusters.append([(d, a)])
+    return clusters
+
+
+def _split_amount_modes(events: list, min_occurrences: int) -> list:
+    """Split one merchant's events into separate series when amounts form modes.
+
+    ``APPLE.COM/BILL`` often carries two App Store subscriptions at different
+    fixed prices. Merged as one series they fail the amount-stability gate and
+    vanish. Well-separated amount modes each with enough charges become their
+    own series; a variable utility whose amounts drift continuously stays one.
+    """
+    clusters = _cluster_amounts(events)
+    if len(clusters) < 2:
+        return [events]
+
+    significant = [c for c in clusters if len(c) >= min_occurrences]
+    # Yearly candidates may only have two charges; allow that floor when the
+    # caller already lowered min_occurrences for them.
+    if len(significant) < 2:
+        return [events]
+
+    medians = sorted(statistics.median(a for _, a in c) for c in significant)
+    separated = all(
+        (medians[i + 1] - medians[i]) / medians[i] >= _AMOUNT_MODE_SEP
+        for i in range(len(medians) - 1)
+        if medians[i] > 0
+    )
+    if not separated:
+        return [events]
+
+    # Keep leftover sparse amounts out of every mode — they are noise, not a
+    # third subscription.
+    return significant
+
+
+def _analyse_series(events, g, today, min_occurrences, dismissed, overrides,
+                    amount_tag: float | None = None):
+    """Turn one group's ``(date, amount)`` events into a recurring item, or None."""
+    events = sorted(events)
+    if len(events) < min(_YEARLY_MIN_OCCURRENCES, min_occurrences):
+        return None
+
+    dates = [d for d, _ in events]
+    amounts = [a for _, a in events]
+    gaps = [(dates[i] - dates[i - 1]).days for i in range(1, len(dates))]
+    gaps = [gp for gp in gaps if gp > 0]
+    if not gaps:
+        return None
+
+    median_gap = statistics.median(gaps)
+    cadence, ideal = _classify_cadence(median_gap)
+
+    # Yearly with only two charges: default min_occurrences=3 can never see a
+    # yearly series inside an 18-month lookback. Accept exactly when the gap is
+    # yearly and the two amounts agree tightly — a one-off pair at different
+    # prices stays out.
+    yearly_relaxed = False
+    if cadence == "yearly" and len(dates) >= _YEARLY_MIN_OCCURRENCES:
+        if len(dates) < min_occurrences or len(gaps) < min_occurrences - 1:
+            if _cov(amounts) <= _YEARLY_AMOUNT_COV:
+                yearly_relaxed = True
+            else:
+                return None
+    elif cadence is None:
+        return None
+    elif len(dates) < min_occurrences or len(gaps) < min_occurrences - 1:
+        return None
+
+    if cadence is None:
+        return None
+
+    amount_cov = _cov(amounts)
+    if amount_cov > _MAX_AMOUNT_COV:
+        return None
+
+    span_days = (dates[-1] - dates[0]).days
+    expected = span_days / median_gap + 1 if median_gap else len(dates)
+    if len(dates) > expected * _FREQ_SLACK:
+        return None
+
+    gap_score = max(0.0, 1.0 - _cov(gaps))
+    amt_score = max(0.0, 1.0 - amount_cov)
+    confidence = round(0.7 * gap_score + 0.3 * amt_score, 2)
+    # Two-point yearly has no gap CoV to speak of; amount agreement carries it.
+    if yearly_relaxed and confidence < _MIN_CONFIDENCE:
+        confidence = round(max(confidence, 0.55 + 0.4 * amt_score), 2)
+    if confidence < _MIN_CONFIDENCE:
+        return None
+
+    interval = int(round(median_gap))
+    avg_amount = round(statistics.fmean(amounts), 2)
+    last_amount = round(amounts[-1], 2)
+    last_date = dates[-1]
+    next_date = last_date + timedelta(days=interval)
+    days_to_next = (next_date - today).days
+
+    if len(amounts) >= 2:
+        baseline = statistics.median(amounts[:-1])
+        baseline_stable = _cov(amounts[:-1]) <= _STABLE_COV
+    else:
+        baseline = amounts[0]
+        baseline_stable = True
+    price_changed = (baseline_stable and baseline
+                     and abs(last_amount - baseline) / baseline > _PRICE_CHANGE_PCT)
+    prev_amount = round(baseline, 2) if price_changed else None
+    price_change_pct = (round((last_amount - baseline) / baseline * 100, 1)
+                        if price_changed else None)
+
+    missed = 0
+    if days_to_next < -_OVERDUE_GRACE.get(cadence, _DUE_SOON_DAYS):
+        missed = 1 + (-days_to_next) // interval
+        status = "stopped" if missed >= _STOPPED_MISSED_CYCLES else "overdue"
+    elif price_changed:
+        status = "price_changed"
+    elif 0 <= days_to_next <= _DUE_SOON_DAYS:
+        status = "due_soon"
+    else:
+        status = "active"
+
+    category = (Counter(g["categories"]).most_common(1)[0][0]
+                if g["categories"] else None)
+    display = g["stores"].most_common(1)[0][0]
+    sig = signature(display, cadence, amount_tag)
+    if sig in dismissed:
+        return None
+
+    group = overrides.get(sig) or classify_group(category, g["type"])
+    is_transfer = group == GROUP_TRANSFER
+    moved = sig in overrides
+
+    return {
+        "store": display,
+        "type": g["type"],
+        "group": group,
+        "moved": moved,
+        "stores": sorted(g["stores"]),
+        "prev_amount": prev_amount,
+        "price_change_pct": price_change_pct,
+        "price_changed_on": last_date.isoformat() if price_changed else None,
+        "category": category,
+        "cadence": cadence,
+        "interval_days": interval,
+        "occurrences": len(dates),
+        "avg_amount": avg_amount,
+        "last_amount": last_amount,
+        "last_date": last_date.isoformat(),
+        "next_date": next_date.isoformat(),
+        "monthly_cost": round(avg_amount * (30.4 / interval), 2),
+        "annual_cost": round(avg_amount * (365.0 / interval), 2),
+        "status": status,
+        "missed_cycles": missed,
+        "confidence": confidence,
+        "signature": sig,
+        "is_transfer": is_transfer,
+        "is_manual": False,
+        "manual_id": None,
+    }
 
 
 def detect_recurring(conn, user_id, lookback_months: int = 18,
@@ -390,19 +688,36 @@ def detect_recurring(conn, user_id, lookback_months: int = 18,
                      overrides: dict | None = None) -> dict:
     """Detect recurring transaction series for ``user_id``.
 
-    ``conn`` is an open psycopg connection yielding ``dict_row`` rows.
+    ``conn`` is an open connection yielding dict rows.
     ``dismissed`` is an optional set of signatures (see :func:`signature`) to
     exclude; if ``None``, the ``recurring_dismissed`` table is queried for this
     user.
 
-    Returns ``{"summary": {...}, "items": [...]}`` sorted by monthly cost desc.
-    Each item carries a ``signature`` and an ``is_transfer`` flag. Transfer /
-    investment series are detected but excluded from the summary expense total.
+    Status and lookback anchor to the newest transaction date when ``today`` is
+    omitted (falling back to ``date.today()`` only on an empty ledger), so a
+    monthly bank import ending last month is not read as every series overdue.
+
+    Returns ``{"summary", "items", "latest_imported_month", "reference_date"}``
+    sorted by monthly cost desc. Transfer / investment series are detected but
+    excluded from the summary expense total.
     """
     if min_occurrences < 2:
         raise ValueError("min_occurrences must be at least 2")
-    today = today or date.today()
-    cutoff = today - timedelta(days=int(lookback_months * 30.4))
+
+    imported = latest_imported_date(conn, user_id)
+    latest_month = _month_key(imported) if imported else None
+    # Anchor status to the data, not the wall clock — unless the caller pinned
+    # a date (tests do).
+    if today is None:
+        today = imported or date.today()
+    reference_date = today.isoformat()
+
+    # Widen the SQL window enough for two yearly charges; the monthly gates
+    # still use the caller's lookback via the events that fall inside it, and
+    # yearly candidates may reach further back inside the same fetch.
+    query_months = max(lookback_months, _YEARLY_LOOKBACK_MONTHS)
+    cutoff = today - timedelta(days=int(query_months * 30.4))
+    monthly_cutoff = today - timedelta(days=int(lookback_months * 30.4))
 
     if dismissed is None:
         dismissed = _load_dismissed(conn, user_id)
@@ -451,120 +766,47 @@ def detect_recurring(conn, user_id, lookback_months: int = 18,
 
     items = []
     for g in merged_groups:
-        events = sorted(g["events"])  # by date
-        if len(events) < min_occurrences:
-            continue
-        dates = [d for d, _ in events]
-        amounts = [a for _, a in events]
+        # Prefer events inside the caller's lookback for monthly/quarterly; keep
+        # the wider window available so a yearly pair near the edge still sees
+        # both charges.
+        all_events = sorted(g["events"])
+        recent_events = [e for e in all_events if e[0] >= monthly_cutoff]
+        base_events = recent_events if len(recent_events) >= min_occurrences else all_events
 
-        gaps = [(dates[i] - dates[i - 1]).days for i in range(1, len(dates))]
-        gaps = [gp for gp in gaps if gp > 0]  # drop same-day duplicates
-        if not gaps or len(gaps) < min_occurrences - 1:
-            continue
-
-        median_gap = statistics.median(gaps)
-        cadence, ideal = _classify_cadence(median_gap)
-        if cadence is None:
-            continue
-
-        # Amount-stability gate: subscriptions/bills hold a roughly stable amount;
-        # a merchant with wildly varying spend (restaurants, going out) is not one.
-        amount_cov = _cov(amounts)
-        if amount_cov > _MAX_AMOUNT_COV:
-            continue
-
-        # Frequency gate: a once-per-interval series fires about span/interval
-        # times. Frequent shopping (groceries) fires far more often — reject it.
-        span_days = (dates[-1] - dates[0]).days
-        expected = span_days / median_gap + 1
-        if len(dates) > expected * _FREQ_SLACK:
+        # Try the merchant as one series first. Only when that fails do we split
+        # by amount mode — otherwise a variable utility (60/70/80) is carved
+        # into useless fragments, while APPLE.COM/BILL at 2.99 + 10.99 still
+        # splits after the combined CoV rejects it.
+        combined = _analyse_series(
+            base_events, g, today, min_occurrences, dismissed, overrides,
+        )
+        if combined is None and base_events is not all_events:
+            combined = _analyse_series(
+                all_events, g, today, min_occurrences, dismissed, overrides,
+            )
+        if combined is not None:
+            items.append(combined)
             continue
 
-        # Confidence: 70% gap regularity, 30% amount stability.
-        gap_score = max(0.0, 1.0 - _cov(gaps))
-        amt_score = max(0.0, 1.0 - amount_cov)
-        confidence = round(0.7 * gap_score + 0.3 * amt_score, 2)
-        if confidence < _MIN_CONFIDENCE:
-            continue
-
-        interval = int(round(median_gap))
-        avg_amount = round(statistics.fmean(amounts), 2)
-        last_amount = round(amounts[-1], 2)
-        last_date = dates[-1]
-        next_date = last_date + timedelta(days=interval)
-        days_to_next = (next_date - today).days
-
-        # Price change only for series that are otherwise amount-stable, compared
-        # against the typical (median) of the prior charges — not last-vs-previous.
-        baseline = statistics.median(amounts[:-1])
-        baseline_stable = _cov(amounts[:-1]) <= _STABLE_COV
-        price_changed = (baseline_stable and baseline
-                         and abs(last_amount - baseline) / baseline > _PRICE_CHANGE_PCT)
-        # Carry the old price out with the flag. "Price up" is a badge that
-        # tells you something changed and refuses to say what, which leaves the
-        # one thing worth knowing — 10 EUR to 13 EUR, and when — off the screen.
-        prev_amount = round(baseline, 2) if price_changed else None
-        price_change_pct = (round((last_amount - baseline) / baseline * 100, 1)
-                            if price_changed else None)
-
-        # Overdue outranks a price change: if the charge never arrived, that the
-        # last one cost more is stale news. A forgotten or cancelled service.
-        missed = 0
-        if days_to_next < -_OVERDUE_GRACE.get(cadence, _DUE_SOON_DAYS):
-            missed = 1 + (-days_to_next) // interval
-            status = "stopped" if missed >= _STOPPED_MISSED_CYCLES else "overdue"
-        elif price_changed:
-            status = "price_changed"
-        elif 0 <= days_to_next <= _DUE_SOON_DAYS:
-            status = "due_soon"
-        else:
-            status = "active"
-
-        category = (Counter(g["categories"]).most_common(1)[0][0]
-                    if g["categories"] else None)
-
-        # Display name: the most frequent original store string in the merged
-        # group (so the cleanest/most-common variant is shown).
-        display = g["stores"].most_common(1)[0][0]
-        sig = signature(display, cadence)
-        if sig in dismissed:
-            continue
-
-        group = overrides.get(sig) or classify_group(category, g["type"])
-        is_transfer = group == GROUP_TRANSFER
-        moved = sig in overrides
-
-        items.append({
-            "store": display,
-            "type": g["type"],
-            "group": group,
-            "moved": moved,
-            # Every original store string this series was merged from. The
-            # history endpoint sums the real transactions behind a series, and
-            # matching on the display name alone would miss the variants that
-            # merging exists to gather up.
-            "stores": sorted(g["stores"]),
-            "prev_amount": prev_amount,
-            "price_change_pct": price_change_pct,
-            "price_changed_on": last_date.isoformat() if price_changed else None,
-            "category": category,
-            "cadence": cadence,
-            "interval_days": interval,
-            "occurrences": len(dates),
-            "avg_amount": avg_amount,
-            "last_amount": last_amount,
-            "last_date": last_date.isoformat(),
-            "next_date": next_date.isoformat(),
-            "monthly_cost": round(avg_amount * (30.4 / interval), 2),
-            "annual_cost": round(avg_amount * (365.0 / interval), 2),
-            "status": status,
-            "missed_cycles": missed,
-            "confidence": confidence,
-            "signature": sig,
-            "is_transfer": is_transfer,
-            "is_manual": False,
-            "manual_id": None,
-        })
+        for events_pool in (base_events, all_events):
+            event_sets = _split_amount_modes(
+                events_pool, min(_YEARLY_MIN_OCCURRENCES, min_occurrences)
+                if events_pool is all_events else min_occurrences,
+            )
+            if len(event_sets) < 2:
+                continue
+            found = False
+            for events in event_sets:
+                amount_tag = round(statistics.median(a for _, a in events), 2)
+                item = _analyse_series(
+                    events, g, today, min_occurrences, dismissed, overrides,
+                    amount_tag=amount_tag,
+                )
+                if item is not None:
+                    items.append(item)
+                    found = True
+            if found:
+                break
 
     # Fold in user-added (manual) subscriptions — ones detection missed.
     items.extend(_load_manual(conn, user_id, overrides))
@@ -609,7 +851,181 @@ def detect_recurring(conn, user_id, lookback_months: int = 18,
         "ended_count": sum(1 for i in items if i["status"] == "stopped"),
         "groups": groups,
     }
-    return {"summary": summary, "items": items}
+    return {
+        "summary": summary,
+        "items": items,
+        "latest_imported_month": latest_month,
+        "reference_date": reference_date,
+    }
+
+
+def build_recurring_calendar(conn, user_id, month: str | None = None,
+                             lookback_months: int = 18,
+                             min_occurrences: int = 3) -> dict:
+    """Dated recurring charges for one calendar month, plus month-level summary.
+
+    ``month`` is ``YYYY-MM`` and defaults to ``latest_imported_month``. Charges
+    are the real transactions behind each detected subscription-group series
+    (every merged store variant), so the calendar and the history chart agree.
+    """
+    result = detect_recurring(conn, user_id, lookback_months=lookback_months,
+                              min_occurrences=min_occurrences)
+    latest_month = result.get("latest_imported_month")
+    lo, hi = imported_month_bounds(conn, user_id)
+
+    if month is None:
+        month = latest_month
+    if month is None:
+        # Empty ledger — nothing to show, but the shape stays stable.
+        return {
+            "month": None,
+            "latest_imported_month": None,
+            "available_months": {"min": None, "max": None},
+            "charges": [],
+            "summary": {
+                "month_total": 0.0,
+                "prev_month_total": 0.0,
+                "delta_vs_prev_month": 0.0,
+                "charge_count": 0,
+                "active_subscriptions_count": 0,
+                "annualized_total": 0.0,
+                "daily_average": 0.0,
+                "top_category": None,
+            },
+        }
+
+    try:
+        year_i, month_i = int(month[:4]), int(month[5:7])
+        if not (1 <= month_i <= 12) or month != f"{year_i:04d}-{month_i:02d}":
+            raise ValueError
+    except (TypeError, ValueError):
+        raise ValueError("month must be YYYY-MM") from None
+
+    prev_y, prev_m = _shift_month(year_i, month_i, -1)
+    prev_month = f"{prev_y:04d}-{prev_m:02d}"
+
+    # Map every original store string of every subscription series onto the
+    # series metadata. One descriptor can own several amount-split series, so
+    # the value is a list; a charge is matched to the closest avg_amount.
+    # Matching on the display name alone would drop the variants merging exists
+    # to join.
+    series_by_store: dict[str, list] = {}
+    for item in result["items"]:
+        if item["group"] != GROUP_SUBSCRIPTION or item["type"] != "expense":
+            continue
+        for store in (item.get("stores") or [item["store"]]):
+            series_by_store.setdefault((store or "").strip().lower(), []).append(item)
+
+    def _match_series(store_key: str, amount: float):
+        candidates = series_by_store.get(store_key) or []
+        if not candidates:
+            return None
+        if len(candidates) == 1:
+            return candidates[0]
+        return min(candidates, key=lambda i: abs(float(i["avg_amount"]) - amount))
+
+    # Exclusive end = first day of next month.
+    next_y, next_m = _shift_month(year_i, month_i, 1)
+    month_end = f"{next_y:04d}-{next_m:02d}-01"
+    prev_start = f"{prev_month}-01"
+
+    charges = []
+    prev_total = 0.0
+    if series_by_store:
+        rows = conn.execute(
+            "SELECT date, store, amount, category_id FROM transactions "
+            "WHERE user_id = %s AND type = 'expense' "
+            "AND date >= %s AND date < %s "
+            "ORDER BY date, amount DESC",
+            (user_id, prev_start, month_end),
+        ).fetchall()
+        # Category names for the month's charges (one lookup).
+        cat_ids = {r["category_id"] for r in rows if r["category_id"]}
+        cat_names = {}
+        if cat_ids:
+            # SQLite/psycopg bridge: build an IN list safely from known ints.
+            placeholders = ", ".join(["%s"] * len(cat_ids))
+            for crow in conn.execute(
+                f"SELECT id, name FROM categories WHERE id IN ({placeholders})",
+                tuple(cat_ids),
+            ).fetchall():
+                cat_names[crow["id"]] = crow["name"]
+
+        for r in rows:
+            raw = r["store"] or ""
+            key = raw.strip().lower()
+            amt = abs(float(r["amount"]))
+            item = _match_series(key, amt)
+            if item is None:
+                continue
+            d = _parse_date(r["date"])
+            if d is None:
+                continue
+            row_month = _month_key(d)
+            if row_month == prev_month:
+                prev_total += amt
+                continue
+            if row_month != month:
+                continue
+            cat = item.get("category") or cat_names.get(r["category_id"])
+            charges.append({
+                "date": d.isoformat(),
+                "day": d.day,
+                "store": item["store"],
+                "raw_store": raw,
+                "amount": round(amt, 2),
+                "category": cat,
+                "group": item["group"],
+                "cadence": item["cadence"],
+                "signature": item["signature"],
+                "annual_cost": item["annual_cost"],
+            })
+
+    month_total = round(sum(c["amount"] for c in charges), 2)
+    prev_total = round(prev_total, 2)
+    for c in charges:
+        c["share_pct"] = (round(c["amount"] / month_total * 100, 1)
+                          if month_total else 0.0)
+
+    # Days in the requested month (calendar month, not "days with data").
+    if month_i == 12:
+        days_in_month = 31
+    else:
+        days_in_month = (date(year_i, month_i + 1, 1) - date(year_i, month_i, 1)).days
+
+    cat_totals: Counter = Counter()
+    cat_counts: Counter = Counter()
+    for c in charges:
+        name = c.get("category") or "Other"
+        cat_totals[name] += c["amount"]
+        cat_counts[name] += 1
+    top_category = None
+    if cat_totals:
+        top_name, top_amt = cat_totals.most_common(1)[0]
+        top_category = {
+            "name": top_name,
+            "amount": round(top_amt, 2),
+            "share_pct": round(top_amt / month_total * 100, 1) if month_total else 0.0,
+            "count": cat_counts[top_name],
+        }
+
+    active = result["summary"]["active_count"]
+    return {
+        "month": month,
+        "latest_imported_month": latest_month,
+        "available_months": {"min": lo, "max": hi},
+        "charges": charges,
+        "summary": {
+            "month_total": month_total,
+            "prev_month_total": prev_total,
+            "delta_vs_prev_month": round(month_total - prev_total, 2),
+            "charge_count": len(charges),
+            "active_subscriptions_count": active,
+            "annualized_total": result["summary"]["annual_total"],
+            "daily_average": round(month_total / days_in_month, 2) if days_in_month else 0.0,
+            "top_category": top_category,
+        },
+    }
 
 
 if __name__ == "__main__":  # manual smoke run against the live DB

@@ -13,6 +13,8 @@ Run: python3 -m pytest test_recurring.py
 """
 from datetime import date, timedelta
 
+import pytest
+
 from services.recurring import detect_recurring, signature
 
 TODAY = date(2026, 5, 1)
@@ -305,3 +307,175 @@ def test_dismissed_signature_filtered(user_conn):
     # Explicit dismissed-set argument should also filter.
     res3 = detect_recurring(conn, uid, today=TODAY, dismissed={sig})
     assert _by_store(res3, "Spotify") is None
+
+
+# ── Batch-import anchoring ──────────────────────────────────────────────
+def test_status_anchors_to_latest_imported_not_wall_clock(user_conn):
+    """Monthly bank import through Nov must not look overdue on Dec 24.
+
+    Julius imports the previous month in one go. Anchoring status to
+    ``date.today()`` marked every live series overdue/stopped the moment the
+    calendar crossed into the next month.
+    """
+    conn, uid = user_conn
+    cats = _cats(conn, uid)
+    # Eleven monthly charges on the 5th, Jan–Nov 2025. Last charge ≈ 2025-11-01.
+    _add_series(conn, uid, "Netflix", cats["Entertainment"], 15.99,
+                date(2025, 1, 5), 11, 30)
+    # Unrelated row that marks the statement as imported through Nov 30.
+    conn.execute(
+        "INSERT INTO transactions "
+        "(user_id, date, store, category_id, amount, type) "
+        "VALUES (%s, %s, %s, %s, %s, %s)",
+        (uid, "2025-11-30", "Corner Shop", cats["Groceries"], -12.0, "expense"),
+    )
+
+    res = detect_recurring(conn, uid)  # no today= → anchor on latest import
+    assert res["latest_imported_month"] == "2025-11"
+    assert res["reference_date"] == "2025-11-30"
+    item = _by_store(res, "Netflix")
+    assert item is not None
+    assert item["status"] in ("active", "due_soon"), item["status"]
+
+    # Same ledger judged on a December wall-clock date looks late — that is
+    # the failure mode this anchor exists to prevent.
+    late = detect_recurring(conn, uid, today=date(2025, 12, 24))
+    assert _by_store(late, "Netflix")["status"] in ("overdue", "stopped")
+
+
+def test_empty_ledger_falls_back_to_today_for_reference(user_conn):
+    conn, uid = user_conn
+    res = detect_recurring(conn, uid)
+    assert res["latest_imported_month"] is None
+    assert res["reference_date"] == date.today().isoformat()
+    assert res["items"] == []
+
+
+# ── Yearly detection ────────────────────────────────────────────────────
+def test_yearly_subscription_detected_with_default_params(user_conn):
+    """Two charges ~365 days apart must clear the default 18-mo / 3-occ call."""
+    conn, uid = user_conn
+    cats = _cats(conn, uid)
+    for d in (date(2024, 6, 12), date(2025, 6, 10)):
+        conn.execute(
+            "INSERT INTO transactions "
+            "(user_id, date, store, category_id, amount, type) "
+            "VALUES (%s, %s, %s, %s, %s, %s)",
+            (uid, d.isoformat(), "AnnualSoft", cats["Entertainment"],
+             -89.0, "expense"),
+        )
+    res = detect_recurring(conn, uid, today=date(2025, 6, 20))
+    item = _by_store(res, "AnnualSoft")
+    assert item is not None
+    assert item["cadence"] == "yearly"
+    assert item["occurrences"] == 2
+    assert item["status"] in ("active", "due_soon")
+
+
+def test_yearly_rejects_one_off_pair_with_different_amounts(user_conn):
+    conn, uid = user_conn
+    cats = _cats(conn, uid)
+    for d, amt in ((date(2024, 6, 12), 89.0), (date(2025, 6, 10), 199.0)):
+        conn.execute(
+            "INSERT INTO transactions "
+            "(user_id, date, store, category_id, amount, type) "
+            "VALUES (%s, %s, %s, %s, %s, %s)",
+            (uid, d.isoformat(), "OneOffPair", cats["Entertainment"],
+             -amt, "expense"),
+        )
+    res = detect_recurring(conn, uid, today=date(2025, 6, 20))
+    assert _by_store(res, "OneOffPair") is None
+
+
+# ── Merchant normalisation ──────────────────────────────────────────────
+def test_spotify_star_ref_variants_merge(user_conn):
+    conn, uid = user_conn
+    cats = _cats(conn, uid)
+    start = date(2025, 6, 3)
+    refs = ["SPOTIFY*AB12CD34", "SPOTIFY*XY99ZZ88", "SPOTIFY*QQ11WW22"]
+    for k in range(9):
+        conn.execute(
+            "INSERT INTO transactions "
+            "(user_id, date, store, category_id, amount, type) "
+            "VALUES (%s, %s, %s, %s, %s, %s)",
+            (uid, (start + timedelta(days=30 * k)).isoformat(),
+             refs[k % 3], cats["Entertainment"], -10.99, "expense"),
+        )
+    res = detect_recurring(conn, uid, today=TODAY)
+    spot = [i for i in res["items"] if "spotify" in i["store"].lower()]
+    assert len(spot) == 1, f"expected one Spotify series, got {spot}"
+    assert spot[0]["occurrences"] == 9
+    assert spot[0]["signature"] == signature("SPOTIFY*AB12CD34", "monthly")
+    assert spot[0]["signature"] == "spotify|monthly"
+
+
+def test_apple_bill_keeps_stable_key_across_city_noise(user_conn):
+    conn, uid = user_conn
+    cats = _cats(conn, uid)
+    start = date(2025, 6, 8)
+    variants = ["APPLE.COM/BILL", "APPLE.COM/BILL CORK", "APPLE.COM/BILL HELSINKI"]
+    for k in range(9):
+        conn.execute(
+            "INSERT INTO transactions "
+            "(user_id, date, store, category_id, amount, type) "
+            "VALUES (%s, %s, %s, %s, %s, %s)",
+            (uid, (start + timedelta(days=30 * k)).isoformat(),
+             variants[k % 3], cats["Entertainment"], -2.99, "expense"),
+        )
+    res = detect_recurring(conn, uid, today=TODAY)
+    apple = [i for i in res["items"] if "apple" in i["store"].lower()]
+    assert len(apple) == 1
+    assert apple[0]["occurrences"] == 9
+    assert apple[0]["signature"] == "apple.com/bill|monthly"
+
+
+def test_amzn_mktp_ref_variants_merge(user_conn):
+    conn, uid = user_conn
+    cats = _cats(conn, uid)
+    start = date(2025, 6, 2)
+    for k in range(9):
+        ref = f"AMZN Mktp FI*{k:06X}ABC"
+        conn.execute(
+            "INSERT INTO transactions "
+            "(user_id, date, store, category_id, amount, type) "
+            "VALUES (%s, %s, %s, %s, %s, %s)",
+            (uid, (start + timedelta(days=30 * k)).isoformat(),
+             ref, cats["Entertainment"], -4.99, "expense"),
+        )
+    res = detect_recurring(conn, uid, today=TODAY)
+    amzn = [i for i in res["items"] if "amzn" in i["store"].lower()
+            or "amazon" in i["store"].lower()]
+    assert len(amzn) == 1
+    assert amzn[0]["occurrences"] == 9
+    assert amzn[0]["signature"] == "amzn mktp|monthly"
+
+
+def test_apple_bill_splits_two_steady_subscription_amounts(user_conn):
+    """One descriptor, two App Store prices → two series, not one rejection."""
+    conn, uid = user_conn
+    cats = _cats(conn, uid)
+    start = date(2025, 6, 8)
+    for k in range(10):
+        day = start + timedelta(days=30 * k)
+        for store, amt in (("APPLE.COM/BILL", 2.99),
+                           ("APPLE.COM/BILL CORK", 10.99)):
+            conn.execute(
+                "INSERT INTO transactions "
+                "(user_id, date, store, category_id, amount, type) "
+                "VALUES (%s, %s, %s, %s, %s, %s)",
+                (uid, day.isoformat(), store, cats["Entertainment"],
+                 -amt, "expense"),
+            )
+    res = detect_recurring(conn, uid, today=TODAY)
+    apple = [i for i in res["items"] if "apple" in i["store"].lower()]
+    assert len(apple) == 2, f"expected two Apple series, got {apple}"
+    amounts = sorted(i["avg_amount"] for i in apple)
+    assert amounts[0] == pytest.approx(2.99, abs=0.05)
+    assert amounts[1] == pytest.approx(10.99, abs=0.05)
+    sigs = {i["signature"] for i in apple}
+    assert "apple.com/bill|monthly|2.99" in sigs
+    assert "apple.com/bill|monthly|10.99" in sigs
+    # A pre-split dismissal of the un-tagged stem must not silently hide both;
+    # each amount series has its own signature. Old stem dismissals stay valid
+    # for single-amount Apple series (covered above).
+    assert all("|" in s for s in sigs)
