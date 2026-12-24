@@ -97,6 +97,8 @@ function setTrendsView(view, load = true) {
     document.getElementById("trends-view-spending").style.display = subs ? "none" : "";
     document.getElementById("trends-view-subscriptions").style.display = subs ? "" : "none";
     document.getElementById("trends-spending-controls").style.display = subs ? "none" : "flex";
+    const subsControls = document.getElementById("trends-subs-controls");
+    if (subsControls) subsControls.style.display = subs ? "flex" : "none";
     document.getElementById("trends-cat-dropdown").style.display = "none";
     syncTrendsPicker();
     if (!load) return;
