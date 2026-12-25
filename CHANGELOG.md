@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.0
+
+You can now give Balance AI standing context about your finances — why your salary dipped in a certain month, or how specific expenses work — and it remembers that on future questions. Everything stays on your Mac in a plain Markdown file (`ai_memory.md`) beside your database. Open the Memory button in Balance AI to view or edit it, or tell Balance AI to remember something in chat and confirm with the Save to memory card before anything is written.
+
 ## 1.23.0
 
 Subscriptions under Trends opens as a calendar. It shows the full month of your latest import, with three cards above it for that month's total, the yearly run rate, and the category that costs the most. Filter by category, and a side list shows that month's charges. Click one for a detail panel where you can hide it or move it to another group. List view keeps the full recurring table you already had.
