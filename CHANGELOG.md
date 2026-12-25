@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.23.0
+
+Subscriptions under Trends opens as a calendar. It shows the full month of your latest import, with three cards above it for that month's total, the yearly run rate, and the category that costs the most. Filter by category, and a side list shows that month's charges. Click one for a detail panel where you can hide it or move it to another group. List view keeps the full recurring table you already had.
+
+Behind the calendar, recognition is sharper. Status and history follow your latest imported month rather than today's date, so a statement you import once a month is no longer marked overdue simply because today has moved on. Yearly subscriptions are found. Spotify, Apple and Amazon descriptions that used to scatter across the list now group together, and separate Apple subscriptions that share one descriptor are split by amount.
+
 ## 1.22.0
 
 When a new version is available, the sidebar pill, the Settings dot and Check for updates open one card in Balance's own style. It shows the new version, the version you have, and the release notes when there are any. The download shows its progress, then the card says Ready to install, with Install and relaunch. If you are offline, the same card offers Try again. Automatic download and install still works.
