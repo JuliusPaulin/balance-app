@@ -168,9 +168,9 @@
             <div class="chat-memory" id="chat-memory" hidden>
                 <p class="chat-memory-lead">Standing notes about your finances. Kept as a local <code>.md</code> file beside your database — you can also edit it directly.</p>
                 <textarea class="form-input chat-memory-input" id="chat-memory-text"
-                          rows="10" spellcheck="true"
+                          rows="1" spellcheck="true"
                           placeholder="e.g. My salary is normally stable; December dropped because the tax withholding rate kicked in…"
-                          aria-label="Memory notes" oninput="updateChatMemoryCount()"></textarea>
+                          aria-label="Memory notes" oninput="onChatMemoryInput()"></textarea>
                 <div class="chat-memory-meta">
                     <span id="chat-memory-count" class="chat-memory-count">0 / 4000</span>
                     <span id="chat-memory-path" class="chat-memory-path" title=""></span>

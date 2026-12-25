@@ -5915,11 +5915,11 @@ input[type=range].pl-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0
 .chat-proposal-done.muted { color: var(--text-tertiary); font-weight: 500; }
 .chat-proposal-error { margin-top: 6px; color: var(--red); }
 
-/* Save-to-memory card: same shell as a plan proposal, with an editable note. */
+/* Save-to-memory card: same shell as a plan proposal, with an editable note.
+   Height is driven by autoGrowTextarea — start compact, grow with the text. */
 .chat-proposal-note {
     width: 100%;
-    min-height: 56px;
-    resize: vertical;
+    resize: none;
     margin: 4px 0 2px;
     padding: 8px 10px;
     border: 1px solid var(--border);
@@ -5930,6 +5930,8 @@ input[type=range].pl-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0
     font-size: var(--text-footnote);
     line-height: 1.45;
     box-sizing: border-box;
+    max-height: 160px;
+    overflow-y: hidden;
 }
 .chat-proposal-note:focus {
     outline: none;
@@ -5969,13 +5971,16 @@ input[type=range].pl-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0
     color: var(--text-primary);
 }
 .chat-memory-input {
-    flex: 1;
-    min-height: 160px;
-    resize: vertical;
+    flex: 0 0 auto;
+    width: 100%;
+    resize: none;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 12.5px;
     line-height: 1.5;
     white-space: pre-wrap;
+    max-height: 280px;
+    overflow-y: hidden;
+    box-sizing: border-box;
 }
 .chat-memory-meta {
     display: flex;

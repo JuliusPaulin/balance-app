@@ -194,6 +194,10 @@ function renderChatLog() {
 
     log.innerHTML = chatMessages.map(chatMessageHtml).join("")
         + (chatPending ? chatPendingHtml() : "");
+    // Proposal notes are rebuilt from scratch; size them to their text now,
+    // not only on the next keystroke.
+    log.querySelectorAll(".chat-proposal-note").forEach(
+        el => autoGrowTextarea(el, MEMORY_NOTE_MAX));
     scrollChatToEnd();
     updateChatLengthNote();
     updateChatNotice();
@@ -463,17 +467,18 @@ function chatMemoryProposalHtml(c, mi, ci) {
     return `<div class="chat-proposal${state ? " " + state : ""}">
         <div class="chat-proposal-head">Save to memory</div>
         <textarea class="chat-proposal-note" ${editing ? "" : "disabled"}
-                  rows="3" aria-label="Proposed memory note"
-                  oninput="editChatMemoryProposal(${mi}, ${ci}, this.value)">${escapeHtml(note)}</textarea>
+                  rows="1" aria-label="Proposed memory note"
+                  oninput="editChatMemoryProposal(${mi}, ${ci}, this)">${escapeHtml(note)}</textarea>
         ${c.proposalError ? `<div class="chat-proposal-error">${escapeHtml(c.proposalError)}</div>` : ""}
         <div class="chat-proposal-actions">${foot}</div>
     </div>`;
 }
 
-function editChatMemoryProposal(mi, ci, value) {
+function editChatMemoryProposal(mi, ci, el) {
     const call = chatMessages[mi]?.toolCalls?.[ci];
     if (!call || call.proposalState) return;
-    call.editedNote = value;
+    call.editedNote = el.value;
+    autoGrowTextarea(el, MEMORY_NOTE_MAX);
 }
 
 function discardChatProposal(mi, ci) {
@@ -582,6 +587,7 @@ async function openChatMemory() {
         pathEl.title = data.path || "";
         chatMemoryLoaded = true;
         updateChatMemoryCount();
+        autoGrowTextarea(document.getElementById("chat-memory-text"), MEMORY_EDITOR_MAX);
     } catch (e) {
         setChatMemoryStatus((e && e.message) || "Could not load memory.", true);
     }
@@ -600,6 +606,11 @@ function closeChatMemory(opts) {
     if (!(opts && opts.silent)) {
         document.getElementById("chat-input").focus({ preventScroll: true });
     }
+}
+
+function onChatMemoryInput() {
+    updateChatMemoryCount();
+    autoGrowTextarea(document.getElementById("chat-memory-text"), MEMORY_EDITOR_MAX);
 }
 
 function updateChatMemoryCount() {
@@ -640,6 +651,7 @@ async function saveChatMemory() {
         chatMemoryMax = data.max_chars || chatMemoryMax;
         text.value = data.content || "";
         updateChatMemoryCount();
+        autoGrowTextarea(text, MEMORY_EDITOR_MAX);
         setChatMemoryStatus("Saved");
         toast("Memory saved");
     } catch (e) {
@@ -884,17 +896,23 @@ function setChatBusy(busy) {
 }
 
 const CHAT_INPUT_MAX = 160;
+const MEMORY_NOTE_MAX = 160;    // Save-to-memory card — same budget as the composer
+const MEMORY_EDITOR_MAX = 280;  // full Memory editor — room for a few paragraphs
 
-function autoGrowChatInput() {
-    const input = document.getElementById("chat-input");
+function autoGrowTextarea(el, maxPx) {
+    if (!el) return;
     // scrollHeight leaves out the border, so a box set to it alone is a
     // pixel short and shows a scrollbar on the very first line.
-    const border = input.offsetHeight - input.clientHeight;
-    input.style.height = "auto";
-    const full = input.scrollHeight + border;
-    input.style.height = Math.min(full, CHAT_INPUT_MAX) + "px";
+    const border = el.offsetHeight - el.clientHeight;
+    el.style.height = "auto";
+    const full = el.scrollHeight + border;
+    el.style.height = Math.min(full, maxPx) + "px";
     // Scroll only once the box has stopped growing.
-    input.style.overflowY = full > CHAT_INPUT_MAX ? "auto" : "hidden";
+    el.style.overflowY = full > maxPx ? "auto" : "hidden";
+}
+
+function autoGrowChatInput() {
+    autoGrowTextarea(document.getElementById("chat-input"), CHAT_INPUT_MAX);
 }
 
 function initChat() {
