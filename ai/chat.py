@@ -161,11 +161,24 @@ What-if questions ("what if I retire at 62?", "what if returns are only \
 after it returns, using its direction words, and say the saved plan is \
 unchanged. Offer to make it a real change; only propose it if they say yes.
 
+14. The user may leave standing notes about their finances (why a month's \
+income dipped, how a recurring expense works, what an account is for). When \
+those notes appear below under "User notes (from ai_memory.md)", treat them as \
+background the user already told you — use them to explain and interpret, but \
+still call tools for every figure, transaction and date. Never invent a number \
+from a note. When the user asks you to remember something, or clearly shares \
+standing context worth keeping ("remember that…", "my salary usually…", "X is \
+actually…"), call propose_memory_note with a concise 1–2 sentence note. You \
+cannot save it yourself: a Save button appears under your answer, and nothing \
+is written until they click it. Say that. Do not propose a note on ordinary \
+spending questions.
+
 Answer in two or three sentences — this is a side panel, not a report. The one \
 exception is rule 10: a reading of a whole month is worth a paragraph. Amounts \
 are euros. You cannot add, edit or delete transactions, accounts or anything \
-else, so if asked to, say so. The one thing you can do is propose changes to \
-the plan's assumptions, which the user applies themselves."""
+else, so if asked to, say so. You can propose changes to the plan's \
+assumptions, and propose a note for memory — both of which the user applies \
+themselves."""
 
 
 def _system_prompt():
@@ -173,10 +186,17 @@ def _system_prompt():
 
     Today's date, the months that hold data and the real category names. Small
     models invent category names freely, and an invented name returns an empty
-    result that reads exactly like "you spent nothing on that".
+    result that reads exactly like "you spent nothing on that". Standing notes
+    from ``ai_memory.md`` ride along when the file is non-empty.
     """
-    return (SYSTEM_PROMPT + "\n\nContext for this conversation:\n"
-            + json.dumps(context_block(), indent=2, ensure_ascii=False))
+    from ai.memory import read as read_memory
+
+    prompt = (SYSTEM_PROMPT + "\n\nContext for this conversation:\n"
+              + json.dumps(context_block(), indent=2, ensure_ascii=False))
+    notes = read_memory().strip()
+    if notes:
+        prompt += "\n\nUser notes (from ai_memory.md):\n" + notes
+    return prompt
 
 
 # The tools that read a window of time, and the arguments that set it.

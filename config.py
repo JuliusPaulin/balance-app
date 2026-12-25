@@ -22,6 +22,8 @@ ENABLE_BANKING_*
     Optional Open Banking import credentials — see the block at the bottom.
 AI_BACKEND, OLLAMA_*, ANTHROPIC_API_KEY
     AI chat assistant settings — local model by default. See the bottom block.
+AI_MEMORY_PATH, AI_MEMORY_MAX_CHARS
+    Standing notes for Balance AI (``ai_memory.md`` beside the database).
 """
 
 import os
@@ -90,6 +92,24 @@ def _default_sqlite_path():
 SQLITE_PATH = os.environ.get("SQLITE_PATH", "").strip() or _default_sqlite_path()
 """Filesystem path to the SQLite database file (desktop mode). Defaults to
 ``~/Library/Application Support/Balance/expenses.db``; override via SQLITE_PATH."""
+
+AI_MEMORY_MAX_CHARS = int(os.environ.get("AI_MEMORY_MAX_CHARS", "4000"))
+"""Hard cap on ``ai_memory.md``. Standing notes ride in the system prompt; past
+about 4k they crowd the local 4B model's 16k window and slow prefill for every
+question, not only the ones that need the notes."""
+
+
+def _default_ai_memory_path():
+    """Beside the database: one folder holds both the figures and the notes."""
+    return os.path.join(os.path.dirname(SQLITE_PATH), "ai_memory.md")
+
+
+AI_MEMORY_PATH = (
+    os.environ.get("AI_MEMORY_PATH", "").strip() or _default_ai_memory_path()
+)
+"""Local Markdown file Balance AI reads as standing context. Override with
+``AI_MEMORY_PATH`` (tests and development); default is ``ai_memory.md`` next to
+the SQLite database."""
 
 FLASK_SECRET_KEY = os.environ.get("FLASK_SECRET_KEY", "dev-insecure-secret-change-me")
 """Flask session-signing key. Only signs a local cookie on 127.0.0.1."""
