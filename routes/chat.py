@@ -108,6 +108,53 @@ def chat_warm():
     return jsonify({"ok": True}), 202
 
 
+def _memory_saved(content: str):
+    """Refresh the prompt cache after a write — the notes ride in the system prompt."""
+    from ai.chat import warm_up_in_background
+    from ai.memory import meta
+    warm_up_in_background()
+    return jsonify(meta(content))
+
+
+@bp.route("/api/chat/memory")
+def chat_memory_get():
+    """The standing notes Balance AI keeps, as plain Markdown on disk."""
+    from ai.memory import meta
+    return jsonify(meta())
+
+
+@bp.route("/api/chat/memory", methods=["PUT"])
+def chat_memory_put():
+    """Replace ``ai_memory.md`` with the body the Memory editor sent."""
+    from ai.memory import write as write_memory
+
+    body = request.get_json(silent=True) or {}
+    content = body.get("content")
+    if not isinstance(content, str):
+        return jsonify({"error": "content must be a string"}), 400
+    try:
+        written = write_memory(content)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return _memory_saved(written)
+
+
+@bp.route("/api/chat/memory/append", methods=["POST"])
+def chat_memory_append():
+    """Append one note from a Save-to-memory card. Skips exact duplicates."""
+    from ai.memory import append as append_memory
+
+    body = request.get_json(silent=True) or {}
+    note = body.get("note")
+    if not isinstance(note, str):
+        return jsonify({"error": "note must be a string"}), 400
+    try:
+        written = append_memory(note)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return _memory_saved(written)
+
+
 @bp.route("/api/chat", methods=["POST"])
 @limiter.limit("30/hour")
 def chat():

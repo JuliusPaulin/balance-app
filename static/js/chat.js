@@ -33,6 +33,7 @@ const CHAT_TOOL_NAMES = {
     planning_overview: "Read your plan",
     plan_what_if: "Ran a what-if on your plan",
     propose_plan_changes: "Drafted a change to your plan",
+    propose_memory_note: "Drafted a note for memory",
 };
 
 // The same six, said as something happening rather than something done.
@@ -47,6 +48,7 @@ const CHAT_TOOL_DOING = {
     planning_overview: "Reading your plan",
     plan_what_if: "Running the plan with your what-if",
     propose_plan_changes: "Drafting the change",
+    propose_memory_note: "Drafting a note for memory",
 };
 
 // All about the month just gone, because that is the one a person can still do
@@ -134,6 +136,7 @@ function openChat() {
 }
 
 function closeChat() {
+    closeChatMemory({ silent: true });
     const panel = document.getElementById("chat-panel");
     panel.classList.remove("open");
     panel.setAttribute("aria-hidden", "true");
@@ -410,42 +413,99 @@ function chatMessageHtml(m, index) {
     </div>`;
 }
 
-// ── Plan changes ─────────────────────────────────────────────────────
-// The assistant never saves. When it drafts a change to the plan, the server
-// sends the exact fields with their before and after, and they show here as a
-// card. Only Apply writes, through the same save the Planning sliders use; the
-// card's values are the server's, never the model's retelling of them.
+// ── Plan changes & memory notes ──────────────────────────────────────
+// The assistant never writes. When it drafts a plan change or a memory note,
+// the server sends the exact payload and it shows here as a card. Only Apply /
+// Save writes — plan through /api/planning, memory through /api/chat/memory/append.
 function chatProposalsHtml(m, mi) {
     return (m.toolCalls || []).map((c, ci) => {
         if (!c.proposal || !c.ok) return "";
-        const p = c.proposal;
-        const rows = p.changes.map(ch => `<div class="chat-proposal-row">
-                <span>${escapeHtml(ch.label)}</span>
-                <span class="chat-proposal-from">${escapeHtml(ch.from_text)}</span>
-                <span class="chat-proposal-arrow" aria-hidden="true">→</span>
-                <span class="chat-proposal-to">${escapeHtml(ch.to_text)}</span>
-            </div>`).join("");
-        const state = c.proposalState;
-        const foot = state === "applied"
-            ? `<span class="chat-proposal-done">✓ Applied to your plan</span>`
-            : state === "discarded"
-                ? `<span class="chat-proposal-done muted">Discarded — your plan is unchanged</span>`
-                : `<button class="btn btn-primary btn-sm" ${state === "applying" ? "disabled" : ""} onclick="applyChatProposal(${mi}, ${ci})">${state === "applying" ? "Applying…" : "Apply"}</button>
-                   <button class="btn btn-secondary btn-sm" ${state === "applying" ? "disabled" : ""} onclick="discardChatProposal(${mi}, ${ci})">Discard</button>
-                   <span class="chat-proposal-hint">Not saved until you apply it</span>`;
-        return `<div class="chat-proposal${state ? " " + state : ""}">
-            <div class="chat-proposal-head">Change to your plan${p.scenario ? ` · ${escapeHtml(p.scenario)}` : ""}</div>
-            ${rows}
-            ${c.proposalError ? `<div class="chat-proposal-error">${escapeHtml(c.proposalError)}</div>` : ""}
-            <div class="chat-proposal-actions">${foot}</div>
-        </div>`;
+        if (c.proposal.kind === "memory") return chatMemoryProposalHtml(c, mi, ci);
+        return chatPlanProposalHtml(c, mi, ci);
     }).join("");
+}
+
+function chatPlanProposalHtml(c, mi, ci) {
+    const p = c.proposal;
+    const rows = (p.changes || []).map(ch => `<div class="chat-proposal-row">
+            <span>${escapeHtml(ch.label)}</span>
+            <span class="chat-proposal-from">${escapeHtml(ch.from_text)}</span>
+            <span class="chat-proposal-arrow" aria-hidden="true">→</span>
+            <span class="chat-proposal-to">${escapeHtml(ch.to_text)}</span>
+        </div>`).join("");
+    const state = c.proposalState;
+    const foot = state === "applied"
+        ? `<span class="chat-proposal-done">✓ Applied to your plan</span>`
+        : state === "discarded"
+            ? `<span class="chat-proposal-done muted">Discarded — your plan is unchanged</span>`
+            : `<button class="btn btn-primary btn-sm" ${state === "applying" ? "disabled" : ""} onclick="applyChatProposal(${mi}, ${ci})">${state === "applying" ? "Applying…" : "Apply"}</button>
+               <button class="btn btn-secondary btn-sm" ${state === "applying" ? "disabled" : ""} onclick="discardChatProposal(${mi}, ${ci})">Discard</button>
+               <span class="chat-proposal-hint">Not saved until you apply it</span>`;
+    return `<div class="chat-proposal${state ? " " + state : ""}">
+        <div class="chat-proposal-head">Change to your plan${p.scenario ? ` · ${escapeHtml(p.scenario)}` : ""}</div>
+        ${rows}
+        ${c.proposalError ? `<div class="chat-proposal-error">${escapeHtml(c.proposalError)}</div>` : ""}
+        <div class="chat-proposal-actions">${foot}</div>
+    </div>`;
+}
+
+function chatMemoryProposalHtml(c, mi, ci) {
+    const state = c.proposalState;
+    const note = c.editedNote != null ? c.editedNote : (c.proposal.note || "");
+    const editing = !state || state === "applying";
+    const foot = state === "applied"
+        ? `<span class="chat-proposal-done">✓ Saved to memory</span>`
+        : state === "discarded"
+            ? `<span class="chat-proposal-done muted">Dismissed — nothing saved</span>`
+            : `<button class="btn btn-primary btn-sm" ${state === "applying" ? "disabled" : ""} onclick="applyChatMemoryProposal(${mi}, ${ci})">${state === "applying" ? "Saving…" : "Save"}</button>
+               <button class="btn btn-secondary btn-sm" ${state === "applying" ? "disabled" : ""} onclick="discardChatProposal(${mi}, ${ci})">Dismiss</button>
+               <span class="chat-proposal-hint">Not written until you save it</span>`;
+    return `<div class="chat-proposal${state ? " " + state : ""}">
+        <div class="chat-proposal-head">Save to memory</div>
+        <textarea class="chat-proposal-note" ${editing ? "" : "disabled"}
+                  rows="3" aria-label="Proposed memory note"
+                  oninput="editChatMemoryProposal(${mi}, ${ci}, this.value)">${escapeHtml(note)}</textarea>
+        ${c.proposalError ? `<div class="chat-proposal-error">${escapeHtml(c.proposalError)}</div>` : ""}
+        <div class="chat-proposal-actions">${foot}</div>
+    </div>`;
+}
+
+function editChatMemoryProposal(mi, ci, value) {
+    const call = chatMessages[mi]?.toolCalls?.[ci];
+    if (!call || call.proposalState) return;
+    call.editedNote = value;
 }
 
 function discardChatProposal(mi, ci) {
     const call = chatMessages[mi]?.toolCalls?.[ci];
     if (!call || call.proposalState) return;
     call.proposalState = "discarded";
+    renderChatLog();
+}
+
+async function applyChatMemoryProposal(mi, ci) {
+    const call = chatMessages[mi]?.toolCalls?.[ci];
+    if (!call || !call.proposal || (call.proposalState && call.proposalState !== "applying")) return;
+    if (call.proposalState === "applying") return;
+    const note = (call.editedNote != null ? call.editedNote : call.proposal.note || "").trim();
+    if (!note) {
+        call.proposalError = "Write a short note before saving.";
+        renderChatLog();
+        return;
+    }
+    call.proposalState = "applying";
+    call.proposalError = null;
+    renderChatLog();
+    try {
+        await api("/api/chat/memory/append", { method: "POST", body: { note } });
+        call.proposalState = "applied";
+        call.proposal.note = note;
+        call.editedNote = note;
+        toast("Saved to memory");
+    } catch (e) {
+        call.proposalState = null;
+        call.proposalError = (e && e.message) || "The note could not be saved.";
+    }
     renderChatLog();
 }
 
@@ -488,6 +548,105 @@ async function applyChatProposal(mi, ci) {
         call.proposalError = (e && e.message) || "The plan could not be saved.";
     }
     renderChatLog();
+}
+
+// ── Memory editor ────────────────────────────────────────────────────
+// Standing notes in ai_memory.md. Opens inside the drawer so the chat itself
+// stays clean when Memory is closed.
+let chatMemoryMax = 4000;
+let chatMemoryLoaded = false;
+
+function chatMemoryOpen() {
+    const el = document.getElementById("chat-memory");
+    return el && !el.hidden;
+}
+
+function toggleChatMemory() {
+    chatMemoryOpen() ? closeChatMemory() : openChatMemory();
+}
+
+async function openChatMemory() {
+    const drawer = document.getElementById("chat-panel");
+    const panel = document.getElementById("chat-memory");
+    const btn = document.getElementById("chat-memory-btn");
+    panel.hidden = false;
+    drawer.classList.add("memory-open");
+    btn.setAttribute("aria-pressed", "true");
+    setChatMemoryStatus("");
+    try {
+        const data = await api("/api/chat/memory");
+        chatMemoryMax = data.max_chars || 4000;
+        document.getElementById("chat-memory-text").value = data.content || "";
+        const pathEl = document.getElementById("chat-memory-path");
+        pathEl.textContent = data.path || "";
+        pathEl.title = data.path || "";
+        chatMemoryLoaded = true;
+        updateChatMemoryCount();
+    } catch (e) {
+        setChatMemoryStatus((e && e.message) || "Could not load memory.", true);
+    }
+    document.getElementById("chat-memory-text").focus({ preventScroll: true });
+}
+
+function closeChatMemory(opts) {
+    const drawer = document.getElementById("chat-panel");
+    const panel = document.getElementById("chat-memory");
+    if (!panel || panel.hidden) return;
+    panel.hidden = true;
+    drawer.classList.remove("memory-open");
+    document.getElementById("chat-memory-btn").setAttribute("aria-pressed", "false");
+    updateChatLengthNote();
+    updateChatNotice();
+    if (!(opts && opts.silent)) {
+        document.getElementById("chat-input").focus({ preventScroll: true });
+    }
+}
+
+function updateChatMemoryCount() {
+    const text = document.getElementById("chat-memory-text");
+    const count = document.getElementById("chat-memory-count");
+    if (!text || !count) return;
+    const n = text.value.length;
+    count.textContent = `${n} / ${chatMemoryMax}`;
+    count.classList.toggle("over", n > chatMemoryMax);
+    const save = document.getElementById("chat-memory-save");
+    if (save) save.disabled = n > chatMemoryMax;
+}
+
+function setChatMemoryStatus(msg, isError) {
+    const el = document.getElementById("chat-memory-status");
+    if (!el) return;
+    if (!msg) { el.hidden = true; el.textContent = ""; return; }
+    el.hidden = false;
+    el.textContent = msg;
+    el.classList.toggle("is-error", !!isError);
+}
+
+async function saveChatMemory() {
+    const text = document.getElementById("chat-memory-text");
+    if (!text) return;
+    if (text.value.length > chatMemoryMax) {
+        setChatMemoryStatus(`Keep memory under ${chatMemoryMax} characters.`, true);
+        return;
+    }
+    const save = document.getElementById("chat-memory-save");
+    save.disabled = true;
+    setChatMemoryStatus("Saving…");
+    try {
+        const data = await api("/api/chat/memory", {
+            method: "PUT",
+            body: { content: text.value },
+        });
+        chatMemoryMax = data.max_chars || chatMemoryMax;
+        text.value = data.content || "";
+        updateChatMemoryCount();
+        setChatMemoryStatus("Saved");
+        toast("Memory saved");
+    } catch (e) {
+        setChatMemoryStatus((e && e.message) || "Could not save memory.", true);
+    } finally {
+        save.disabled = text.value.length > chatMemoryMax;
+    }
 }
 
 // The working. A tool that failed is shown as one: the model was handed the
@@ -824,7 +983,11 @@ function initShortcuts() {
         const isOpen = panel.classList.contains("open");
 
         if (e.key === "Escape") {
-            if (isOpen && !e.defaultPrevented) closeChat();
+            if (isOpen && !e.defaultPrevented) {
+                // One layer at a time: Memory first, then the whole drawer.
+                if (chatMemoryOpen()) closeChatMemory();
+                else closeChat();
+            }
             return;
         }
 

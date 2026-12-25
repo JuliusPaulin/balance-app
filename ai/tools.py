@@ -1135,6 +1135,36 @@ def propose_plan_changes(set=None, change_by=None):
     }
 
 
+# A single note proposed for ai_memory.md. Cap is tighter than the whole file
+# so one Save cannot fill the standing-context budget on its own.
+_MEMORY_NOTE_MAX = 500
+
+
+def propose_memory_note(note=None):
+    """Draft a standing note for the user to Save. Never writes to disk.
+
+    Same safety line as ``propose_plan_changes``: the tool returns a proposal,
+    the chat panel draws a Save card, and only the user's click appends to
+    ``ai_memory.md`` through ``POST /api/chat/memory/append``.
+    """
+    if not isinstance(note, str):
+        return {"error": "A note string is required."}
+    text = note.strip()
+    if not text:
+        return {"error": "A note is required."}
+    if len(text) > _MEMORY_NOTE_MAX:
+        return {"error": (
+            f"Keep a memory note under {_MEMORY_NOTE_MAX} characters "
+            f"(this one is {len(text)}). Shorten it and try again."
+        )}
+    return {
+        "saved": False,
+        "note": ("Not saved. The user sees this note with a Save button; "
+                 "nothing is written to ai_memory.md until they click it."),
+        "proposal": {"kind": "memory", "note": text},
+    }
+
+
 _PLAN_FIELD_PROPS = {
     key: {"type": "number", "description": f"{label} ({unit})"}
     for key, (label, unit) in PLAN_FIELDS.items()
@@ -1304,6 +1334,27 @@ TOOL_SCHEMAS = [
                        "changes they asked for — a what-if question is plan_what_if.",
         "input_schema": _PLAN_CHANGE_SCHEMA,
     },
+    {
+        "name": "propose_memory_note",
+        "description": "Draft a standing note about the user's finances for them to "
+                       "Save into local memory (ai_memory.md). Use only when they ask "
+                       "you to remember something, or clearly share lasting context "
+                       "(why income dipped, how an expense works, what an account is "
+                       "for). Do not call this on ordinary spending questions. Saves "
+                       "nothing: a Save button appears under your answer.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "note": {
+                    "type": "string",
+                    "description": "A concise 1–2 sentence (or short bullet) note in "
+                                   "the user's own terms. No figures you invented — "
+                                   "only what they said.",
+                },
+            },
+            "required": ["note"],
+        },
+    },
 ]
 
 TOOLS = {
@@ -1317,6 +1368,7 @@ TOOLS = {
     "planning_overview": planning_overview,
     "plan_what_if": plan_what_if,
     "propose_plan_changes": propose_plan_changes,
+    "propose_memory_note": propose_memory_note,
 }
 
 

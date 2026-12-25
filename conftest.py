@@ -31,7 +31,11 @@ import pytest
 # ---------------------------------------------------------------------------
 _TMP_DIR = tempfile.mkdtemp(prefix="balance-tests-")
 TEST_SQLITE_PATH = os.path.join(_TMP_DIR, "expenses.db")
+TEST_AI_MEMORY_PATH = os.path.join(_TMP_DIR, "ai_memory.md")
 os.environ["SQLITE_PATH"] = TEST_SQLITE_PATH
+# Same rule as SQLITE_PATH: pin before config is imported, so a test cannot
+# write standing notes into the real Application Support folder.
+os.environ["AI_MEMORY_PATH"] = TEST_AI_MEMORY_PATH
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -91,6 +95,20 @@ def _clean_db(_test_db):
     _reset_local_user()
     yield
     _reset_local_user()
+
+
+@pytest.fixture(autouse=True)
+def _clean_ai_memory():
+    """Start every test with no standing notes on disk."""
+    try:
+        os.unlink(TEST_AI_MEMORY_PATH)
+    except FileNotFoundError:
+        pass
+    yield
+    try:
+        os.unlink(TEST_AI_MEMORY_PATH)
+    except FileNotFoundError:
+        pass
 
 
 # What ai/runtime.py remembers between calls: the server it started, a download

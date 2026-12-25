@@ -41,7 +41,7 @@ hiddenimports += ['core', 'config', 'ai', 'data', 'services', 'routes'] + [
         'transactions', 'portfolio',
     )
 ] + [
-    'ai.' + m for m in ('backends', 'chat', 'tools', 'runtime', 'icon_suggest')
+    'ai.' + m for m in ('backends', 'chat', 'tools', 'runtime', 'icon_suggest', 'memory')
 ] + [
     'data.' + m for m in ('db', 'sqlite', 'schema')
 ] + [
