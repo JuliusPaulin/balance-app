@@ -458,7 +458,7 @@ body {
 .nav-item svg {
     width: 18px;
     height: 18px;
-    flex-shrink: 0;
+    flex: 0 0 18px;
 }
 
 /* Signed-in user chip in the sidebar footer */
@@ -574,6 +574,10 @@ body {
 }
 
 .summary-card {
+    /* Flex column so a wrapping label still leaves the euro value on one
+       shared baseline across sibling KPI cards. */
+    display: flex;
+    flex-direction: column;
     background: var(--bg);
     border-radius: var(--radius);
     padding: 16px 20px;
@@ -587,6 +591,10 @@ body {
     margin-bottom: 4px;
     text-transform: uppercase;
     letter-spacing: 0.3px;
+    line-height: 1.3;
+    /* Reserve two caption lines so "Avg. Monthly Expense" and "Net" put
+       their values on the same horizontal line. */
+    min-height: calc(1.3em * 2);
 }
 
 .summary-card .value {
@@ -3428,6 +3436,8 @@ body.fs-active { overflow: hidden; }
     margin-bottom: 12px;
 }
 .sub-kpi {
+    display: flex;
+    flex-direction: column;
     background: var(--bg);
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -3444,6 +3454,8 @@ body.fs-active { overflow: hidden; }
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    line-height: 1.3;
+    min-height: 1.3em;
 }
 .sub-kpi-value {
     font-size: 22px;
@@ -4917,7 +4929,8 @@ body.fs-active { overflow: hidden; }
     gap: 12px;
     flex-wrap: wrap;
     background: var(--accent-soft);
-    border-radius: 8px;
+    /* Concentric with .invest-file (12px) minus its 14px padding → floor 4. */
+    border-radius: 4px;
     padding: 6px 10px;
 }
 .invest-match label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
@@ -5319,7 +5332,8 @@ body.kbd-hints .kbd-card { display: grid; }
     flex: 1;
     resize: none;
     border: 0.5px solid var(--separator-opaque);
-    border-radius: var(--radius);
+    /* Concentric with .chat-panel (14px) minus composer padding (~14px). */
+    border-radius: 4px;
     padding: 9px 12px;
     font-family: inherit;
     font-size: var(--text-subhead);
@@ -5369,7 +5383,8 @@ body.kbd-hints .kbd-card { display: grid; }
     padding: 10px 18px;
     margin: 0 14px 8px;
     border: 1px solid var(--orange);
-    border-radius: 10px;
+    /* Concentric with .chat-panel (14px) minus the 14px side inset. */
+    border-radius: 4px;
 }
 
 .chat-notice strong {
@@ -5923,7 +5938,8 @@ input[type=range].pl-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0
     margin: 4px 0 2px;
     padding: 8px 10px;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    /* Concentric with .chat-proposal (10px) minus its padding (~10px). */
+    border-radius: 4px;
     background: var(--bg-primary, var(--popover-bg));
     color: var(--text-primary);
     font: inherit;
@@ -5981,6 +5997,8 @@ input[type=range].pl-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0
     max-height: 280px;
     overflow-y: hidden;
     box-sizing: border-box;
+    /* Overrides .form-input's 8px — concentric with .chat-panel (14) − pad. */
+    border-radius: 4px;
 }
 .chat-memory-meta {
     display: flex;

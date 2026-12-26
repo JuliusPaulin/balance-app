@@ -1379,6 +1379,21 @@ Re-run anytime with `python3 scripts/generate_merchant_rules.py` — clears and 
 - `fmt(amount)` — global currency formatter (fi-FI locale, EUR, **0 decimal places**)
 - Money rule: totals and summaries in whole euros (`fmt`); only a single transaction's own amount shows cents (`fmt2`)
 
+**UI geometry (keep these true):**
+- **Monotone chart curves.** Any Chart.js line/area with `tension > 0` must set
+  `cubicInterpolationMode: 'monotone'` so Bezier splines never overshoot above
+  or below measured values (false peaks between equal months). Leave
+  `tension: 0` charts alone.
+- **Concentric corner radii.** Nested rounded boxes use
+  `inner_radius = max(outer_radius − padding, 4px)` so inner corners track the
+  outer curve instead of looking thicker or pinched next to straight edges.
+- **Icon / label / count columns.** Sidebar rows and structured lists keep a
+  fixed-width icon column, a left-aligned label column, and a right-aligned
+  count/amount axis (`font-variant-numeric: tabular-nums` on the figures).
+- **KPI value baselines.** Sibling summary/KPI cards align their euro values on
+  one horizontal baseline even when a label wraps or runs longer than its
+  neighbours.
+
 **Every range selector is styled by one rule.** `.trends-period-btn`,
 `.trends-toptx-btn` and `.nw-period-btn` share the
 `.active` styling, so the chosen range is marked the same way on every page. A

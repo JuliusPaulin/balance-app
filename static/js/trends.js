@@ -423,7 +423,7 @@ function renderTrendsMomChart(data) {
                 {
                     label: "3M Avg", data: rolling, type: "line",
                     borderColor: rgbaVar("--accent", 0.9), backgroundColor: "transparent",
-                    borderWidth: 2, pointRadius: 3, pointBackgroundColor: rgbaVar("--accent", 1), tension: 0.4, order: -1,
+                    borderWidth: 2, pointRadius: 3, pointBackgroundColor: rgbaVar("--accent", 1), tension: 0.4, cubicInterpolationMode: "monotone", order: -1,
                 },
             ],
         },
@@ -502,7 +502,7 @@ function renderTrendsFreqChart(data) {
                 {
                     label: "Transactions", data: counts,
                     borderColor: rgbaVar("--purple", 1), backgroundColor: rgbaVar("--purple", 0.1),
-                    borderWidth: 2, pointRadius: 4, tension: 0.3, fill: true,
+                    borderWidth: 2, pointRadius: 4, tension: 0.3, cubicInterpolationMode: "monotone", fill: true,
                 },
                 {
                     label: "Average", data: months.map(() => avg),

@@ -531,7 +531,7 @@ function renderNetWorthChart(series) {
                     g.addColorStop(1, rgbaVar("--accent", 0));
                     return g;
                 })(),
-                fill: true, tension: 0.3, pointRadius: 3, pointHoverRadius: 6,
+                fill: true, tension: 0.3, cubicInterpolationMode: "monotone", pointRadius: 3, pointHoverRadius: 6,
                 pointBackgroundColor: chartTheme().accent,
             }],
         },

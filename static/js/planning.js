@@ -387,7 +387,7 @@ function renderPlanningCashflow(result) {
         data: { labels: rows.map(r => r.age), datasets: [
             { type: "line", label: "Net cash flow", data: rows.map(r => planningUnitValue(r, r.net)),
               borderColor: cssVar("--text-primary"), backgroundColor: cssVar("--text-primary"),
-              borderWidth: 2, pointRadius: 0, tension: 0.25, stack: "net", order: 0 },
+              borderWidth: 2, pointRadius: 0, tension: 0.25, cubicInterpolationMode: "monotone", stack: "net", order: 0 },
             { type: "bar", label: "Income", data: rows.map(r => planningUnitValue(r, r.income)),
               backgroundColor: cssVar("--green"), stack: "in", borderRadius: 2, order: 1 },
             { type: "bar", label: "Living costs", data: rows.map(r => -planningUnitValue(r, r.living)),
@@ -414,13 +414,13 @@ function renderPlanningNetworth(result) {
     const datasets = [
         { label: "Investments", data: rows.map(r => planningUnitValue(r, r.inv)),
           borderColor: accent, backgroundColor: accent + "33", fill: "origin",
-          borderWidth: 2, pointRadius: 0, tension: 0.25, stack: "nw" },
+          borderWidth: 2, pointRadius: 0, tension: 0.25, cubicInterpolationMode: "monotone", stack: "nw" },
         { label: "Home equity", data: rows.map(r => planningUnitValue(r, r.equity)),
           borderColor: teal, backgroundColor: teal + "40", fill: "-1",
-          borderWidth: 2, pointRadius: 0, tension: 0.25, stack: "nw" },
+          borderWidth: 2, pointRadius: 0, tension: 0.25, cubicInterpolationMode: "monotone", stack: "nw" },
         { label: "Other assets − loans", data: rows.map(r => planningUnitValue(r, r.other_net)),
           borderColor: cssVar("--orange"), backgroundColor: cssVar("--orange") + "40", fill: "-1",
-          borderWidth: 2, pointRadius: 0, tension: 0.25, stack: "nw" },
+          borderWidth: 2, pointRadius: 0, tension: 0.25, cubicInterpolationMode: "monotone", stack: "nw" },
         { label: "FI target", data: rows.map(r => r.retired ? null : planningUnitValue(r, r.fi_target)),
           borderColor: cssVar("--chart-muted"), borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0, fill: false, stack: "fi" },
     ];
@@ -441,7 +441,7 @@ function renderPlanningNetworth(result) {
                 return match ? planningUnitValue(match, match.nw) : null;
             }),
             borderColor: cssVar("--indigo"), borderDash: [6, 4], borderWidth: 2,
-            pointRadius: 0, fill: false, tension: 0.25, stack: "cmp",
+            pointRadius: 0, fill: false, tension: 0.25, cubicInterpolationMode: "monotone", stack: "cmp",
         });
     }
     opts.scales.y.stacked = true;
