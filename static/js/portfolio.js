@@ -117,7 +117,7 @@ function renderPortfolioValueChart() {
     charts.portfolioValue = new Chart(document.getElementById("chart-portfolio-value"), {
         // The fill is the line's own green, faint. It was a light blue in light
         // mode, a leftover of the old accent under a green line.
-        type: "line", data: { labels: rows.map(r => portfolioDate(r.date)), datasets: [{ label: "Value", data: rows.map(r => r.value), borderColor: chartTheme().accent, backgroundColor: rgbaVar("--accent", 0.12), fill: true, tension: .28, pointRadius: 2 }] },
+        type: "line", data: { labels: rows.map(r => portfolioDate(r.date)), datasets: [{ label: "Value", data: rows.map(r => r.value), borderColor: chartTheme().accent, backgroundColor: rgbaVar("--accent", 0.12), fill: true, tension: .28, cubicInterpolationMode: "monotone", pointRadius: 2 }] },
         // Five axis labels, not eleven: every 500 € crowded a 250px chart.
         options: { maintainAspectRatio: false, scales: { y: { ticks: { callback: v => fmt(v), maxTicksLimit: 5 }, grid: { color: chartTheme().grid } }, x: { grid: { display: false } } }, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `Value: ${fmt(c.raw)}` } } } }
     });
@@ -195,7 +195,7 @@ function renderPortfolioHistory() {
     if (!rows.length || typeof Chart === "undefined") return;
     const names = [...new Set(rows.flatMap(r => portfolioRows(r.allocation?.[basis]).map(x => x.name)))];
     const datasets = names.map((name, i) => ({ label: name, data: rows.map(r => (portfolioRows(r.allocation?.[basis]).find(x => x.name === name)?.weight || 0) * 100), backgroundColor: portfolioAllocationColor(name, i), borderWidth: 0, fill: true, pointRadius: 0 }));
-    charts.portfolioHistory = new Chart(document.getElementById("chart-portfolio-history"), { type: "line", data: { labels: rows.map(r => portfolioDate(r.date)), datasets }, options: { maintainAspectRatio: false, scales: { y: { stacked: true, min: 0, max: 100, ticks: { callback: v => `${v}%` } }, x: { grid: { display: false } } }, plugins: { legend: { position: "bottom" }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.parsed.y.toFixed(1)}%` } } }, elements: { line: { tension: .2 } } } });
+    charts.portfolioHistory = new Chart(document.getElementById("chart-portfolio-history"), { type: "line", data: { labels: rows.map(r => portfolioDate(r.date)), datasets }, options: { maintainAspectRatio: false, scales: { y: { stacked: true, min: 0, max: 100, ticks: { callback: v => `${v}%` } }, x: { grid: { display: false } } }, plugins: { legend: { position: "bottom" }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.parsed.y.toFixed(1)}%` } } }, elements: { line: { tension: .2, cubicInterpolationMode: "monotone" } } } });
 }
 
 function renderPortfolioQuality() {
