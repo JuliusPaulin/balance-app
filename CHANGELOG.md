@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.1
+
+A small visual polish pass. Curved line charts across Trends, Net Worth, Portfolio and Planning now stay between your real monthly figures instead of overshooting into false peaks. Nested corners inside Balance AI and import cards match their outer padding, sidebar icons stay on one vertical line, and summary card amounts line up cleanly even when labels wrap.
+
 ## 1.24.0
 
 You can now give Balance AI standing context about your finances — why your salary dipped in a certain month, or how specific expenses work — and it remembers that on future questions. Everything stays on your Mac in a plain Markdown file (`ai_memory.md`) beside your database. Open the Memory button in Balance AI to view or edit it, or tell Balance AI to remember something in chat and confirm with the Save to memory card before anything is written.
