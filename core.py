@@ -203,9 +203,11 @@ def _check_csrf(req, path):
 
 # Recurring detection walks the whole transaction history (~seconds on a large
 # DB), so cache the result in memory and recompute only after the underlying
-# data changed. Any route that writes transactions or reassigns categories
-# calls bump_data_version(); dismiss/manual-subscription routes do too since
-# they feed the same view.
+# data changed. List, calendar and history all share this cache via
+# ``services.recurring.get_cached_detection`` (single-flight under a lock).
+# Any route that writes transactions, reassigns/renames categories, or
+# changes dismissals / group overrides / manual subscriptions calls
+# bump_data_version().
 data_version = 0
 recurring_cache = {}   # (uid, lookback, min_occ) -> (version, result)
 

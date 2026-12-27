@@ -84,6 +84,8 @@ def create_category():
             "SELECT * FROM categories WHERE id = %s AND user_id = %s",
             (new_id, uid),
         ).fetchone()
+    # Name/type feed recurring grouping; keep the detection cache honest.
+    bump_data_version()
     return jsonify(dict(cat)), 201
 
 
@@ -117,6 +119,9 @@ def update_category(cat_id):
         ).fetchone()
     if not cat:
         return jsonify({"error": "Category not found"}), 404
+    # A renamed category changes recurring group classification.
+    if "name" in data:
+        bump_data_version()
     return jsonify(dict(cat))
 
 

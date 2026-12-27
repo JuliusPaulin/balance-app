@@ -186,6 +186,17 @@ def _warm_model():
         pass
 
 
+def _warm_recurring():
+    """Scan recurring series while the dashboard draws.
+
+    Same idea as the model warm-up: the Subscriptions tab's detection walk is
+    the expensive part, and it can finish before anyone opens that tab. Failures
+    are logged inside warm_recurring_cache — never block or crash launch.
+    """
+    from services.recurring import warm_recurring_cache
+    warm_recurring_cache()
+
+
 def _launch_screen():
     """Return the screen geometry for a full-size launch, when requested.
 
@@ -223,6 +234,13 @@ if __name__ == "__main__":
     # an ordinary first run, and the panel offers the download itself.
     if config.AI_BACKEND == "bundled":
         threading.Thread(target=_warm_model, daemon=True).start()
+
+    # Same for Subscriptions: detect_recurring can take seconds on a large
+    # ledger. Warm the shared cache off the critical path so a later click
+    # hits memory. Not started on import — only this launcher path — so the
+    # test suite never inherits a background thread.
+    threading.Thread(target=_warm_recurring, daemon=True,
+                     name="recurring-warm").start()
 
     # Fill the screen on launch. Resolve the geometry before creating the
     # window: pywebview's maximized=True resizes after first_show(), which

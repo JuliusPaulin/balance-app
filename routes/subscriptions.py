@@ -1,64 +1,41 @@
 """Recurring charges: what was detected, what was dismissed, what was added by hand."""
 
+from datetime import date as _date
+
 from flask import Blueprint, request, jsonify
 from data.schema import db_conn
-from services.recurring import (detect_recurring, build_recurring_calendar,
-                       latest_imported_date, GROUPS, GROUP_SUBSCRIPTION,
-                       _load_dismissed, _month_key, _shift_month)
-import core
+from services.recurring import (
+    get_cached_detection, build_recurring_calendar,
+    latest_imported_date, GROUPS, GROUP_SUBSCRIPTION,
+    _month_key, _shift_month,
+)
 from core import current_user_id, bump_data_version
 
 bp = Blueprint("subscriptions", __name__)
 
 
-def _dismissed_payload(signatures):
-    """Shape hidden signatures for the UI.
-
-    A signature is ``store|cadence`` or ``store|cadence|amount`` when one
-    descriptor was split into amount-stable series. The store is everything
-    before the first ``|``; the cadence is the second segment.
-    """
-    out = []
-    for sig in sorted(signatures):
-        parts = sig.split("|")
-        out.append({
-            "signature": sig,
-            "store": parts[0] if parts else sig,
-            "cadence": parts[1] if len(parts) > 1 else None,
-        })
-    return out
+def _int_arg(name, default):
+    try:
+        return int(request.args.get(name, default))
+    except (TypeError, ValueError):
+        return default
 
 
 @bp.route("/api/recurring")
 def recurring():
     """Detected recurring charges & subscriptions (see services/recurring.py)."""
     uid = current_user_id()
-
-    def _int_arg(name, default):
-        try:
-            return int(request.args.get(name, default))
-        except (TypeError, ValueError):
-            return default
-
     lookback = _int_arg("lookback_months", 18)
     min_occ = _int_arg("min_occurrences", 3)
     if min_occ < 2:
         return jsonify({"error": "min_occurrences must be at least 2"}), 400
 
-    key = (uid, lookback, min_occ)
-    cached = core.recurring_cache.get(key)
-    if cached and cached[0] == core.data_version:
-        return jsonify(cached[1])
-
-    with db_conn() as conn:
-        result = detect_recurring(conn, uid, lookback_months=lookback,
-                                  min_occurrences=min_occ)
-        # What the user has hidden rides along with what they have not. The ✕
-        # on a row wrote to `recurring_dismissed` and detection then dropped the
-        # series without a word, so a series hidden by a misclick left no trace
-        # anywhere in the app and took its cost out of the headline with it.
-        result["dismissed"] = _dismissed_payload(_load_dismissed(conn, uid))
-    core.recurring_cache[key] = (core.data_version, result)
+    try:
+        result = get_cached_detection(
+            uid, lookback_months=lookback, min_occurrences=min_occ,
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
     return jsonify(result)
 
 
@@ -153,17 +130,18 @@ def recurring_history():
     except (TypeError, ValueError):
         months = 12
 
+    # Same cached detection the list and calendar use — do not re-scan.
+    result = get_cached_detection(uid)
+
     with db_conn() as conn:
         imported = latest_imported_date(conn, uid)
         # Empty ledger: still return a zero-filled window so callers get a
         # stable shape; anchor on today only when there is nothing to import.
-        from datetime import date as _date
         anchor = imported or _date.today()
         end_month = _month_key(imported) if imported else None
         y, m = _shift_month(anchor.year, anchor.month, -(months - 1))
         start = f"{y:04d}-{m:02d}-01"
 
-        result = detect_recurring(conn, uid)
         # Every original store string of every subscription series, including
         # the merged variants — matching on the display name alone would drop
         # the "GOOGLE *YouTubePremium" half of a series merging exists to join.
@@ -206,22 +184,24 @@ def recurring_calendar():
     if month is not None:
         month = month.strip() or None
 
-    def _int_arg(name, default):
-        try:
-            return int(request.args.get(name, default))
-        except (TypeError, ValueError):
-            return default
-
     lookback = _int_arg("lookback_months", 18)
     min_occ = _int_arg("min_occurrences", 3)
     if min_occ < 2:
         return jsonify({"error": "min_occurrences must be at least 2"}), 400
+
+    try:
+        detection = get_cached_detection(
+            uid, lookback_months=lookback, min_occurrences=min_occ,
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
 
     with db_conn() as conn:
         try:
             payload = build_recurring_calendar(
                 conn, uid, month=month,
                 lookback_months=lookback, min_occurrences=min_occ,
+                detection=detection,
             )
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
