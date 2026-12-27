@@ -73,6 +73,11 @@ function enterReview(data) {
     document.getElementById("import-review").style.display = "block";
     syncBulkBar();
     populateBulkCategorySelect();
+    // Highlight the first on-screen row so Enter / Shift+Enter work immediately.
+    // Do not open the picker — Enter on an uncategorised row does that.
+    const firstId = reviewRowIds()[0];
+    if (firstId) setReviewFocus(firstId);
+    else clearReviewFocus();
     toast(`${data.count} items ready for review`);
 }
 
@@ -438,8 +443,8 @@ function positionCatPop(el, anchor) {
     return placeBelowOrAbove(el, anchor);
 }
 
-function openCatPicker(anchor, currentId, onPick) {
-    const sameChip = _catPop && _catPop.anchor === anchor;
+function openCatPicker(anchor, currentId, onPick, opts = {}) {
+    const sameChip = _catPop && _catPop.anchor === anchor && !opts.seed;
     closeCatPicker();
     if (sameChip) return;   // clicking the open chip again closes it
 
@@ -454,6 +459,7 @@ function openCatPicker(anchor, currentId, onPick) {
     const input = el.querySelector(".cat-pop-search");
     const body  = el.querySelector(".cat-pop-body");
     let hits = [], cursor = 0;
+    if (opts.seed) input.value = opts.seed;
 
     function pick(id) {
         const cat = catById(id);
@@ -495,10 +501,25 @@ function openCatPicker(anchor, currentId, onPick) {
 
     input.oninput = () => { cursor = 0; draw(); };
     input.onkeydown = e => {
-        if (e.key === "ArrowDown")    { e.preventDefault(); cursor = Math.min(cursor + 1, hits.length - 1); draw(); }
-        else if (e.key === "ArrowUp") { e.preventDefault(); cursor = Math.max(cursor - 1, 0); draw(); }
-        else if (e.key === "Enter")   { e.preventDefault(); if (hits[cursor]) pick(hits[cursor].id); }
-        else if (e.key === "Escape")  { e.preventDefault(); closeCatPicker(); anchor.focus({ preventScroll: true }); }
+        // stopPropagation so the review-row Enter handler cannot see a pick's
+        // Enter after closeCatPicker() has cleared _catPop mid-bubble.
+        if (e.key === "ArrowDown") {
+            e.preventDefault(); e.stopPropagation();
+            cursor = Math.min(cursor + 1, hits.length - 1); draw();
+        } else if (e.key === "ArrowUp") {
+            e.preventDefault(); e.stopPropagation();
+            cursor = Math.max(cursor - 1, 0); draw();
+        } else if (e.key === "Enter") {
+            e.preventDefault(); e.stopPropagation();
+            if (hits[cursor]) pick(hits[cursor].id);
+        } else if (e.key === "Escape") {
+            e.preventDefault(); e.stopPropagation();
+            closeCatPicker();
+            // Prefer the focused review row so Enter can advance after Esc.
+            const row = reviewFocusId
+                && document.querySelector(`.staging-row[data-staging-id="${reviewFocusId}"]`);
+            (row || anchor).focus({ preventScroll: true });
+        }
     };
 
     el.style.visibility = "hidden";
@@ -507,6 +528,10 @@ function openCatPicker(anchor, currentId, onPick) {
     el.style.visibility = "";
     popIn(el, anchor);
     input.focus({ preventScroll: true });
+    if (opts.seed) {
+        const n = input.value.length;
+        input.setSelectionRange(n, n);
+    }
 
     const onDocDown = ev => {
         if (!el.contains(ev.target) && ev.target !== anchor && !anchor.contains(ev.target)) closeCatPicker();
@@ -526,15 +551,191 @@ function catChipInner(catId, placeholder) {
         <span class="cat-chip-caret">⌄</span>`;
 }
 
-function openStagingCatPicker(btn, itemId) {
+function openStagingCatPicker(btn, itemId, opts = {}) {
     const item = stagingItems.find(i => String(i.id) === String(itemId));
     if (!item) return;
+    reviewFocusId = String(itemId);
+    paintReviewFocus();
     openCatPicker(btn, effCatId(item), cat => {
         item._selectedCatId = cat.id;
         item._selectedType  = cat.type;
         renderStaging();
-    });
+        // Applying must not advance — the next Enter does that.
+        setReviewFocus(itemId);
+        document.querySelector(`.staging-row[data-staging-id="${itemId}"]`)
+            ?.focus({ preventScroll: true });
+    }, opts);
 }
+
+// ── Import review: keyboard focus ───────────────────────────────────
+// One highlighted row. Enter advances when it has a category; Enter opens
+// the picker when it does not; Shift+Enter always opens the picker. After a
+// pick the highlight stays on that row. Tab-focus on the category button
+// keeps Enter as the button's own activation.
+let reviewFocusId = null;
+
+function reviewRowIds() {
+    // DOM order matches the on-screen ledger (newest day first), not the
+    // upload order in stagingItems — ArrowDown / Enter must walk what you see.
+    const fromDom = [...document.querySelectorAll(".staging-row[data-staging-id]")]
+        .map(el => el.dataset.stagingId);
+    if (fromDom.length) return fromDom;
+    return stagingItems.map(i => String(i.id));
+}
+
+function clearReviewFocus() {
+    reviewFocusId = null;
+    paintReviewFocus();
+}
+
+function paintReviewFocus() {
+    document.querySelectorAll(".staging-row.is-focused").forEach(el => {
+        el.classList.remove("is-focused");
+        el.querySelector(".staging-row-kbd")?.remove();
+        el.setAttribute("aria-selected", "false");
+    });
+    if (!reviewFocusId) return;
+    const row = document.querySelector(`.staging-row[data-staging-id="${reviewFocusId}"]`);
+    if (!row) {
+        reviewFocusId = null;
+        return;
+    }
+    row.classList.add("is-focused");
+    row.setAttribute("aria-selected", "true");
+    const item = stagingItems.find(i => String(i.id) === String(reviewFocusId));
+    const chip = row.querySelector(".chip-cat");
+    if (chip && !chip.querySelector(".staging-row-kbd")) {
+        const hint = document.createElement("span");
+        hint.className = "staging-row-kbd";
+        hint.setAttribute("aria-hidden", "true");
+        hint.textContent = (item && effCatId(item) == null)
+            ? "↵ Choose category"
+            : "↵ Next row · ⇧↵ Edit category";
+        chip.appendChild(hint);
+    }
+    // Keep the newly highlighted row in view when advancing.
+    const root = document.querySelector(".main") || document.documentElement;
+    const rowBox = row.getBoundingClientRect();
+    const rootBox = root.getBoundingClientRect
+        ? root.getBoundingClientRect()
+        : { top: 0, bottom: window.innerHeight };
+    if (rowBox.top < rootBox.top + 8 || rowBox.bottom > rootBox.bottom - 8) {
+        row.scrollIntoView({ block: "nearest" });
+    }
+}
+
+function setReviewFocus(itemId) {
+    if (itemId == null) {
+        clearReviewFocus();
+        return;
+    }
+    const id = String(itemId);
+    if (!stagingItems.some(i => String(i.id) === id)) {
+        clearReviewFocus();
+        return;
+    }
+    reviewFocusId = id;
+    paintReviewFocus();
+}
+
+function moveReviewFocus(delta) {
+    const ids = reviewRowIds();
+    if (!ids.length) return;
+    const at = ids.indexOf(String(reviewFocusId));
+    const next = at < 0
+        ? (delta >= 0 ? ids[0] : ids[ids.length - 1])
+        : ids[Math.max(0, Math.min(ids.length - 1, at + delta))];
+    // On the last row, Enter stays put and must not submit the import.
+    if (next === String(reviewFocusId) && delta > 0) return;
+    setReviewFocus(next);
+    document.querySelector(`.staging-row[data-staging-id="${next}"]`)
+        ?.focus({ preventScroll: true });
+}
+
+function openFocusedCatPicker(opts = {}) {
+    if (!reviewFocusId) return;
+    const btn = document.querySelector(`[data-staging-cat="${reviewFocusId}"]`);
+    if (!btn) return;
+    if (_catPop && _catPop.anchor === btn && !opts.seed) return;
+    openStagingCatPicker(btn, reviewFocusId, opts);
+}
+
+function importReviewKeysActive() {
+    const review = document.getElementById("import-review");
+    if (!review || review.style.display === "none") return false;
+    if (_catPop) return false;
+    if (typeof modalOpen === "function" && modalOpen()) return false;
+    const ae = document.activeElement;
+    if (!ae) return true;
+    if (ae.isContentEditable) return false;
+    if (ae.tagName === "TEXTAREA") return false;
+    if (ae.tagName === "INPUT"
+        && ae.type !== "checkbox"
+        && !ae.classList.contains("staging-checkbox")) return false;
+    if (ae.closest?.("#chat-panel.open")) return false;
+    if (ae.closest?.(".import-footer")) return false;
+    if (ae.closest?.(".ask-bar, #chat-input")) return false;
+    if (ae.closest?.(".import-toolbar")
+        && ae.id !== "select-all-check"
+        && !ae.classList.contains("staging-checkbox")) return false;
+    return true;
+}
+
+function onImportReviewKeydown(e) {
+    if (e.defaultPrevented) return;
+    if (!importReviewKeysActive()) return;
+    if (!stagingItems.length) return;
+
+    const ae = document.activeElement;
+    // Tab onto the category button: Enter activates the button (opens the
+    // picker). Do not steal that — only Shift+Enter is still ours there.
+    const onCatBtn = ae?.classList?.contains("cat-chip-btn");
+
+    if (e.key === "ArrowDown" && !onCatBtn) {
+        e.preventDefault();
+        moveReviewFocus(1);
+        return;
+    }
+    if (e.key === "ArrowUp" && !onCatBtn) {
+        e.preventDefault();
+        moveReviewFocus(-1);
+        return;
+    }
+    if (e.key === "Enter" && e.shiftKey) {
+        e.preventDefault();
+        if (onCatBtn && ae.dataset.stagingCat) setReviewFocus(ae.dataset.stagingCat);
+        else if (!reviewFocusId && stagingItems[0]) setReviewFocus(stagingItems[0].id);
+        openFocusedCatPicker();
+        return;
+    }
+    if (e.key === "Enter") {
+        if (onCatBtn) {
+            // Native button activation opens the picker via onclick.
+            if (ae.dataset.stagingCat) setReviewFocus(ae.dataset.stagingCat);
+            return;
+        }
+        e.preventDefault();
+        if (!reviewFocusId) {
+            if (stagingItems[0]) setReviewFocus(stagingItems[0].id);
+            return;
+        }
+        const item = stagingItems.find(i => String(i.id) === String(reviewFocusId));
+        if (!item) return;
+        if (effCatId(item) == null) openFocusedCatPicker();
+        else moveReviewFocus(1);
+    }
+}
+
+document.addEventListener("keydown", onImportReviewKeydown);
+
+// Clicking a review row adopts keyboard focus (chip click still opens itself).
+document.getElementById("staging-groups")?.addEventListener("mousedown", e => {
+    const row = e.target.closest?.(".staging-row");
+    if (!row || !document.getElementById("staging-groups")?.contains(row)) return;
+    const id = row.dataset.stagingId;
+    if (!id) return;
+    if (String(reviewFocusId) !== String(id)) setReviewFocus(id);
+});
 
 function weekdayLabel(iso) {
     const d = new Date(iso + "T00:00:00");
@@ -591,7 +792,15 @@ function renderStagingRow(item) {
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5M8 3H3v5M3 16v5h5m13-5v5h-5"/><path d="M21 3L3 21"/></svg>
         </button>`;
 
-    return `<div class="staging-row ${isPart ? "split-child" : ""}">
+    const focused = reviewFocusId != null && String(reviewFocusId) === String(item.id);
+    const kbdHint = focused
+        ? `<span class="staging-row-kbd" aria-hidden="true">${
+            needsCat ? "↵ Choose category" : "↵ Next row · ⇧↵ Edit category"
+          }</span>`
+        : "";
+    return `<div class="staging-row ${isPart ? "split-child" : ""} ${focused ? "is-focused" : ""}"
+                 data-staging-id="${item.id}" tabindex="-1" role="row"
+                 aria-selected="${focused ? "true" : "false"}">
         <input type="checkbox" class="staging-checkbox" data-id="${item.id}" onchange="syncBulkBar()">
         <input type="text" inputmode="numeric" class="cell-input cell-date" data-staging-date="${item.id}"
                value="${isoToFi(effDate(item))}" placeholder="31.7.2026" title="Day.Month.Year"
@@ -608,6 +817,7 @@ function renderStagingRow(item) {
                     onclick="openStagingCatPicker(this, '${item.id}')">
                 ${catChipInner(catId, "Pick category")}
             </button>
+            ${kbdHint}
         </span>
         <span class="cell-amount ${type}">
             <span class="sign">${type === "income" ? "+" : "−"}</span>
@@ -662,6 +872,9 @@ function renderStaging() {
     });
     updateImportSummary();
     syncBulkBar();
+    // Re-apply the keyboard highlight after the DOM rebuild; do not reopen
+    // the picker here — callers that just assigned a category must stay put.
+    paintReviewFocus();
 }
 
 function updateImportSummary() {
@@ -1074,6 +1287,8 @@ function cancelImport(refreshHistory = true) {
     stagingBatchId = null;
     stagingItems = [];
     stagingMeta = { filename: "" };
+    clearReviewFocus();
+    closeCatPicker();
     document.getElementById("import-upload").style.display = "block";
     document.getElementById("import-review").style.display = "none";
     const bar = document.getElementById("bulk-bar");
