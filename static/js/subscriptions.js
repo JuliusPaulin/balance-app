@@ -281,8 +281,8 @@ function renderSubKpis(animate) {
     sub$("sub-k2-value").innerHTML = subCalData && subCalData.month != null
         ? `${escapeHtml(String(fmt2(annual)).replace(/[\s\u00a0\u202f]*€\s*$/u, "").trim())} €<small>/yr</small>`
         : "—";
-    sub$("sub-k2-sub").textContent = subCalData && subCalData.month != null
-        ? `${active} active subscription${active === 1 ? "" : "s"} · ${fmt2(daily)} per day`
+    sub$("sub-k2-sub").innerHTML = subCalData && subCalData.month != null
+        ? `${active} active subscription${active === 1 ? "" : "s"} · <span class="money">${fmt2(daily)} per day</span>`
         : "";
 
     const top = s.top_category;
@@ -290,7 +290,7 @@ function renderSubKpis(animate) {
         const color = subBrandColor(top.name, top.name);
         sub$("sub-k3-value").innerHTML =
             `<span class="sub-cat-dot" style="background:${color}"></span>` +
-            `${escapeHtml(top.name)} · ${fmt2(top.amount)}`;
+            `${escapeHtml(top.name)} · <span class="money">${fmt2(top.amount)}</span>`;
         sub$("sub-k3-value").style.fontSize = "19px";
         sub$("sub-k3-sub").textContent =
             `${Math.round(top.share_pct)} % of ${monthName} total · ` +
@@ -474,7 +474,7 @@ function renderSubDetail(rail) {
     html += `<dl class="sub-d-list">` +
         `<div class="sub-d-item"><dt>Charge date</dt><dd>${subShortDate(c.date)} ${c.date.slice(0, 4)}</dd></div>` +
         `<div class="sub-d-item"><dt>Repeats</dt><dd>${escapeHtml(subCadenceLabel(c))}</dd></div>` +
-        `<div class="sub-d-item"><dt>Annual cost</dt><dd>${fmt2(c.annual_cost != null ? c.annual_cost : c.amount * 12)}</dd></div>` +
+        `<div class="sub-d-item"><dt>Annual cost</dt><dd class="money">${fmt2(c.annual_cost != null ? c.annual_cost : c.amount * 12)}</dd></div>` +
         `<div class="sub-d-item"><dt>Share of month</dt><dd>${(c.share_pct != null ? c.share_pct : 0).toLocaleString("fi-FI", { maximumFractionDigits: 1 })} %</dd></div>` +
         `<div class="sub-d-item"><dt>Category</dt><dd>${escapeHtml(c.category || "Other")}</dd></div>` +
         `<div class="sub-d-item"><dt>Group</dt><dd>${escapeHtml(RECURRING_GROUP_LABEL[c.group] || c.group || "Subscriptions")}</dd></div>` +
@@ -541,8 +541,8 @@ function renderSubTable() {
             `<td>${escapeHtml(c.category || "Other")}</td>` +
             `<td>${subShortDate(c.date)}</td>` +
             `<td>${escapeHtml((c.cadence || "monthly").replace(/^./, ch => ch.toUpperCase()))}</td>` +
-            `<td class="r">${fmt2(c.amount)}</td>` +
-            `<td class="r">${fmt2(annual)}</td>` +
+            `<td class="r money">${fmt2(c.amount)}</td>` +
+            `<td class="r money">${fmt2(annual)}</td>` +
             `<td class="r">${share.toLocaleString("fi-FI", { maximumFractionDigits: 1 })} %</td></tr>`;
     }).join("") || `<tr><td colspan="7" class="sub-empty">No charges match this filter.</td></tr>`;
 
@@ -717,7 +717,7 @@ function recurringRow(i) {
             <div style="font-size:11px;color:var(--text-tertiary)">${seen}${escapeHtml(cat)}</div>
             ${priceMove}</td>
         <td>${cadenceCell}</td>
-        <td style="text-align:right;font-weight:600" title="Typical charge: ${fmt(i.avg_amount)}">${fmt(i.monthly_cost)}</td>
+        <td class="money" style="text-align:right;font-weight:600" title="Typical charge: ${fmt(i.avg_amount)}">${fmt(i.monthly_cost)}</td>
         <td>${nextDue}</td>
         <td><span class="recurring-badge ${s.cls}">${s.label}</span></td>
         <td style="text-align:right;white-space:nowrap">${move}<button class="recurring-hide" title="${remove.title}" aria-label="${remove.title}"
@@ -756,8 +756,8 @@ function renderRecurring(data) {
 
     if (summary) {
         summary.innerHTML = (items.length || hidden.length)
-            ? `<span><strong>${fmt(data.summary.monthly_total)}</strong>/mo</span>` +
-              `<span style="margin-left:12px"><strong>${fmt(data.summary.annual_total)}</strong>/yr</span>` +
+            ? `<span class="money"><strong>${fmt(data.summary.monthly_total)}</strong>/mo</span>` +
+              `<span class="money" style="margin-left:12px"><strong>${fmt(data.summary.annual_total)}</strong>/yr</span>` +
               `<span style="margin-left:12px">${data.summary.active_count} subscription${data.summary.active_count === 1 ? "" : "s"}</span>`
             : "";
     }
@@ -826,7 +826,10 @@ function renderUpcoming(data) {
         return;
     }
     const sum = due.reduce((a, i) => a + i.last_amount, 0);
-    if (total) total.textContent = `${fmt(sum)} due`;
+    if (total) {
+        total.textContent = `${fmt(sum)} due`;
+        total.classList.add("money");
+    }
     box.innerHTML = due.map(i => {
         const days = Math.round((new Date(i.next_date) - today) / 86400000);
         const when = days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
@@ -870,8 +873,8 @@ function renderRecurringHistory(months) {
             const b = lastHalf.reduce((x, y) => x + y, 0) / lastHalf.length;
             const pct = a > 0 ? Math.round((b - a) / a * 100) : 0;
             note.innerHTML = Math.abs(pct) < 5
-                ? `Steady near ${fmt(b)}/mo`
-                : `<span style="color:var(--${pct > 0 ? "red" : "green"})">${pct > 0 ? "↑" : "↓"} ${Math.abs(pct)}%</span> — ${fmt(a)} → ${fmt(b)}/mo`;
+                ? `Steady near <span class="money">${fmt(b)}/mo</span>`
+                : `<span style="color:var(--${pct > 0 ? "red" : "green"})">${pct > 0 ? "↑" : "↓"} ${Math.abs(pct)}%</span> — <span class="money">${fmt(a)} → ${fmt(b)}/mo</span>`;
         } else {
             note.textContent = "Month by month";
         }

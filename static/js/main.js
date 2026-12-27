@@ -27,6 +27,7 @@ async function loadAppState() {
 
 async function init() {
     initTheme();
+    initPrivacy();
     loadAppState();
     renderPaletteOptions();
     applyChartDefaults();

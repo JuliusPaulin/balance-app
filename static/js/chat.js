@@ -1010,6 +1010,13 @@ function initShortcuts() {
         }
 
         const mod = IS_MAC ? e.metaKey : e.ctrlKey;
+        // ⇧⌘P / Ctrl+Shift+P — Privacy Mode. Checked before the no-shift gate
+        // below, which every other shortcut still requires.
+        if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "p") {
+            e.preventDefault();
+            togglePrivacy();
+            return;
+        }
         if (!mod || e.altKey || e.shiftKey) return;
         const key = e.key.toLowerCase();
 

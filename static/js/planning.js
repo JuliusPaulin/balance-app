@@ -298,12 +298,12 @@ function renderPlanningSummary(result) {
         : `, + ${fmt(assumptions.pension)} pension from ${assumptions.pensionAge}`;
     const fiYears = cards.fi_age == null ? "" : `${cards.fi_age - assumptions.age} years from now`;
     box.innerHTML = `
-        <div class="summary-card"><div class="label">Net worth at ${assumptions.retAge}</div><div class="value ${nw >= 0 ? "positive" : "negative"}">${fmt(nw)}</div><div class="sub">${unitLabel} · year ${cards.retirement_year}</div></div>
+        <div class="summary-card"><div class="label">Net worth at ${assumptions.retAge}</div><div class="value money ${nw >= 0 ? "positive" : "negative"}">${fmt(nw)}</div><div class="sub">${unitLabel} · year ${cards.retirement_year}</div></div>
         <div class="summary-card"><div class="label">Financially independent</div><div class="value">${cards.fi_age != null ? "at " + cards.fi_age : "—"}</div><div class="sub">${cards.fi_age != null ? fiYears : "not before retirement"}</div></div>
         <div class="summary-card"><div class="label">Money lasts</div><div class="value ${cards.ran_out != null ? "negative" : "positive"}">${cards.ran_out != null ? "until " + cards.ran_out : "past " + assumptions.endAge}</div><div class="sub">${cards.ran_out != null ? "investments run out" : "with money left over"}</div></div>
-        <div class="summary-card"><div class="label">Monthly spend at ${assumptions.retAge}</div><div class="value">${fmt(cards.sustainable_monthly)}</div><div class="sub">${assumptions.swr}% of investments${pensionBit}</div></div>
-        <div class="summary-card"><div class="label">Savings rate now</div><div class="value ${cards.savings_rate >= 0 ? "positive" : "negative"}">${cards.savings_rate.toFixed(0)}%</div><div class="sub">${fmt(cards.monthly_surplus)} / month</div></div>
-        <div class="summary-card"><div class="label">Peak net worth</div><div class="value">${planningFmtK(cards.peak_nw)}</div><div class="sub">at age ${cards.peak_age}</div></div>`;
+        <div class="summary-card"><div class="label">Monthly spend at ${assumptions.retAge}</div><div class="value money">${fmt(cards.sustainable_monthly)}</div><div class="sub">${assumptions.swr}% of investments${pensionBit}</div></div>
+        <div class="summary-card"><div class="label">Savings rate now</div><div class="value ${cards.savings_rate >= 0 ? "positive" : "negative"}">${cards.savings_rate.toFixed(0)}%</div><div class="sub money">${fmt(cards.monthly_surplus)} / month</div></div>
+        <div class="summary-card"><div class="label">Peak net worth</div><div class="value money">${planningFmtK(cards.peak_nw)}</div><div class="sub">at age ${cards.peak_age}</div></div>`;
 }
 
 function planningMarkerPlugin(rows, retAge) {
@@ -368,7 +368,7 @@ function planningChartOptions(rows) {
             y: {
                 grid: { color: theme.grid },
                 border: { display: false },
-                ticks: { color: cssVar("--text-tertiary"), callback: v => planningFmtK(v) },
+                ticks: { color: cssVar("--text-tertiary"), callback: v => isPrivacyOn() ? "····" : planningFmtK(v) },
             },
         },
     };
@@ -501,29 +501,29 @@ function planningEventImpact(event) {
         case "house": {
             const loan = planningLoanInfo(event.price, event.downPct, event.rate, event.term);
             const upfront = event.price * (event.downPct + event.tax) / 100;
-            return `<span style="color:var(--red)">−${fmt(upfront)}</span><small>upfront · ${fmt(loan.payment / 12)}/mo loan</small>`;
+            return `<span class="money" style="color:var(--red)">−${fmt(upfront)}</span><small class="money">upfront · ${fmt(loan.payment / 12)}/mo loan</small>`;
         }
         case "car":
         case "oneoff":
-            return `<span style="color:var(--red)">−${fmt(event.amount)}</span><small>${event.type === "car" && +event.every ? "each time" : event.years > 1 ? "per year" : "one-off"}</small>`;
+            return `<span class="money" style="color:var(--red)">−${fmt(event.amount)}</span><small>${event.type === "car" && +event.every ? "each time" : event.years > 1 ? "per year" : "one-off"}</small>`;
         case "child":
-            return `<span style="color:var(--red)">−${fmt(event.amount * event.years)}</span><small>in total</small>`;
+            return `<span class="money" style="color:var(--red)">−${fmt(event.amount * event.years)}</span><small>in total</small>`;
         case "sabbatical":
             return `<span style="color:var(--red)">−${event.pct}%</span><small>income</small>`;
         case "windfall":
-            return `<span style="color:var(--green)">+${fmt(event.amount)}</span><small>one-off</small>`;
+            return `<span class="money" style="color:var(--green)">+${fmt(event.amount)}</span><small>one-off</small>`;
         case "extra":
-            return `<span style="color:var(--green)">+${fmt(event.amount * event.years)}</span><small>in total</small>`;
+            return `<span class="money" style="color:var(--green)">+${fmt(event.amount * event.years)}</span><small>in total</small>`;
         case "shock":
             return `<span style="color:var(--red)">−${event.pct}%</span><small>portfolio</small>`;
         case "custom": {
             const per = event.repeat === "yearly" ? "per year" : event.repeat === "every" ? "each time" : "one-off";
-            if (event.dir === "income") return `<span style="color:var(--green)">+${fmt(event.amount)}</span><small>${per}</small>`;
+            if (event.dir === "income") return `<span class="money" style="color:var(--green)">+${fmt(event.amount)}</span><small>${per}</small>`;
             if (event.loan) {
                 const loan = planningLoanInfo(event.amount, event.downPct, event.rate, event.term);
-                return `<span style="color:var(--red)">−${fmt(event.amount * event.downPct / 100)}</span><small>own share · ${fmt(loan.payment / 12)}/mo loan</small>`;
+                return `<span class="money" style="color:var(--red)">−${fmt(event.amount * event.downPct / 100)}</span><small class="money">own share · ${fmt(loan.payment / 12)}/mo loan</small>`;
             }
-            return `<span style="color:var(--red)">−${fmt(event.amount)}</span><small>${per}</small>`;
+            return `<span class="money" style="color:var(--red)">−${fmt(event.amount)}</span><small>${per}</small>`;
         }
         default:
             return "";
@@ -587,7 +587,7 @@ function renderPlanningTable(result) {
         if (signed) cls = amount < -0.5 ? "neg" : amount > 0.5 ? "pos" : "";
         else if (amount < -0.5) cls = "neg";
         const text = (signed && amount >= 0 ? "+" : "") + fmt(amount);
-        return `<td class="${cls}">${text}</td>`;
+        return `<td class="money ${cls}">${text}</td>`;
     };
     table.innerHTML = `<thead><tr>
         <th>Age</th><th>Year</th><th>Income</th><th>Living</th><th>Home &amp; loan</th>
@@ -601,7 +601,7 @@ function renderPlanningTable(result) {
             ${cell(row, row.income, false)}${cell(row, row.living, false)}${cell(row, row.housing, false)}${cell(row, row.big, false)}
             ${cell(row, row.net, true)}
             ${cell(row, row.inv, false)}${cell(row, row.home_value, false)}${cell(row, row.other_assets, false)}${cell(row, row.loans, false)}
-            <td style="font-weight:600" class="${row.nw < 0 ? "neg" : ""}">${fmt(planningUnitValue(row, row.nw))}</td>
+            <td style="font-weight:600" class="money ${row.nw < 0 ? "neg" : ""}">${fmt(planningUnitValue(row, row.nw))}</td>
         </tr>`;
     }).join("") + "</tbody>";
 }

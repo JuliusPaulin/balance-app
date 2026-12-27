@@ -28,10 +28,10 @@ function renderNetWorthCards(d) {
     // Net worth is the headline — it gets the accent; assets/liabilities stay
     // neutral. Change is colored by its sign (design #18).
     document.getElementById("networth-cards").innerHTML = `
-        <div class="summary-card"><div class="label">Net Worth</div><div class="value" style="color:var(--accent)">${fmt(d.net_worth)}</div></div>
-        <div class="summary-card"><div class="label">Total Assets</div><div class="value">${fmt(d.assets)}</div></div>
-        <div class="summary-card"><div class="label">Total Liabilities</div><div class="value">−${fmt(d.liabilities)}</div></div>
-        <div class="summary-card"><div class="label">Change vs last month</div><div class="value" style="color:${chg >= 0 ? "var(--green)" : "var(--red)"}">${chgSign}${fmt(chg)}</div></div>`;
+        <div class="summary-card"><div class="label">Net Worth</div><div class="value money" style="color:var(--accent)">${fmt(d.net_worth)}</div></div>
+        <div class="summary-card"><div class="label">Total Assets</div><div class="value money">${fmt(d.assets)}</div></div>
+        <div class="summary-card"><div class="label">Total Liabilities</div><div class="value money">−${fmt(d.liabilities)}</div></div>
+        <div class="summary-card"><div class="label">Change vs last month</div><div class="value money" style="color:${chg >= 0 ? "var(--green)" : "var(--red)"}">${chgSign}${fmt(chg)}</div></div>`;
 }
 
 // A chip only where the group heading does not already say it: an account
@@ -181,7 +181,7 @@ async function toggleHoldings(accountId) {
         return `<tr>
             <td>${escapeHtml(h.name)}</td>
             <td class="num">${pcs}</td>
-            <td class="num">${fmt(h.value_eur)}</td>
+            <td class="num money">${fmt(h.value_eur)}</td>
             <td class="num ${pctCls}">${pctTxt}</td>
             <td class="num"><button class="btn btn-ghost btn-sm"
                 onclick="deleteHolding(${h.id}, '${data.as_of}', this)"
@@ -433,7 +433,7 @@ function renderInvestHoldings(holdings) {
         const pctTxt = pct == null ? "—" : `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%`;
         const pcs = h.units == null ? "—" : (+h.units).toLocaleString("fi-FI", { maximumFractionDigits: 3 });
         return `<tr><td>${escapeHtml(h.name)}</td><td style="text-align:right">${pcs}</td>
-            <td style="text-align:right">${fmt(h.value_eur)}</td>
+            <td class="money" style="text-align:right">${fmt(h.value_eur)}</td>
             <td style="text-align:right" class="${pctCls}">${pctTxt}</td></tr>`;
     }).join("");
     return `<table class="nw-holdings-table invest-holdings"><thead><tr>

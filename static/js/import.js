@@ -992,7 +992,7 @@ function openSplitModal(itemId) {
 
     const html = `<div class="modal-overlay" onclick="if(event.target===this)this.remove()">
         <div class="modal" style="max-width:520px">
-            <div class="modal-title">Split Transaction — ${fmt(total)}</div>
+            <div class="modal-title">Split Transaction — <span class="money">${fmt(total)}</span></div>
             <p style="font-size:var(--text-subhead);color:var(--text-tertiary);margin-bottom:14px">${escapeHtml(item.store || "—")} &nbsp;·&nbsp; ${fmtDate(item.date)}</p>
             <div id="split-rows-wrap">
                 ${splitRowHtml(0, half, catOpts)}
@@ -1015,7 +1015,7 @@ function openSplitModal(itemId) {
 function splitRowHtml(idx, amount, catOpts) {
     return `<div class="split-row" data-split-idx="${idx}">
         <span style="font-size:var(--text-caption);color:var(--text-tertiary);width:20px;flex-shrink:0">${idx + 1}.</span>
-        <input type="text" inputmode="decimal" class="form-input split-amount-input" step="0.01" min="0.01" value="${amount}"
+        <input type="text" inputmode="decimal" class="form-input split-amount-input money" step="0.01" min="0.01" value="${amount}"
                style="width:110px;flex-shrink:0" oninput="onSplitAmountInput(this)">
         <select class="form-select split-cat-select" style="flex:1">${catOpts}</select>
         ${idx > 1 ? `<button class="btn-icon" data-tip="Remove this part" data-tip-delay="fast" aria-label="Remove this part" onclick="this.closest('.split-row').remove();updateSplitRemaining()">
@@ -1064,6 +1064,7 @@ function updateSplitRemaining(total) {
     if (total !== undefined) el.dataset.total = total;
     const t = parseFloat(el.dataset.total) || 0;
     const diff = Math.round((t - sum) * 100) / 100;
+    el.classList.add("money");
     el.textContent = diff === 0 ? "✓ Balanced" : `Remaining: ${fmt(diff)}`;
     el.style.color = diff === 0 ? "var(--green)" : "var(--red)";
 }
@@ -1215,7 +1216,7 @@ function renderImportHistoryRow(b) {
     } else {
         state = `<span class="recurring-badge recurring-active">Imported</span>`;
         note  = b.imported
-            ? `${b.imported} transaction${b.imported === 1 ? "" : "s"} · −${fmt(b.sum_expense)} / +${fmt(b.sum_income)}`
+            ? `${b.imported} transaction${b.imported === 1 ? "" : "s"} · <span class="money">−${fmt(b.sum_expense)} / +${fmt(b.sum_income)}</span>`
             : "too old to undo — not linked to its transactions";
         // Only offer to take back an import we can actually identify.
         if (b.imported) {

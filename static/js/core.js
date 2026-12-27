@@ -339,6 +339,66 @@ document.addEventListener("keydown", e => {
     if (e.key === "Escape" && document.body.classList.contains("nav-open")) closeMobileNav();
 });
 
+// ── Privacy Mode ─────────────────────────────────────────────────────
+// One keystroke (⇧⌘P) blurs every monetary amount for screen-sharing.
+// Persisted like the theme, and applied in <head> before first paint so a
+// reload never flashes unblurred figures. CSS does the hiding; charts that
+// paint euros onto a canvas re-render when this flips.
+const PRIVACY_KEY = "privacyMode";
+
+function isPrivacyOn() {
+    return document.documentElement.getAttribute("data-privacy") === "true";
+}
+
+// Axis ticks and any string that must not reveal a figure while privacy is on.
+function privacyMoney(amount) {
+    return isPrivacyOn() ? "····" : fmt(amount);
+}
+
+function syncPrivacyControls() {
+    const on = isPrivacyOn();
+    const btn = document.getElementById("privacy-quick-toggle");
+    const label = document.getElementById("privacy-quick-label");
+    const iconOff = document.getElementById("privacy-icon-off");
+    const iconOn = document.getElementById("privacy-icon-on");
+    const kbd = btn && btn.querySelector(".privacy-kbd");
+    const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+    if (btn) {
+        btn.classList.toggle("privacy-active", on);
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+        btn.setAttribute("data-tip", on ? "Show monetary amounts" : "Hide monetary amounts");
+        btn.setAttribute("data-tip-kbd", isMac ? "⇧⌘P" : "Ctrl+Shift+P");
+    }
+    if (kbd) kbd.textContent = isMac ? "⇧⌘P" : "Ctrl+⇧P";
+    if (label) label.textContent = on ? "Privacy on" : "Privacy mode";
+    if (iconOff && iconOn) {
+        iconOff.style.display = on ? "none" : "";
+        iconOn.style.display = on ? "" : "none";
+    }
+}
+
+function setPrivacy(on) {
+    const next = !!on;
+    if (next) document.documentElement.setAttribute("data-privacy", "true");
+    else document.documentElement.removeAttribute("data-privacy");
+    localStorage.setItem(PRIVACY_KEY, next ? "1" : "0");
+    syncPrivacyControls();
+    // Canvas-drawn euro labels only update when the chart is rebuilt.
+    rerenderActivePage();
+}
+
+function togglePrivacy() {
+    setPrivacy(!isPrivacyOn());
+}
+
+function initPrivacy() {
+    // Head script already set the attribute when stored; sync the control.
+    if (localStorage.getItem(PRIVACY_KEY) === "1") {
+        document.documentElement.setAttribute("data-privacy", "true");
+    }
+    syncPrivacyControls();
+}
+
 // ── Theme (light / dark / auto) ──────────────────────────────────────
 const THEME_KEY = "theme";
 const darkMql = window.matchMedia("(prefers-color-scheme: dark)");
@@ -731,14 +791,15 @@ function _chartTipRender(context) {
 function rerenderActivePage() {
     const active = document.querySelector(".nav-item[data-page].active")?.dataset.page;
     switch (active) {
-        case "dashboard":    loadDashboard();    break;
-        case "transactions": loadTransactions(); break;
-        case "settings":     loadCategories();   break;
-        case "trends":       loadTrends();       break;
-        case "reports":      loadReport();       break;
-        case "networth":     loadNetWorth();     break;
-        case "planning":     loadPlanning();     break;
-        case "portfolio":    loadPortfolio();    break;
+        case "dashboard":     loadDashboard();    break;
+        case "transactions":  loadTransactions(); break;
+        case "settings":      loadCategories();   break;
+        case "trends":        loadTrends();       break;
+        case "subscriptions": loadRecurring();    break;
+        case "reports":       loadReport();       break;
+        case "networth":      loadNetWorth();     break;
+        case "planning":      loadPlanning();     break;
+        case "portfolio":     loadPortfolio();    break;
     }
 }
 

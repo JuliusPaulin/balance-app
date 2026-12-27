@@ -283,10 +283,10 @@ function renderTrendsStatCards(data) {
     const isIncome  = data.category.type === "income";
     const container = document.getElementById("trends-stat-cards");
     container.innerHTML = `
-        <div class="summary-card"><div class="label">${isIncome ? "Total Earned" : "Total Spent"}</div><div class="value ${isIncome ? "income" : "expense"}">${fmt(s.total)}</div></div>
-        <div class="summary-card"><div class="label">Avg / Month</div><div class="value">${fmt(s.avg_monthly)}</div></div>
+        <div class="summary-card"><div class="label">${isIncome ? "Total Earned" : "Total Spent"}</div><div class="value money ${isIncome ? "income" : "expense"}">${fmt(s.total)}</div></div>
+        <div class="summary-card"><div class="label">Avg / Month</div><div class="value money">${fmt(s.avg_monthly)}</div></div>
         <div class="summary-card"><div class="label">Transactions</div><div class="value">${s.tx_count}</div></div>
-        <div class="summary-card"><div class="label">Avg / Transaction</div><div class="value">${fmt(s.avg_per_tx)}</div></div>`;
+        <div class="summary-card"><div class="label">Avg / Transaction</div><div class="value money">${fmt(s.avg_per_tx)}</div></div>`;
 }
 
 function renderTrendsMonthlyChart(data) {
@@ -563,8 +563,8 @@ function renderTrendsForecast(data) {
                        : "var(--text-secondary)";
 
     document.getElementById("trends-forecast-summary").innerHTML = `
-        <span>Next 12M: <strong>${fmt(forecastTotal)}</strong></span>
-        <span>Avg/mo: <strong>${fmt(forecastTotal / 12)}</strong></span>
+        <span>Next 12M: <strong class="money">${fmt(forecastTotal)}</strong></span>
+        <span>Avg/mo: <strong class="money">${fmt(forecastTotal / 12)}</strong></span>
         <span style="color:${trendColor};font-weight:600">${trendDir}</span>`;
 
     charts.trendsForecast = new Chart(ctx, {

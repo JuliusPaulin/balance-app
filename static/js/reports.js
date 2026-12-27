@@ -55,11 +55,11 @@ function renderReportSummaryCards(data) {
     const txCount = (data.transaction_count?.expense || 0) + (data.transaction_count?.income || 0);
 
     container.innerHTML = `
-        <div class="summary-card"><div class="label">Total Income</div><div class="value income">+${fmt(income)}</div></div>
-        <div class="summary-card"><div class="label">Total Expenses</div><div class="value expense">${fmt(expense)}</div></div>
-        <div class="summary-card"><div class="label">Net</div><div class="value net ${net >= 0 ? "positive" : "negative"}">${net >= 0 ? "+" : ""}${fmt(net)}</div></div>
+        <div class="summary-card"><div class="label">Total Income</div><div class="value income money">+${fmt(income)}</div></div>
+        <div class="summary-card"><div class="label">Total Expenses</div><div class="value expense money">${fmt(expense)}</div></div>
+        <div class="summary-card"><div class="label">Net</div><div class="value net money ${net >= 0 ? "positive" : "negative"}">${net >= 0 ? "+" : ""}${fmt(net)}</div></div>
         <div class="summary-card"><div class="label">Savings Rate</div><div class="value ${savedNet >= 0 ? "positive" : "negative"}" title="Net savings incl. money invested, as a share of income">${savingsRate}%</div></div>
-        <div class="summary-card"><div class="label">Avg. Monthly Expense</div><div class="value expense">${fmt(avgExp)}</div></div>
+        <div class="summary-card"><div class="label">Avg. Monthly Expense</div><div class="value expense money">${fmt(avgExp)}</div></div>
         <div class="summary-card"><div class="label">Transactions</div><div class="value">${txCount}</div></div>`;
 }
 
@@ -253,7 +253,7 @@ function renderReportMonthlyTable(data) {
             <td>${monthLabel(m)}</td>
             <td style="text-align:right" class="amount income">${inc ? "+" + fmt(inc) : "—"}</td>
             <td style="text-align:right" class="amount expense">${exp ? fmt(exp) : "—"}</td>
-            <td style="text-align:right;font-weight:600;color:${net >= 0 ? "var(--green)" : "var(--red)"}">${net >= 0 ? "+" : ""}${fmt(net)}</td>
+            <td class="money" style="text-align:right;font-weight:600;color:${net >= 0 ? "var(--green)" : "var(--red)"}">${net >= 0 ? "+" : ""}${fmt(net)}</td>
             <td style="text-align:right;color:${parseFloat(rate) >= 0 ? "var(--green)" : "var(--red)"}">${typeof rate === "string" && rate === "—" ? "—" : rate + "%"}</td>
         </tr>`;
     });
@@ -264,7 +264,7 @@ function renderReportMonthlyTable(data) {
         <td>Total</td>
         <td style="text-align:right" class="amount income">+${fmt(totalInc)}</td>
         <td style="text-align:right" class="amount expense">${fmt(totalExp)}</td>
-        <td style="text-align:right;color:${totalNet >= 0 ? "var(--green)" : "var(--red)"}">${totalNet >= 0 ? "+" : ""}${fmt(totalNet)}</td>
+        <td class="money" style="text-align:right;color:${totalNet >= 0 ? "var(--green)" : "var(--red)"}">${totalNet >= 0 ? "+" : ""}${fmt(totalNet)}</td>
         <td style="text-align:right;color:${parseFloat(totalRate) >= 0 ? "var(--green)" : "var(--red)"}">${totalRate}</td>
     </tr>`);
 
@@ -349,7 +349,7 @@ function chartOptions() {
             },
             y: {
                 grid: { color: t.grid, lineWidth: 0.5 },
-                ticks: { font: { size: 10, family: "-apple-system, BlinkMacSystemFont, sans-serif" }, color: t.tick, callback: v => fmt(v) },
+                ticks: { font: { size: 10, family: "-apple-system, BlinkMacSystemFont, sans-serif" }, color: t.tick, callback: v => privacyMoney(v) },
                 border: { display: false },
             },
         },
