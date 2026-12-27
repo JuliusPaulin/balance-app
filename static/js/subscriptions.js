@@ -660,13 +660,13 @@ function initSubCalendarUi() {
 
     document.addEventListener("click", e => {
         const pill = e.target.closest(".sub-pill[data-filter]");
-        if (!pill || !pill.closest("#trends-view-subscriptions")) return;
+        if (!pill || !pill.closest("#page-subscriptions")) return;
         subState.filter = pill.dataset.filter;
         renderSubAll(0, false);
     });
 
     document.addEventListener("keydown", e => {
-        if (typeof trendsView === "undefined" || trendsView !== "subscriptions") return;
+        if (!document.getElementById("page-subscriptions")?.classList.contains("active")) return;
         if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
         if (e.key === "ArrowLeft") { e.preventDefault(); subGo(-1); }
         if (e.key === "ArrowRight") { e.preventDefault(); subGo(1); }

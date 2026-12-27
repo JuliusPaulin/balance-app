@@ -17,7 +17,9 @@ from collections.abc import Callable
 from urllib.parse import urlparse
 
 import config
-from services.update_session import UpdateDriver, UpdateSession, error_kind
+from services.update_session import (
+    CHOICE_INSTALL, UpdateDriver, UpdateSession, error_kind,
+)
 
 
 MAIN_THREAD_TIMEOUT = 5.0
@@ -136,6 +138,46 @@ def _unavailable_status(message: str = _UNAVAILABLE_MESSAGE) -> dict:
     }
 
 
+def _status_message(phase: str, session: dict, state: dict, checking: bool) -> str:
+    """One sentence for Settings, keyed off the card's phase when a session is live."""
+    target = session.get("version") or state.get("available_version")
+    current = session.get("current_version") or config.APP_VERSION
+    if phase == "checking" or checking:
+        return "Checking for updates…"
+    if phase == "downloading":
+        if session.get("detail") == "extract":
+            return f"Preparing {target}…" if target else "Preparing the update…"
+        progress = session.get("progress")
+        if isinstance(progress, (int, float)):
+            pct = int(round(max(0.0, min(1.0, float(progress))) * 100))
+            if target:
+                return f"Downloading {target}… {pct}%"
+            return f"Downloading… {pct}%"
+        return f"Downloading {target}…" if target else "Downloading the update…"
+    if phase == "ready":
+        return f"{target} is ready to install." if target else "An update is ready to install."
+    if phase == "installing":
+        return f"Installing {target}…" if target else "Installing the update…"
+    if phase == "uptodate":
+        return f"Balance {current} is up to date."
+    if phase == "error":
+        return session.get("error") or "The update didn't finish. Nothing was changed."
+    if phase == "available":
+        if target:
+            return f"Version {target} is available. You have {current}."
+        return "An update is available."
+    if state.get("error"):
+        return f"Update check failed: {state['error']}"
+    if state.get("available") is True:
+        avail = state.get("available_version")
+        if avail:
+            return f"Version {avail} is available. You have {current}."
+        return "An update is available."
+    if state.get("available") is False:
+        return "No compatible updates were available at the last check."
+    return "Check for updates to see whether a newer version is available."
+
+
 class _UpdateState:
     """State delivered asynchronously by Sparkle's updater delegate."""
 
@@ -213,25 +255,23 @@ class NativeUpdateManager:
 
     def _read_status_on_main(self):
         state = self.state.snapshot()
+        session = self.driver.session.view()
+        phase = session["phase"]
         try:
             last_check = _timestamp(self.updater.lastUpdateCheckDate())
         except AttributeError:
             last_check = None
         last_check = last_check or state["last_check"]
-        checking = bool(self.updater.sessionInProgress()) or state["checking"]
-        if checking:
-            message = "An update check or installation is in progress."
-        elif state["error"]:
-            message = f"Update check failed: {state['error']}"
-        elif state["available"] is True:
-            message = f"Version {state['available_version']} is available."
-        elif state["available"] is False:
-            message = "No compatible updates were available at the last check."
-        else:
-            message = "Check for updates to see whether a newer version is available."
+        # `checking` is only the brief lookup. Sparkle's sessionInProgress stays
+        # true for the whole card (available → download → install), and treating
+        # that as "checking" left Settings stuck on a spinner while the real
+        # progress lived under the global loading overlay.
+        checking = phase == "checking" or (state["checking"] and phase == "idle")
+        message = _status_message(phase, session, state, checking)
         return {
             # `available` means that this build has a usable native updater.
             # Whether Sparkle found a new version is separate state.
+            # `version` is always the running binary — never the target.
             "available": True,
             "version": config.APP_VERSION,
             "update_available": state["available"],
@@ -242,7 +282,7 @@ class NativeUpdateManager:
             "checking": checking,
             "last_check": last_check,
             "message": message,
-            "session": self.driver.session.view(),
+            "session": session,
         }
 
     def status(self):
@@ -268,7 +308,15 @@ class NativeUpdateManager:
         """Answer the card: install, later, skip, cancel, retry, or close."""
         def run():
             instruction = self.driver.perform(name)
-            if instruction["kind"] != "retry":
+            kind = instruction["kind"]
+            # Cancel / dismiss / acknowledge must not leave `_checking` stuck
+            # true waiting for a Sparkle cycle callback that may never arrive
+            # (or arrives after the UI has already moved on).
+            if kind in {"cancel", "ack"} or (
+                    kind == "choice"
+                    and instruction.get("choice") != CHOICE_INSTALL):
+                self.state.finished_check(None)
+            if kind != "retry":
                 return
             if not self.updater.canCheckForUpdates():
                 raise UpdateBusy("Sparkle is already checking or installing an update.")

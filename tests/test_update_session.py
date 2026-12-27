@@ -140,9 +140,28 @@ def test_cancel_stops_a_download_and_a_second_choice_is_refused():
     driver.download(lambda: cancelled.append(True))
     driver.perform("cancel")
     assert cancelled == [True]
-    assert driver.session.view()["phase"] == "idle"
+    view = driver.session.view()
+    assert view["phase"] == "idle"
+    # Cancel must not leave the target version hanging as if it installed.
+    assert view["version"] is None
+    assert view["current_version"] == "1.21.2"
+    assert view["progress"] is None
     with pytest.raises(UpdateActionError):
         driver.perform("cancel")
+
+
+def test_dismiss_also_clears_the_target_version():
+    driver = _driver()
+    driver.found(
+        version="1.24.1", notes="Notes", stage=STAGE_NOT_DOWNLOADED,
+        information_only=False, reply=lambda choice: None,
+    )
+    assert driver.session.view()["version"] == "1.24.1"
+    driver.dismissed()
+    view = driver.session.view()
+    assert view["phase"] == "idle"
+    assert view["version"] is None
+    assert view["current_version"] == "1.21.2"
 
 
 def test_offline_and_failed_download_can_be_retried_or_closed():

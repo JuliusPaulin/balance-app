@@ -1,8 +1,8 @@
 // Balance — trends.js
 //
-// The Trends page: Spending (All spending first, then one category) and the
-// Subscriptions view. The picker, the Categories overview card, the charts and
-// their drilldowns.
+// The Trends page: All spending first, then one category. The picker, the
+// Categories overview card, the charts and their drilldowns. Subscriptions
+// is its own sidebar page (subscriptions.js).
 //
 // One of the ordered classic scripts index.html loads. They share one global
 // scope on purpose: index.html wires ~95 inline handlers straight to these
@@ -17,7 +17,6 @@ let trendsForecastAllData = null;
 let trendsForecastKey     = null;
 let trendsTopTxItems      = [];
 let trendsTopTxSort       = { col: "amount", dir: "desc" };
-let trendsView            = "spending";   // "spending" | "subscriptions"
 
 // No category picked means All spending: every expense category. The two
 // helpers say so in each endpoint's own words.
@@ -86,24 +85,7 @@ function syncTrendsPicker() {
     else if (ids.length > 1) label = `${ids.length} categories`;
     document.getElementById("trends-cat-btn").querySelector("span").textContent = label;
     document.getElementById("trends-all-opt").classList.toggle("selected", !ids.length);
-    document.getElementById("trends-back-all").hidden = !ids.length || trendsView !== "spending";
-}
-
-function setTrendsView(view, load = true) {
-    trendsView = view === "subscriptions" ? "subscriptions" : "spending";
-    const subs = trendsView === "subscriptions";
-    document.querySelectorAll("#trends-view-seg .seg-btn").forEach(b =>
-        b.classList.toggle("active", b.dataset.view === trendsView));
-    document.getElementById("trends-view-spending").style.display = subs ? "none" : "";
-    document.getElementById("trends-view-subscriptions").style.display = subs ? "" : "none";
-    document.getElementById("trends-spending-controls").style.display = subs ? "none" : "flex";
-    const subsControls = document.getElementById("trends-subs-controls");
-    if (subsControls) subsControls.style.display = subs ? "flex" : "none";
-    document.getElementById("trends-cat-dropdown").style.display = "none";
-    syncTrendsPicker();
-    if (!load) return;
-    if (subs) loadRecurring();
-    else loadTrendsData();
+    document.getElementById("trends-back-all").hidden = !ids.length;
 }
 
 async function loadTrends() {
@@ -123,7 +105,8 @@ async function loadTrends() {
         };
         opts.innerHTML = makeSection("Expenses", expense) + makeSection("Income", income);
     }
-    setTrendsView(trendsView);
+    syncTrendsPicker();
+    await loadTrendsData();
 }
 
 // ── Categories overview (All spending only) ───────────────────────────
@@ -190,7 +173,6 @@ async function setTrendsTopTxPeriod(p) {
 }
 
 async function loadTrendsData() {
-    if (trendsView !== "spending") return;
     const query = trendsCatQuery();
     const [data] = await Promise.all([
         api(`/api/trends/category?${query}&months=${trendsPeriod}`),
