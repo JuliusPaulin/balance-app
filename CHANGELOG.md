@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.26.0
+
+One keystroke hides every euro amount for screen-sharing. Press ⇧⌘P (or Ctrl+Shift+P) from anywhere, or use the Privacy control in the sidebar footer beside Dark mode. Amounts blur across the app — charts included — while dates, categories, percentages and navigation stay readable. The choice persists and is applied before the first paint, so a reload never flashes the figures.
+
 ## 1.25.1
 
 The Subscriptions tab opens faster. List, calendar, month switches and history now share one recurring-detection cache (with single-flight locking), so detection runs once instead of up to three times per open. Balance also warms that cache in the background when it launches, without blocking startup.
