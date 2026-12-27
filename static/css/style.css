@@ -2603,11 +2603,14 @@ tbody tr:last-child td {
 }
 .staging-kbd-shift {
     flex: none;
-    width: 18px;
-    height: 10px;
-    margin: 0 3px 0 2px;
+    width: 11px;
+    height: 13px;
+    margin: 0 1px 0 2px;
     color: inherit;
     overflow: visible;
+    /* Sit on the caption baseline beside ↵, not hanging high. */
+    position: relative;
+    top: 1px;
 }
 .staging-row.split-child .cell-store-wrap { padding-left: 18px; position: relative; }
 .staging-row.split-child .cell-store-wrap::before {

@@ -588,12 +588,11 @@ function clearReviewFocus() {
     paintReviewFocus();
 }
 
-// Shift key as a wide filled arrow — the ⇧ glyph is too narrow and missing on
-// Linux Chromium. currentColor tracks the muted hint text; the silhouette is
-// deliberately wider than tall so it reads as a keycap, not a thin caret.
+// Classic hollow macOS Shift arrow — the ⇧ glyph is missing on Linux Chromium.
+// Outline only (fill none), rounded joins, taller than wide, with a clear stem.
 const STAGING_KBD_SHIFT =
-    `<svg class="staging-kbd-shift" viewBox="0 0 24 12" width="18" height="10" aria-hidden="true" focusable="false">`
-    + `<path fill="currentColor" d="M12 0.6 23.2 9.2H16.6V11.4H7.4V9.2H0.8Z"/></svg>`;
+    `<svg class="staging-kbd-shift" viewBox="0 0 14 16" width="11" height="13" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">`
+    + `<path d="M7 1.4 12.7 8.1H9.2V14.6H4.8V8.1H1.3Z"/></svg>`;
 
 function stagingRowKbdHtml(needsCat) {
     if (needsCat) {
