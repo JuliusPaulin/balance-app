@@ -49,8 +49,8 @@ async function init() {
     startUpdateNotice();
 }
 
-// Pages that moved: Categories is a section of Settings, Subscriptions a view of
-// Trends. Old links and bookmarks (#categories, #subscriptions) still land there.
+// Pages that moved: Categories is a section of Settings. Old #categories and
+// #subscriptions bookmarks still land on the right page.
 function handleHashRoute() {
     const name = (window.location.hash || "").replace(/^#/, "").split(/[?&]/)[0];
     const go = page => document.querySelector(`.nav-item[data-page="${page}"]`)?.click();
@@ -58,8 +58,7 @@ function handleHashRoute() {
         go("settings");
         document.getElementById("settings-categories")?.scrollIntoView({ block: "start" });
     } else if (name === "subscriptions") {
-        setTrendsView("subscriptions", false);   // the nav click loads it
-        go("trends");
+        go("subscriptions");
     } else {
         return;
     }

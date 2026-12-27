@@ -4181,6 +4181,10 @@ body.fs-active { overflow: hidden; }
 @keyframes updates-pulse {
     50% { opacity: 0.35; }
 }
+.updates-inline-progress {
+    margin-top: 12px;
+}
+.updates-inline-progress[hidden] { display: none; }
 .updates-actions { margin-top: 12px; }
 .updates-preferences {
     margin-top: 14px;

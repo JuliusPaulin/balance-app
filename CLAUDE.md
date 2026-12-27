@@ -128,8 +128,8 @@ area per file, loaded in order by `index.html`.
 | `dashboard.js` | the Dashboard cards, the breakdowns and their baselines, the summary table, the heatmap |
 | `reports.js` | the annual report |
 | `net-worth.js` | accounts, balances, holdings, the investment import |
-| `trends.js` | the Trends page: the Spending/Subscriptions switch, the picker, the Categories card, the charts and drilldowns |
-| `subscriptions.js` | recurring charges: the groups, the cost chart, what is due, what is hidden |
+| `trends.js` | the Trends page: the picker, the Categories card, the charts and drilldowns |
+| `subscriptions.js` | the Subscriptions page: calendar/list, groups, cost chart, what is due, what is hidden |
 | `settings.js` | quit, retrain the rules, the guide, the Updates card and the update notice |
 | `chat.js` | Balance AI: the panel, the event stream, the working under each answer |
 | `main.js` | app state and start-up — loaded last, `init()` is the final line |
@@ -546,23 +546,22 @@ Expense Trends → Spending Heatmap → Monthly Summary.
 
 ### Trends
 
-Trends has two views, chosen by a `.seg` in its header: **Spending** and
-**Subscriptions**. Subscriptions is the old page, ids unchanged, loaded with
-`loadRecurring()` when shown; `#subscriptions` opens it. There is no
-Subscriptions tab.
+Trends is spending (and income) over time. **Subscriptions** is its own
+sidebar page; `#subscriptions` opens that tab.
 
-**Spending opens on All spending.** No category picked means every expense
+**Trends opens on All spending.** No category picked means every expense
 category: `/api/trends/category?all=expense` (the server resolves the ids), and
 `type=expense` on `/api/transactions` for the top list and drilldowns
-(`trendsCatQuery()` / `trendsTxFilter()`). On that view only, a **Categories**
-card sits above the rest: the top 8 expense categories over the range, each with
-an icon, a 12-month sparkline, the total (partial current month included, like the stat cards) and the change
-of the last N complete months against the N before (`/api/trends/categories`;
-the sparkline also ends at the last complete month; the server does the sums and the
-percentage, `null` when there is nothing earlier or the range is "All"; red up,
-green down). A click on a row narrows every widget to that category. "All
-spending" at the top of the picker and "← All spending" by the title go back.
-Income categories are still in the picker; the All view is spending only.
+(`trendsCatQuery()` / `trendsTxFilter()`). A **Categories** card sits above the
+rest: the top 8 expense categories over the range, each with an icon, a
+12-month sparkline, the total (partial current month included, like the stat
+cards) and the change of the last N complete months against the N before
+(`/api/trends/categories`; the sparkline also ends at the last complete month;
+the server does the sums and the percentage, `null` when there is nothing
+earlier or the range is "All"; red up, green down). A click on a row narrows
+every widget to that category. "All spending" at the top of the picker and
+"← All spending" by the title go back. Income categories are still in the
+picker; the All view is spending only.
 
 One category (or several) charted over a range. **The page charts income as
 well as spending, so nothing on it may assume spending.** `data.category.type`
@@ -585,12 +584,12 @@ such call. The page asks `/api/updates` at start-up and every 6 hours (every 30s
 until the first probe has answered, ten tries at most). When a version waits, a
 pill "Update to X" sits above Balance AI and Settings gets a dot. The pill, the
 dot and Check for updates open one card in Balance's own sheet, not Sparkle's
-window: the new version and the installed one, release notes when the appcast
-has them, then downloading with progress, then ready to install and relaunch.
-Later and Skip this version are the secondary actions, and the automatic
-download preference sits on the available card as well as in Settings. A failed
-or offline download stays in that card with Try again. Sparkle still downloads,
-verifies and installs; `SPUUserDriver` is the only piece replaced.
+window: distinct phases (checking, available, downloading with a progress bar,
+preparing, ready to install, installing, cancelled/error with retry).
+`version` in `/api/updates` is always the running binary; the target lives on
+`session.version` / `available_version` and is cleared on cancel so the UI never
+claims the new build is installed until relaunch. `/api/updates*` is in
+`SELF_TIMED_PATHS` so the global loading overlay cannot cover the card.
 `services/update_session.py` is the state the card and the tests share. × on
 the pill hides the notice until the next version
 (`balance.updateDismissed` in localStorage). Source runs report "unavailable"
@@ -1101,9 +1100,9 @@ the bar must sit below the native drag strip (`--titlebar-h`), which swallows
 clicks: `.desktop-shell .main` pads the page past it.
 
 **Shortcuts** live in one keydown listener in `chat.js` (`initShortcuts`):
-⌘L opens or focuses the chat, ⌘K toggles it, ⌘1–8 go to the page tabs in
-sidebar order: Dashboard, Transactions, Import, Trends, Reports, Net Worth,
-Planning, Portfolio; ⌘, goes to Settings, ⌘N starts a
+⌘L opens or focuses the chat, ⌘K toggles it, ⌘1–9 go to the page tabs in
+sidebar order: Dashboard, Transactions, Import, Trends, Subscriptions,
+Reports, Net Worth, Planning, Portfolio; ⌘, goes to Settings, ⌘N starts a
 new chat while it is open. Only ⌘L and ⌘K work with a modal open. Holding ⌘
 alone for 400ms adds `body.kbd-hints`: quiet grey `.kbd` badges appear on the
 nav items (built in JS from the tab order, so a reordered sidebar renumbers
@@ -1131,8 +1130,8 @@ Three things in it are load-bearing rather than decoration:
   global handler would float the message over a panel still showing the
   question hanging unanswered, so `sendChat()` catches its own.
 
-`/api/chat` is exempt from the app-wide loading overlay
-(`SELF_TIMED_PATHS` in `app.js`). A local model takes ten or twenty seconds and
+`/api/chat` and `/api/updates` are exempt from the app-wide loading overlay
+(`SELF_TIMED_PATHS` in `core.js`). A local model takes ten or twenty seconds and
 the panel says so itself; blurring out the figures being asked about is the one
 thing that must not happen while it thinks.
 

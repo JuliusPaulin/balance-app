@@ -66,6 +66,10 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
             Trends
         </button>
+        <button class="nav-item" data-page="subscriptions">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 9h18M8 3v4M16 3v4"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg>
+            Subscriptions
+        </button>
         <button class="nav-item" data-page="reports">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
             Reports
@@ -610,10 +614,6 @@
                 <button type="button" class="trends-back" id="trends-back-all" onclick="showAllSpending()" hidden>&larr; All spending</button>
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end">
-                <div class="seg" id="trends-view-seg" role="group" aria-label="Trends view">
-                    <button type="button" class="seg-btn active" data-view="spending" onclick="setTrendsView('spending')">Spending</button>
-                    <button type="button" class="seg-btn" data-view="subscriptions" onclick="setTrendsView('subscriptions')">Subscriptions</button>
-                </div>
                 <div class="trends-spending-controls" id="trends-spending-controls" style="display:flex;align-items:center;gap:8px">
                 <div class="trend-selector" id="trends-cat-selector">
                     <button class="btn btn-secondary btn-sm" id="trends-cat-btn" onclick="toggleTrendsCatDropdown()" style="min-width:180px;display:flex;justify-content:space-between;gap:8px;align-items:center">
@@ -640,13 +640,6 @@
                     <button class="btn btn-secondary btn-sm trends-period-btn" data-period="24" onclick="setTrendsPeriod(24)">2Y</button>
                     <button class="btn btn-secondary btn-sm trends-period-btn" data-period="0" onclick="setTrendsPeriod(0)">All</button>
                 </div>
-                </div>
-                <div class="trends-subs-controls" id="trends-subs-controls" style="display:none;align-items:center;gap:8px">
-                    <div class="seg" id="subs-view-seg" role="group" aria-label="Subscriptions layout">
-                        <button type="button" class="seg-btn active" data-sub-view="calendar" onclick="setSubsView('calendar')">Calendar</button>
-                        <button type="button" class="seg-btn" data-sub-view="list" onclick="setSubsView('list')">List</button>
-                    </div>
-                    <button class="btn btn-primary btn-sm" onclick="openAddSubscription()">+ Add subscription</button>
                 </div>
             </div>
         </div>
@@ -730,8 +723,22 @@
         </div>
         </div><!-- /trends-view-spending -->
 
-        <!-- Subscriptions: calendar (default) + list management. -->
-        <div id="trends-view-subscriptions" style="display:none">
+
+    </div>
+
+    <!-- Subscriptions Page -->
+    <div class="page" id="page-subscriptions">
+        <div class="page-header">
+            <h1 class="page-title">Subscriptions</h1>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+                <div class="seg" id="subs-view-seg" role="group" aria-label="Subscriptions layout">
+                    <button type="button" class="seg-btn active" data-sub-view="calendar" onclick="setSubsView('calendar')">Calendar</button>
+                    <button type="button" class="seg-btn" data-sub-view="list" onclick="setSubsView('list')">List</button>
+                </div>
+                <button class="btn btn-primary btn-sm" onclick="openAddSubscription()">+ Add subscription</button>
+            </div>
+        </div>
+
             <div class="sub-kpis" id="sub-kpis">
                 <div class="sub-kpi">
                     <div class="sub-kpi-label" id="sub-k1-label">Month total</div>
@@ -854,7 +861,6 @@
                     </div>
                 </div>
             </div>
-        </div>
     </div>
 
     <!-- Reports Page -->
@@ -1186,6 +1192,10 @@
                 <div class="updates-status" id="updates-status" role="status" aria-live="polite">
                     <span class="updates-status-dot" aria-hidden="true"></span>
                     <span id="updates-status-text">Update settings will load when you open this page.</span>
+                </div>
+                <div class="update-progress updates-inline-progress" id="updates-inline-progress" hidden>
+                    <div class="update-progress-track"><div class="update-progress-fill" id="updates-inline-fill"></div></div>
+                    <div class="update-progress-label" id="updates-inline-progress-label"></div>
                 </div>
                 <div class="updates-actions">
                     <button class="btn btn-secondary" id="updates-check-button" type="button" onclick="checkForUpdates()" disabled>Check for updates</button>

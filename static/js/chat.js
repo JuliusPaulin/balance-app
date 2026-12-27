@@ -962,8 +962,8 @@ function modalOpen() {
         .some(o => getComputedStyle(o).display !== "none");
 }
 
-// The first nine page tabs in sidebar order, plus Settings on ⌘, — Portfolio
-// gets none. Built from the DOM so a reordered sidebar renumbers itself.
+// The first nine page tabs in sidebar order, plus Settings on ⌘,. Built from
+// the DOM so a reordered sidebar renumbers itself.
 function shortcutTabs() {
     const tabs = [...document.querySelectorAll(".nav-item[data-page]")]
         .filter(b => b.dataset.page !== "settings");

@@ -39,6 +39,15 @@ function formatUpdateCheckTime(value) {
     }).format(date);
 }
 
+function updateSessionPhase(state = updatesState) {
+    return state?.session?.phase || "idle";
+}
+
+function updateSessionIsActive(state = updatesState) {
+    const phase = updateSessionPhase(state);
+    return phase && phase !== "idle";
+}
+
 function renderUpdatesSettings() {
     const state = updatesState;
     applyUpdateNotice(state);
@@ -48,11 +57,18 @@ function renderUpdatesSettings() {
     const checkButton = document.getElementById("updates-check-button");
     const automaticChecks = document.getElementById("updates-automatic-checks");
     const automaticInstallation = document.getElementById("updates-automatic-installation");
+    const progress = document.getElementById("updates-inline-progress");
+    const fill = document.getElementById("updates-inline-fill");
+    const progressLabel = document.getElementById("updates-inline-progress-label");
     if (!version || !status || !statusText || !checkButton || !automaticChecks || !automaticInstallation) return;
 
     const available = state?.available === true;
-    version.textContent = state?.version
-        ? `Installed version ${state.version}`
+    const session = state?.session || null;
+    const phase = session?.phase || "idle";
+    const installed = state?.version || "";
+    // Installed version is always the running binary — never the download target.
+    version.textContent = installed
+        ? `Installed version ${installed}`
         : "Installed version unavailable";
 
     const message = typeof state?.message === "string" ? state.message.trim() : "";
@@ -63,8 +79,10 @@ function renderUpdatesSettings() {
         statusText.textContent = "Update settings could not be loaded.";
     } else if (!available) {
         statusText.textContent = "Update checks are unavailable in this run.";
-    } else if (state.checking === true) {
+    } else if (phase === "checking" || state.checking === true || updatesCheckPending) {
         statusText.textContent = "Checking for updates…";
+    } else if (state.can_check !== true && updateSessionIsActive(state)) {
+        statusText.textContent = "An update is in progress.";
     } else if (state.can_check !== true) {
         statusText.textContent = "An update check is not available right now.";
     } else if (checkedAt) {
@@ -73,9 +91,12 @@ function renderUpdatesSettings() {
         statusText.textContent = "Ready to check for updates.";
     }
 
+    const busyPhase = phase === "checking" || phase === "downloading" || phase === "installing"
+        || state?.checking === true || updatesCheckPending;
     status.classList.toggle("is-unavailable", !available);
-    status.classList.toggle("is-checking", state?.checking === true);
+    status.classList.toggle("is-checking", busyPhase);
     checkButton.disabled = !available || state?.can_check !== true ||
+        phase === "checking" || phase === "downloading" || phase === "installing" ||
         state?.checking === true || updatesCheckPending || updatesPreferencesSaving;
     if (available && typeof state?.automatic_checks === "boolean") {
         automaticChecks.checked = state.automatic_checks;
@@ -87,6 +108,26 @@ function renderUpdatesSettings() {
     automaticInstallation.disabled = !available || state?.automatic_checks !== true || updatesPreferencesSaving;
     automaticChecks.closest(".updates-preference")?.classList.toggle("is-disabled", automaticChecks.disabled);
     automaticInstallation.closest(".updates-preference")?.classList.toggle("is-disabled", automaticInstallation.disabled);
+
+    renderUpdatesInlineProgress(session, progress, fill, progressLabel);
+}
+
+function renderUpdatesInlineProgress(session, progress, fill, label) {
+    if (!progress || !fill) return;
+    const phase = session?.phase || "idle";
+    const show = phase === "checking" || phase === "downloading" || phase === "installing";
+    progress.hidden = !show;
+    if (!show) return;
+    const known = typeof session?.progress === "number";
+    fill.classList.toggle("is-indeterminate", !known);
+    fill.style.width = known ? `${Math.round(session.progress * 100)}%` : "";
+    if (!label) return;
+    if (phase === "checking") label.textContent = "Checking…";
+    else if (phase === "installing") label.textContent = "Installing…";
+    else if (session?.detail === "extract" && known) label.textContent = `Preparing… ${Math.round(session.progress * 100)}%`;
+    else if (session?.detail === "extract") label.textContent = "Preparing…";
+    else if (known) label.textContent = `${Math.round(session.progress * 100)}% downloaded`;
+    else label.textContent = "Downloading…";
 }
 
 function mergeUpdatesState(data) {
@@ -112,22 +153,26 @@ function mergeUpdatesState(data) {
 function scheduleUpdatesPoll() {
     if (updatesPollTimer) clearTimeout(updatesPollTimer);
     updatesPollTimer = null;
-    if (!updatesPageIsVisible()) {
+    // Keep polling while Settings is open *or* the update card/session is live
+    // (pill-started downloads must keep refreshing progress off Settings).
+    const settingsOpen = updatesPageIsVisible();
+    const sessionActive = updateSessionIsActive() || updateCardIsOpen();
+    if (!settingsOpen && !sessionActive) {
         stopUpdatesPolling();
         return;
     }
 
-    const nativeCheckInProgress = updatesState?.checking === true;
+    const nativeBusy = updatesState?.checking === true || updateSessionIsActive();
     const checkWasRequested = updatesPollForCheck;
     // A native Sparkle session can outlast the short grace window after the
     // request (for example while its prompt stays open or a download runs).
     // Keep checking its real state until it ends; the deadline only caps a
     // request that never reports an active native session.
-    if (!nativeCheckInProgress && Date.now() >= updatesPollDeadline) {
+    if (!nativeBusy && Date.now() >= updatesPollDeadline) {
         stopUpdatesPolling();
         return;
     }
-    if (!nativeCheckInProgress && !checkWasRequested) {
+    if (!nativeBusy && !checkWasRequested && !sessionActive) {
         stopUpdatesPolling();
         return;
     }
@@ -135,8 +180,9 @@ function scheduleUpdatesPoll() {
     // A completed native check has a fresh last_check value. If Sparkle never
     // reports an active session, the post-request window still lets its result
     // appear here without leaving a permanent poll running.
-    if (checkWasRequested && !nativeCheckInProgress && updatesState?.can_check === true &&
-        updatesState?.last_check && updatesState.last_check !== updatesLastCheckBeforeRequest) {
+    if (checkWasRequested && !nativeBusy && updatesState?.can_check === true &&
+        updatesState?.last_check && updatesState.last_check !== updatesLastCheckBeforeRequest &&
+        !sessionActive) {
         stopUpdatesPolling();
         return;
     }
@@ -148,11 +194,13 @@ function scheduleUpdatesPoll() {
 }
 
 async function refreshUpdatesSettings({ fromPoll = false } = {}) {
-    if (!updatesPageIsVisible() || updatesRequestInFlight || updatesPreferencesSaving) return;
+    const settingsOpen = updatesPageIsVisible();
+    const sessionActive = updateSessionIsActive() || updateCardIsOpen();
+    if ((!settingsOpen && !sessionActive) || updatesRequestInFlight || updatesPreferencesSaving) return;
     updatesRequestInFlight = true;
     try {
         const data = await api("/api/updates");
-        if (!updatesPageIsVisible()) return;
+        if (!updatesPageIsVisible() && !updateSessionIsActive(data) && !updateCardIsOpen()) return;
         mergeUpdatesState(data);
         if (data.session) renderUpdateCard(data.session);
         if (data.pending === true) {
@@ -160,16 +208,19 @@ async function refreshUpdatesSettings({ fromPoll = false } = {}) {
             updatesLastCheckBeforeRequest = updatesState.last_check ?? null;
             updatesPollDeadline = Date.now() + UPDATES_POLL_LIMIT_MS;
         }
-        renderUpdatesSettings();
-        if (!fromPoll && updatesState?.checking === true) {
+        if (updatesPageIsVisible()) renderUpdatesSettings();
+        else applyUpdateNotice(updatesState);
+        if (!fromPoll && (updatesState?.checking === true || updateSessionIsActive())) {
             updatesPollDeadline = Date.now() + UPDATES_POLL_LIMIT_MS;
         }
         scheduleUpdatesPoll();
     } catch (error) {
-        if (!updatesState) renderUpdatesSettings();
-        else if (fromPoll) {
-            const statusText = document.getElementById("updates-status-text");
-            if (statusText) statusText.textContent = "Update status could not be refreshed.";
+        if (updatesPageIsVisible()) {
+            if (!updatesState) renderUpdatesSettings();
+            else if (fromPoll) {
+                const statusText = document.getElementById("updates-status-text");
+                if (statusText) statusText.textContent = "Update status could not be refreshed.";
+            }
         }
         if (fromPoll) stopUpdatesPolling();
     } finally {
@@ -217,31 +268,52 @@ async function saveUpdatePreference(field, input) {
 }
 
 async function checkForUpdates() {
-    if (updatesState?.available !== true || updatesState.can_check !== true ||
-        updatesState.checking === true || updatesCheckPending) return;
+    if (updatesState?.available !== true) {
+        toast("Updates are unavailable in this run.");
+        return false;
+    }
+    const phase = updateSessionPhase();
+    if (phase === "checking" || phase === "downloading" || phase === "installing"
+        || updatesState.checking === true || updatesCheckPending) {
+        renderUpdateCard(updatesState.session?.phase === "idle"
+            ? checkingUpdateView()
+            : (updatesState.session || checkingUpdateView()), { force: true });
+        scheduleUpdatesPoll();
+        return true;
+    }
+    if (updatesState.can_check !== true) {
+        if (updateSessionIsActive()) {
+            renderUpdateCard(updatesState.session, { force: true });
+            return true;
+        }
+        toast("An update check isn't available right now. Try again in a moment.");
+        return false;
+    }
 
     updatesCheckPending = true;
     updatesLastCheckBeforeRequest = updatesState.last_check ?? null;
     renderUpdateCard(checkingUpdateView(), { force: true });
-    renderUpdatesSettings();
+    if (updatesPageIsVisible()) renderUpdatesSettings();
     try {
         const result = await api("/api/updates/check", { method: "POST" });
         mergeUpdatesState(result);
         updatesPollForCheck = true;
         updatesPollDeadline = Date.now() + UPDATES_POLL_LIMIT_MS;
-        renderUpdatesSettings();
+        if (updatesPageIsVisible()) renderUpdatesSettings();
         if (result.session) renderUpdateCard(result.session);
         await refreshUpdatesSettings();
         scheduleUpdatesPoll();
         clearTimeout(updateNoticeTimer);
         updateNoticeTimer = setTimeout(pollUpdateNotice, 1000);
+        return true;
     } catch (error) {
         hideUpdateCard();
         toast(`Couldn't start the update check: ${error.message}`);
         await refreshUpdatesSettings();
+        return false;
     } finally {
         updatesCheckPending = false;
-        renderUpdatesSettings();
+        if (updatesPageIsVisible()) renderUpdatesSettings();
     }
 }
 
@@ -298,9 +370,10 @@ function dismissUpdateNotice() {
 // The pill, the Settings dot and the Check button all open this card.
 // Sparkle's own window is not used.
 async function startUpdateFromPill() {
-    const phase = updatesState?.session?.phase;
+    const phase = updateSessionPhase();
     if (phase && phase !== "idle" && phase !== "uptodate") {
         renderUpdateCard(updatesState.session, { force: true });
+        scheduleUpdatesPoll();
         return;
     }
     try {
@@ -349,21 +422,28 @@ const UPDATE_ACTION_LABELS = {
 
 function updateCardCopy(view) {
     const version = view.version || "the update";
-    const current = view.current_version || "";
+    const current = view.current_version || updatesState?.version || "";
     if (view.phase === "checking") {
-        return ["Checking for updates", "Looking for a newer version of Balance."];
+        return ["Checking for updates", current
+            ? `Looking for a newer version. You are on Balance ${current}.`
+            : "Looking for a newer version of Balance."];
     }
     if (view.phase === "available") {
-        return [`Update to ${version}`, current ? `You have ${current}.` : ""];
+        return [`Update to ${version}`, current
+            ? `Installed now: Balance ${current}.`
+            : ""];
     }
     if (view.phase === "downloading" && view.detail === "extract") {
         return [`Preparing ${version}`, "The download finished. Balance is getting it ready to install."];
     }
     if (view.phase === "downloading") {
-        return [`Downloading ${version}`, "Balance is downloading the update."];
+        const pct = typeof view.progress === "number"
+            ? ` ${Math.round(view.progress * 100)}% so far.`
+            : "";
+        return [`Downloading ${version}`, `Balance is downloading the update.${pct}`];
     }
     if (view.phase === "ready") {
-        return ["Ready to install", `${version} is downloaded. Balance will quit and reopen.`];
+        return ["Ready to install", `${version} is downloaded. Balance will quit and reopen. You are still on ${current || "the current version"} until then.`];
     }
     if (view.phase === "installing") {
         return [`Installing ${version}`, "Balance will quit and reopen in a moment."];
@@ -421,10 +501,12 @@ function renderUpdateCard(view, { force = false } = {}) {
         fill.classList.toggle("is-indeterminate", !known);
         fill.style.width = known ? `${Math.round(view.progress * 100)}%` : "";
         if (label) {
-            if (view.phase === "checking") label.textContent = "";
-            else if (view.detail === "extract" && known) label.textContent = `${Math.round(view.progress * 100)}%`;
+            if (view.phase === "checking") label.textContent = "Checking…";
+            else if (view.phase === "installing") label.textContent = "Installing…";
+            else if (view.detail === "extract" && known) label.textContent = `Preparing… ${Math.round(view.progress * 100)}%`;
+            else if (view.detail === "extract") label.textContent = "Preparing…";
             else if (known) label.textContent = `${Math.round(view.progress * 100)}% downloaded`;
-            else label.textContent = view.detail === "extract" ? "Preparing…" : "Downloading…";
+            else label.textContent = "Downloading…";
         }
     }
 
@@ -469,8 +551,12 @@ async function sendUpdateAction(name) {
         if (name === "skip" && data.session?.skipped_version) {
             try { localStorage.setItem(UPDATE_DISMISSED_KEY, data.session.skipped_version); } catch (e) { /* private mode */ }
         }
+        // Cancel / later / close return to idle with the target version cleared
+        // server-side — hide the card and refresh notice/Settings from that.
+        if (data.session) renderUpdateCard(data.session, { force: true });
         applyUpdateNotice(data);
-        renderUpdatesSettings();
+        if (updatesPageIsVisible()) renderUpdatesSettings();
+        scheduleUpdatesPoll();
     } catch (error) {
         toast(error.message || "Couldn't update.");
     }
@@ -619,7 +705,7 @@ const GUIDE_SLIDES = [
     {
         title: "Dashboard & Trends",
         icon: `<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.5"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>`,
-        body: "The <strong>Dashboard</strong> gives you a monthly overview — expenses vs income, top categories, and daily totals. Click any bar in the category chart to drill into individual transactions. <strong>Trends</strong> opens on all your spending and narrows to one category; its <strong>Subscriptions</strong> view lists your recurring charges.",
+        body: "The <strong>Dashboard</strong> gives you a monthly overview — expenses vs income, top categories, and daily totals. Click any bar in the category chart to drill into individual transactions. <strong>Trends</strong> opens on all your spending and narrows to one category. <strong>Subscriptions</strong> is its own sidebar page for recurring charges.",
     },
     {
         title: "Reports",

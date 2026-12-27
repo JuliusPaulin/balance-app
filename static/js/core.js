@@ -73,7 +73,13 @@ function csrfToken() {
 
 // Requests that carry their own waiting state, and so must not raise the
 // app-wide one.
-const SELF_TIMED_PATHS = ["/healthz", "/api/chat", "/api/planning", "/api/categories/suggest-icon"];
+// /api/updates* carries its own card and Settings progress; the global overlay
+// sat above that card (z-index 9999 vs 1000) and hid every phase behind a bare
+// spinner whenever Sparkle's main-thread status call took longer than 400ms.
+const SELF_TIMED_PATHS = [
+    "/healthz", "/api/chat", "/api/planning", "/api/categories/suggest-icon",
+    "/api/updates",
+];
 
 // ── Global loading indicator ────────────────────────────────────────
 // The overlay only appears when a request is actually slow (>400 ms). Fast
@@ -293,6 +299,7 @@ document.querySelectorAll(".nav-item[data-page]").forEach(btn => {
             case "dashboard": loadDashboard(); break;
             case "transactions": loadTransactions(); break;
             case "trends": loadTrends(); break;
+            case "subscriptions": loadRecurring(); break;
             case "reports": loadReport(); break;
             case "networth": loadNetWorth(); break;
             case "planning": loadPlanning(); break;

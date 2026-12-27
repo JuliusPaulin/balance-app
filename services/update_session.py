@@ -268,11 +268,7 @@ class UpdateSession:
     def dismissed(self):
         """Sparkle closed the interaction. The skipped version stays skipped."""
         with self._lock:
-            self._phase = "idle"
-            self._awaiting = None
-            self._detail = None
-            self._extract = None
-            self._information_only = False
+            self._close()
 
     def perform(self, action: str) -> dict:
         """Accept one card action and say which Sparkle reply it is.
@@ -308,11 +304,23 @@ class UpdateSession:
             raise UpdateActionError("That update action isn't available.")
 
     def _close(self):
+        """Return to idle without claiming the target version was installed.
+
+        Keeps `skipped_version` and `current_version`. Clears the target
+        version, progress and errors so a cancelled download cannot leave
+        the card or Settings describing an install that did not happen.
+        """
         self._phase = "idle"
         self._awaiting = None
         self._detail = None
         self._extract = None
         self._information_only = False
+        self._version = None
+        self._notes = None
+        self._received = 0
+        self._expected = None
+        self._error = None
+        self._error_kind = None
 
     def _progress(self):
         if self._detail == "extract":

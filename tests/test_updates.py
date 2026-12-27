@@ -269,11 +269,76 @@ def test_native_manager_reads_and_writes_sparkle_state_on_dispatcher():
 
     manager.check()
     assert controller.check_calls == 1
-    assert manager.status()["checking"] is True
+    status = manager.status()
+    assert status["checking"] is True
+    assert status["session"]["phase"] == "checking"
+    assert status["message"] == "Checking for updates…"
+    # Installed version is the running binary, never a download target.
+    assert status["version"] == status["session"]["current_version"]
 
     state.prepare_for_relaunch()
     state.prepare_for_relaunch()
     assert cleaned == [True]
+
+
+def test_checking_flag_clears_when_an_update_is_found_not_when_sparkle_session_lingers():
+    """Sparkle's sessionInProgress stays true while the card waits; that must
+    not keep Settings stuck on a checking spinner."""
+    import config
+
+    updater = FakeSparkleUpdater()
+    updater.sessionInProgress = lambda: True
+    state = updates._UpdateState("https://example.invalid/appcast.xml", None)
+    manager = updates.NativeUpdateManager(
+        FakeSparkleController(), updater, state,
+        main_dispatch=lambda function: function())
+
+    manager.check()
+    assert manager.status()["checking"] is True
+
+    manager.driver.found(
+        version="1.24.1", notes=None, stage=0, information_only=False,
+        reply=lambda choice: None,
+    )
+    state.found_update("1.24.1")
+    status = manager.status()
+    assert status["checking"] is False
+    assert status["session"]["phase"] == "available"
+    assert status["session"]["version"] == "1.24.1"
+    assert status["version"] == config.APP_VERSION
+    assert status["version"] == status["session"]["current_version"]
+    assert "1.24.1 is available" in status["message"]
+    assert "You have" in status["message"]
+
+
+def test_cancel_clears_checking_and_never_reports_target_as_installed():
+    import config
+
+    updater = FakeSparkleUpdater()
+    state = updates._UpdateState("https://example.invalid/appcast.xml", None)
+    manager = updates.NativeUpdateManager(
+        FakeSparkleController(), updater, state,
+        main_dispatch=lambda function: function())
+
+    manager.check()
+    manager.driver.found(
+        version="1.24.1", notes=None, stage=0, information_only=False,
+        reply=lambda choice: None,
+    )
+    cancelled = []
+    manager.driver.download(lambda: cancelled.append(True))
+    before = manager.status()
+    assert before["session"]["phase"] == "downloading"
+    assert before["session"]["version"] == "1.24.1"
+
+    manager.act("cancel")
+    after = manager.status()
+    assert cancelled == [True]
+    assert after["checking"] is False
+    assert after["session"]["phase"] == "idle"
+    assert after["session"]["version"] is None
+    assert after["version"] == config.APP_VERSION
+    assert after["session"]["current_version"] == config.APP_VERSION
 
 
 def test_native_manager_rolls_back_unsupported_sparkle_preference():
