@@ -2566,14 +2566,48 @@ tbody tr:last-child td {
 
 .staging-row {
     display: grid;
-    grid-template-columns: 24px 88px 1fr 190px 120px 70px;
+    grid-template-columns: 24px 88px 1fr minmax(190px, max-content) 120px 70px;
     align-items: center;
     gap: 12px;
     padding: 6px 20px;
     transition: background-color var(--hover-out);
 }
 .staging-row:hover { background: var(--hover-overlay); transition-duration: 0s; }
+.staging-row:focus { outline: none; }
+/* Keyboard highlight: left accent bar + soft fill. Quieter than hover alone,
+   and distinct from .split-child's full accent-soft wash. */
+.staging-row.is-focused {
+    background: var(--accent-softer);
+    box-shadow: inset 3px 0 0 var(--accent);
+}
+.staging-row.is-focused:hover { background: var(--accent-soft); transition-duration: 0s; }
 .staging-row.split-child { background: var(--accent-soft); }
+.staging-row.split-child.is-focused {
+    background: var(--accent-soft);
+    box-shadow: inset 3px 0 0 var(--accent);
+}
+/* Active-row hint left of the category chip. Keycaps reuse .ask-bar-keys /
+   .ask-bar-keys kbd — the same tokens as Ask Balance AI's ⌘ L. */
+.staging-row-kbd {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11.5px;
+    color: var(--text-tertiary);
+    user-select: none;
+}
+.staging-row-kbd .ask-bar-keys { flex: none; }
+.staging-kbd-sep {
+    flex: none;
+    margin: 0 4px;
+    color: var(--text-tertiary);
+}
 .staging-row.split-child .cell-store-wrap { padding-left: 18px; position: relative; }
 .staging-row.split-child .cell-store-wrap::before {
     content: "└";
@@ -2620,13 +2654,15 @@ tbody tr:last-child td {
 .import-currency-setting { display: flex; gap: 12px; margin: 10px 0; }
 .cell-store-wrap .cell-input { font-weight: 500; }
 
-/* Category chip: line icon + borderless select */
+/* Category chip: hint (when focused) then the chip button. */
 .chip-cat {
     display: flex;
     align-items: center;
-    gap: 7px;
+    justify-content: flex-end;
+    gap: 8px;
     min-width: 0;
 }
+.chip-cat .cat-chip-btn { flex: 0 1 190px; width: 190px; min-width: 0; }
 .chip-cat .category-icon {
     width: 17px;
     height: 17px;
