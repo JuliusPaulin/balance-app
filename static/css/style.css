@@ -814,6 +814,87 @@ tbody tr:last-child td {
 .amount.expense { color: var(--text-primary); }
 .amount.income { color: var(--green); }
 
+/* ── Privacy Mode ───────────────────────────────────────────────────
+   Root attribute set before first paint (see index.html head script).
+   Blur monetary amounts only — nav, dates, categories stay readable.
+   No hover unblur: accidental leaks during screen-sharing are the fault
+   this mode exists to prevent. */
+.money {
+    font-variant-numeric: tabular-nums;
+    transition: filter 180ms ease;
+}
+html[data-privacy="true"] .money,
+html[data-privacy="true"] .amount,
+html[data-privacy="true"] .cell-amount,
+html[data-privacy="true"] .cat-bar-amount,
+html[data-privacy="true"] .day-total,
+html[data-privacy="true"] .nw-num,
+html[data-privacy="true"] .invest-total,
+html[data-privacy="true"] .invest-cash,
+html[data-privacy="true"] .tx-result-money,
+html[data-privacy="true"] .chart-tip-value,
+html[data-privacy="true"] .chat-bubble .amt,
+html[data-privacy="true"] .breakdown-hover-total,
+html[data-privacy="true"] .breakdown-hover-stats strong,
+html[data-privacy="true"] .breakdown-hover-comparison strong,
+html[data-privacy="true"] .breakdown-hover-comparison em,
+html[data-privacy="true"] .report-stat-value,
+html[data-privacy="true"] .diff-positive,
+html[data-privacy="true"] .diff-negative,
+html[data-privacy="true"] .sub-chip .am,
+html[data-privacy="true"] .sub-r-amt,
+html[data-privacy="true"] .sub-d-amount .v,
+html[data-privacy="true"] .sub-upcoming-amt,
+html[data-privacy="true"] .recurring-pricemove,
+html[data-privacy="true"] .recurring-cadence-note,
+html[data-privacy="true"] .recurring-group-total,
+html[data-privacy="true"] .pf-tile > span,
+html[data-privacy="true"] .pf-gap small,
+html[data-privacy="true"] .pf-fval,
+html[data-privacy="true"] .portfolio-account-row > span:nth-child(2),
+html[data-privacy="true"] #sub-tbl-total,
+html[data-privacy="true"] .chat-proposal-from,
+html[data-privacy="true"] .chat-proposal-to,
+html[data-privacy="true"] #search-amt-min,
+html[data-privacy="true"] #search-amt-max,
+html[data-privacy="true"] .split-amount-input,
+html[data-privacy="true"] #split-remaining {
+    filter: blur(8px);
+    user-select: none;
+}
+
+/* Sidebar control: active state mirrors .nav-item.active, plus a quiet hint. */
+#privacy-quick-toggle.privacy-active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+}
+#privacy-quick-toggle .privacy-kbd {
+    margin-left: auto;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--bg-tertiary, var(--bg-secondary));
+    color: var(--text-tertiary);
+    border: 1px solid var(--border-translucent);
+}
+#privacy-quick-toggle.privacy-active .privacy-kbd {
+    background: var(--accent-ring);
+    color: var(--accent);
+    border-color: transparent;
+}
+html[data-privacy="true"] #privacy-quick-toggle::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+    margin-left: 2px;
+}
+
 /* ── Modal — Apple sheet style ───────────────────────────────────── */
 .modal-overlay {
     position: fixed;

@@ -107,9 +107,9 @@ function renderSummaryCards(monthly) {
 
     if (!latest) {
         container.innerHTML = `
-            <div class="summary-card"><div class="label">Income</div><div class="value income">${fmt(0)}</div></div>
-            <div class="summary-card"><div class="label">Expenses</div><div class="value expense">${fmt(0)}</div></div>
-            <div class="summary-card"><div class="label">Net</div><div class="value">${fmt(0)}</div></div>`;
+            <div class="summary-card"><div class="label">Income</div><div class="value income money">${fmt(0)}</div></div>
+            <div class="summary-card"><div class="label">Expenses</div><div class="value expense money">${fmt(0)}</div></div>
+            <div class="summary-card"><div class="label">Net</div><div class="value money">${fmt(0)}</div></div>`;
         return;
     }
 
@@ -124,11 +124,11 @@ function renderSummaryCards(monthly) {
     const savingsRate = totalIncome > 0 ? ((savedNet / totalIncome) * 100).toFixed(1) : "0.0";
 
     container.innerHTML = `
-        <div class="summary-card"><div class="label">Total Income</div><div class="value income">+${fmt(totalIncome)}</div></div>
-        <div class="summary-card"><div class="label">Total Expenses</div><div class="value expense">${fmt(totalExpense)}</div></div>
-        <div class="summary-card"><div class="label">Net</div><div class="value net ${net >= 0 ? "positive" : "negative"}">${net >= 0 ? "+" : ""}${fmt(net)}</div></div>
+        <div class="summary-card"><div class="label">Total Income</div><div class="value income money">+${fmt(totalIncome)}</div></div>
+        <div class="summary-card"><div class="label">Total Expenses</div><div class="value expense money">${fmt(totalExpense)}</div></div>
+        <div class="summary-card"><div class="label">Net</div><div class="value net money ${net >= 0 ? "positive" : "negative"}">${net >= 0 ? "+" : ""}${fmt(net)}</div></div>
         <div class="summary-card"><div class="label">Savings Rate</div><div class="value ${savedNet >= 0 ? "positive" : "negative"}" title="Net savings incl. money invested, as a share of income">${savingsRate}%</div></div>
-        <div class="summary-card"><div class="label">Avg. Monthly Expense</div><div class="value expense">${fmt(avgExpense)}</div></div>`;
+        <div class="summary-card"><div class="label">Avg. Monthly Expense</div><div class="value expense money">${fmt(avgExpense)}</div></div>`;
 }
 
 function renderMonthlyChart(monthly) {
@@ -178,51 +178,54 @@ function renderMonthlyChart(monthly) {
             // bar), so the number never spills outside a slim bar.
             const barFs = months.length > 18 ? 8 : months.length > 12 ? 9 : 10;
             c.font = `600 ${barFs}px -apple-system, BlinkMacSystemFont, sans-serif`;
-            [[m0, incomeData, cssVar("--bar-income-text")], [m1, expenseData, cssVar("--bar-expense-text")]].forEach(([meta, data, color]) => {
-                data.forEach((val, i) => {
-                    if (!val) return;
-                    const bar = meta.data[i];
-                    if (!bar) return;
-                    const barH = bottom - bar.y;
-                    const label = fmt(val);
-                    const labelH = barFs + 4;
-                    if (barH < labelH + 8) return;                      // bar too short
-                    if (c.measureText(label).width > bar.width - 4) return; // too narrow
-                    c.fillStyle = color;
-                    c.fillText(label, bar.x, bar.y + labelH);
+            // Privacy Mode: leave the bars, hide the euro labels painted on them.
+            if (!isPrivacyOn()) {
+                [[m0, incomeData, cssVar("--bar-income-text")], [m1, expenseData, cssVar("--bar-expense-text")]].forEach(([meta, data, color]) => {
+                    data.forEach((val, i) => {
+                        if (!val) return;
+                        const bar = meta.data[i];
+                        if (!bar) return;
+                        const barH = bottom - bar.y;
+                        const label = fmt(val);
+                        const labelH = barFs + 4;
+                        if (barH < labelH + 8) return;                      // bar too short
+                        if (c.measureText(label).width > bar.width - 4) return; // too narrow
+                        c.fillStyle = color;
+                        c.fillText(label, bar.x, bar.y + labelH);
+                    });
                 });
-            });
 
-            // Net diff badge above each month — drawn only when the pill fits within
-            // the month's column width, so badges never overlap or spill on dense
-            // ranges (e.g. 18+ months). Exact values are always in the tooltip.
-            const padX = 6, padY = 3, radius = 4, gap = 8;
-            const slotW = (chart.chartArea.right - chart.chartArea.left) / Math.max(1, months.length);
-            c.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, sans-serif`;
-            diffData.forEach((diff, i) => {
-                const b0 = m0.data[i], b1 = m1.data[i];
-                if (!b0 || !b1) return;
-                const label  = (diff >= 0 ? "+" : "") + fmt(diff);
-                const x      = scales.x.getPixelForValue(i);
-                const bh     = fontSize + padY * 2;
-                const topBar = Math.min(b0.y, b1.y);
-                const cy     = Math.max(chart.chartArea.top + bh / 2 + 2, topBar - gap - bh / 2);
-                const w      = c.measureText(label).width;
-                if (w + padX * 2 > slotW - 2) return;                  // wouldn't fit the column
-                const bx     = x - w / 2 - padX;
-                const by     = cy - bh / 2;
-                const bw     = w + padX * 2;
-                const color  = diff >= 0 ? theme.green : theme.red;
-                c.beginPath();
-                c.roundRect(bx, by, bw, bh, radius);
-                c.fillStyle   = diff >= 0 ? rgbaVar("--green", 0.14) : rgbaVar("--red", 0.12);
-                c.fill();
-                c.strokeStyle = diff >= 0 ? rgbaVar("--green", 0.45) : rgbaVar("--red", 0.40);
-                c.lineWidth   = 1;
-                c.stroke();
-                c.fillStyle = color;
-                c.fillText(label, x, cy);
-            });
+                // Net diff badge above each month — drawn only when the pill fits within
+                // the month's column width, so badges never overlap or spill on dense
+                // ranges (e.g. 18+ months). Exact values are always in the tooltip.
+                const padX = 6, padY = 3, radius = 4, gap = 8;
+                const slotW = (chart.chartArea.right - chart.chartArea.left) / Math.max(1, months.length);
+                c.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, sans-serif`;
+                diffData.forEach((diff, i) => {
+                    const b0 = m0.data[i], b1 = m1.data[i];
+                    if (!b0 || !b1) return;
+                    const label  = (diff >= 0 ? "+" : "") + fmt(diff);
+                    const x      = scales.x.getPixelForValue(i);
+                    const bh     = fontSize + padY * 2;
+                    const topBar = Math.min(b0.y, b1.y);
+                    const cy     = Math.max(chart.chartArea.top + bh / 2 + 2, topBar - gap - bh / 2);
+                    const w      = c.measureText(label).width;
+                    if (w + padX * 2 > slotW - 2) return;                  // wouldn't fit the column
+                    const bx     = x - w / 2 - padX;
+                    const by     = cy - bh / 2;
+                    const bw     = w + padX * 2;
+                    const color  = diff >= 0 ? theme.green : theme.red;
+                    c.beginPath();
+                    c.roundRect(bx, by, bw, bh, radius);
+                    c.fillStyle   = diff >= 0 ? rgbaVar("--green", 0.14) : rgbaVar("--red", 0.12);
+                    c.fill();
+                    c.strokeStyle = diff >= 0 ? rgbaVar("--green", 0.45) : rgbaVar("--red", 0.40);
+                    c.lineWidth   = 1;
+                    c.stroke();
+                    c.fillStyle = color;
+                    c.fillText(label, x, cy);
+                });
+            }
             c.restore();
         },
     };
@@ -661,7 +664,7 @@ async function openMonthDrilldown(month) {
         <div class="modal" style="max-width:680px">
             <div class="modal-title">${monthLabelFull(month)}</div>
             <div style="font-size:13px;color:var(--text-secondary);margin:-8px 0 12px">
-                ${fmt(data.sum_income)} in · ${fmt(data.sum_expense)} out ·
+                <span class="money">${fmt(data.sum_income)}</span> in · <span class="money">${fmt(data.sum_expense)}</span> out ·
                 <span class="${net >= 0 ? "diff-positive" : "diff-negative"}">${net >= 0 ? "+" : ""}${fmt(net)} net</span>
             </div>
             <div style="max-height:440px;overflow-y:auto;margin:0 -4px">

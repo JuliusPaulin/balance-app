@@ -483,7 +483,7 @@ function openTransactionModal(t = null) {
                 </div>
                 <div class="form-group">
                     <label class="form-label">Amount (€)</label>
-                    <input class="form-input" type="text" inputmode="decimal" id="modal-t-amount"
+                    <input class="form-input money" type="text" inputmode="decimal" id="modal-t-amount"
                            value="${t ? String(t.amount).replace(".", ",") : ""}"
                            placeholder="0,00" title="Amount — comma or dot, e.g. 12,50">
                 </div>

@@ -80,7 +80,7 @@ function renderPortfolio() {
         ["Known annual fund costs", cost == null ? "Unknown" : portfolioMoney(cost), ""],
         ["Holdings", portfolioRows(d.holdings).length, ""],
         ["Holdings coverage", portfolioPercent(d.coverage?.holdings), ""],
-    ].map(([label, value, tone]) => `<div class="summary-card"><div class="label">${label}</div><div class="value ${tone}">${value}</div></div>`).join("");
+    ].map(([label, value, tone]) => `<div class="summary-card"><div class="label">${label}</div><div class="value money ${tone}">${value}</div></div>`).join("");
     const dates = portfolioRows(d.accounts).filter(a => a.included && a.balance).map(a => a.as_of).filter(Boolean).sort();
     const unclassified = total - d.listed_value;
     const stale = d.stale_accounts?.length || 0;
@@ -119,7 +119,7 @@ function renderPortfolioValueChart() {
         // mode, a leftover of the old accent under a green line.
         type: "line", data: { labels: rows.map(r => portfolioDate(r.date)), datasets: [{ label: "Value", data: rows.map(r => r.value), borderColor: chartTheme().accent, backgroundColor: rgbaVar("--accent", 0.12), fill: true, tension: .28, cubicInterpolationMode: "monotone", pointRadius: 2 }] },
         // Five axis labels, not eleven: every 500 € crowded a 250px chart.
-        options: { maintainAspectRatio: false, scales: { y: { ticks: { callback: v => fmt(v), maxTicksLimit: 5 }, grid: { color: chartTheme().grid } }, x: { grid: { display: false } } }, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `Value: ${fmt(c.raw)}` } } } }
+        options: { maintainAspectRatio: false, scales: { y: { ticks: { callback: v => privacyMoney(v), maxTicksLimit: 5 }, grid: { color: chartTheme().grid } }, x: { grid: { display: false } } }, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `Value: ${fmt(c.raw)}` } } } }
     });
 }
 
@@ -222,7 +222,7 @@ function renderPortfolioHoldings() {
     // the fee rate (green cheap, red dear, grey unknown), and hovering it
     // says whether the figures are actual or estimated and where they come
     // from. The "Estimated" tag and "Source" link under every name are gone.
-    body.innerHTML = rows.length ? rows.map((h, i) => `<tr><td><strong>${portfolioEsc(h.name)}</strong></td><td>${portfolioEsc(h.mandate || "—")}</td><td style="text-align:right">${portfolioMoney(h.value)}</td><td style="text-align:right">${portfolioPercent(h.weight)}</td><td>${h.as_of ? fmtDate(h.as_of) : "—"}</td><td style="text-align:right"><span class="pf-fee${h.estimated ? " est" : ""}" data-i="${i}" style="--fee:${portfolioCostColor(h.annual_cost)}" tabindex="0">${h.annual_cost == null ? "unknown" : `${(Number(h.annual_cost) * 100).toFixed(2)}%`}</span></td></tr>`).join("") : `<tr><td colspan="6" class="portfolio-empty">No holdings recorded.</td></tr>`;
+    body.innerHTML = rows.length ? rows.map((h, i) => `<tr><td><strong>${portfolioEsc(h.name)}</strong></td><td>${portfolioEsc(h.mandate || "—")}</td><td class="money" style="text-align:right">${portfolioMoney(h.value)}</td><td style="text-align:right">${portfolioPercent(h.weight)}</td><td>${h.as_of ? fmtDate(h.as_of) : "—"}</td><td style="text-align:right"><span class="pf-fee${h.estimated ? " est" : ""}" data-i="${i}" style="--fee:${portfolioCostColor(h.annual_cost)}" tabindex="0">${h.annual_cost == null ? "unknown" : `${(Number(h.annual_cost) * 100).toFixed(2)}%`}</span></td></tr>`).join("") : `<tr><td colspan="6" class="portfolio-empty">No holdings recorded.</td></tr>`;
     portfolioHoverEnd();   // a redraw under the pointer must not strand the hover box
     const fill = (tip, n) => {
         const h = rows[Number(n.dataset.i)];

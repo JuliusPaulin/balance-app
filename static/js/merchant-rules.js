@@ -204,7 +204,7 @@ async function refreshRulePreview() {
             <span style="white-space:nowrap;color:var(--text-tertiary);font-variant-numeric:tabular-nums">${m.date}</span>
             <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHtml(m.store)}">${escapeHtml(m.store)}</span>
             <span style="color:var(--text-tertiary);white-space:nowrap">${escapeHtml(m.category_name)}</span>
-            <span style="white-space:nowrap;font-variant-numeric:tabular-nums">${fmt(m.amount)}</span>
+            <span class="money" style="white-space:nowrap;font-variant-numeric:tabular-nums">${fmt(m.amount)}</span>
         </div>`).join("") + (data.match_count > data.matches.length
             ? `<div style="text-align:center;padding:6px 0;color:var(--text-tertiary)">+ ${data.match_count - data.matches.length} more…</div>`
             : "");
