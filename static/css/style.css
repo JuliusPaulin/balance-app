@@ -2586,7 +2586,8 @@ tbody tr:last-child td {
     background: var(--accent-soft);
     box-shadow: inset 3px 0 0 var(--accent);
 }
-/* Visible on the active row only, left of the category chip — rounded keycaps. */
+/* Active-row hint left of the category chip. Keycaps reuse .ask-bar-keys /
+   .ask-bar-keys kbd — the same tokens as Ask Balance AI's ⌘ L. */
 .staging-row-kbd {
     display: inline-flex;
     align-items: center;
@@ -2601,41 +2602,11 @@ tbody tr:last-child td {
     color: var(--text-tertiary);
     user-select: none;
 }
-.staging-kbd-cap {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: none;
-    min-width: 18px;
-    height: 18px;
-    padding: 0 4px;
-    border-radius: 4px;
-    line-height: 1;
-    box-sizing: border-box;
-    background: #ffffff;
-    border: 1px solid #d6dce4;
-    color: #5f6b7a;
-}
-:root[data-theme="dark"] .staging-kbd-cap {
-    background: #272a31;
-    border-color: #3a3f4b;
-    color: #d1d5db;
-}
-.staging-kbd-cap svg {
-    display: block;
-    width: 12px;
-    height: 12px;
-}
+.staging-row-kbd .ask-bar-keys { flex: none; }
 .staging-kbd-sep {
     flex: none;
     margin: 0 4px;
     color: var(--text-tertiary);
-}
-.staging-kbd-pair {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    flex: none;
 }
 .staging-row.split-child .cell-store-wrap { padding-left: 18px; position: relative; }
 .staging-row.split-child .cell-store-wrap::before {
