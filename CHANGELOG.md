@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.25.0
+
+The in-app updater no longer hides behind the loading overlay, leaves Settings stuck on checking, or ignores the sidebar pill. Cancelling an update no longer claims the new version is installed. Checking, downloading and preparing each have their own phase, with progress in the update card and inline in Settings.
+
+Subscriptions is its own sidebar tab again, between Trends and Reports, with the `#subscriptions` deep link and shortcuts updated to ⌘1–9.
+
+On Import review, Enter steps through rows. On an uncategorised row it opens the category picker; Shift+Enter opens it on any row. Keycap hints beside the active chip match Ask Balance AI.
+
 ## 1.24.1
 
 A small visual polish pass. Curved line charts across Trends, Net Worth, Portfolio and Planning now stay between your real monthly figures instead of overshooting into false peaks. Nested corners inside Balance AI and import cards match their outer padding, sidebar icons stay on one vertical line, and summary card amounts line up cleanly even when labels wrap.
