@@ -12,9 +12,11 @@ total, and filtering of user-dismissed series.
 """
 from __future__ import annotations
 
+import copy
 import difflib
 import re
 import statistics
+import threading
 from collections import Counter
 from datetime import date, datetime, timedelta
 
@@ -236,6 +238,10 @@ def _similar(a: str, b: str) -> bool:
     chain word ("store", "k-market", "kauppa") would bridge genuinely distinct
     merchants. Under-merging (e.g. one payment-gateway YouTube variant staying
     separate) is the lesser evil — it never corrupts another series' cost.
+
+    SequenceMatcher's ratio is at most ``2 * min / (min + max)``. When even
+    that ceiling sits below ``_MERGE_RATIO``, skip the quadratic matcher —
+    same answer, less work on the long tail of unrelated merchants.
     """
     if not a or not b:
         return False
@@ -246,6 +252,10 @@ def _similar(a: str, b: str) -> bool:
     shorter, longer = (a, b) if len(a) <= len(b) else (b, a)
     if len(shorter) >= 5 and shorter in longer:
         return True
+    # Length band: impossible to clear the merge threshold.
+    max_ratio = (2.0 * len(shorter)) / (len(shorter) + len(longer))
+    if max_ratio < _MERGE_RATIO:
+        return False
     return difflib.SequenceMatcher(None, a, b).ratio() >= _MERGE_RATIO
 
 
@@ -301,6 +311,19 @@ def _merge_variants(group_list: list) -> list:
         c["categories"].extend(groups[i]["categories"])
         c["stores"].update(groups[i]["stores"])
     return list(clusters.values())
+
+
+def _dismissed_payload(signatures) -> list:
+    """Shape hidden signatures for the UI (store + cadence parsed out)."""
+    out = []
+    for sig in sorted(signatures):
+        parts = sig.split("|")
+        out.append({
+            "signature": sig,
+            "store": parts[0] if parts else sig,
+            "cadence": parts[1] if len(parts) > 1 else None,
+        })
+    return out
 
 
 def _load_dismissed(conn, user_id) -> set:
@@ -681,6 +704,117 @@ def _analyse_series(events, g, today, min_occurrences, dismissed, overrides,
     }
 
 
+# ── Shared in-process cache (list + calendar + history) ─────────────────────
+# Detection is the expensive part; month projection and the history chart are
+# cheap once the series list exists. All three Subscriptions endpoints read
+# through get_cached_detection so a tab open (and a month ‹ ›) pays for it once.
+# Single-flight: concurrent callers for the same key wait on one compute rather
+# than racing into a second full scan (startup warm-up overlapping a click).
+_detection_lock = threading.Lock()
+_detection_inflight: dict = {}  # key -> threading.Event
+
+
+def get_cached_detection(user_id, lookback_months: int = 18,
+                         min_occurrences: int = 3) -> dict:
+    """Return the detection payload for ``user_id``, computing at most once.
+
+    Reads and writes ``core.recurring_cache``, keyed by
+    ``(user_id, lookback_months, min_occurrences)`` and pinned to
+    ``core.data_version``. Callers receive a **deep copy** so a route cannot
+    corrupt the cache by mutating the response body. Opens its own DB
+    connection when a compute is needed.
+    """
+    if min_occurrences < 2:
+        raise ValueError("min_occurrences must be at least 2")
+
+    import core
+    from data import db
+
+    key = (user_id, lookback_months, min_occurrences)
+
+    while True:
+        with _detection_lock:
+            cached = core.recurring_cache.get(key)
+            if cached and cached[0] == core.data_version:
+                return copy.deepcopy(cached[1])
+
+            event = _detection_inflight.get(key)
+            if event is None:
+                event = threading.Event()
+                _detection_inflight[key] = event
+                leader = True
+                version_at_start = core.data_version
+            else:
+                leader = False
+
+        if not leader:
+            event.wait(timeout=120)
+            continue
+
+        try:
+            with db.db_conn() as conn:
+                result = detect_recurring(
+                    conn, user_id,
+                    lookback_months=lookback_months,
+                    min_occurrences=min_occurrences,
+                )
+                # Hidden series ride with the list payload; calendar/history
+                # ignore the key. Cached together so dismissals stay coherent.
+                result["dismissed"] = _dismissed_payload(
+                    _load_dismissed(conn, user_id))
+
+            with _detection_lock:
+                if core.data_version == version_at_start:
+                    core.recurring_cache[key] = (core.data_version, result)
+                    return copy.deepcopy(result)
+                # A write landed mid-flight — drop the stale result and retry.
+        finally:
+            with _detection_lock:
+                if _detection_inflight.get(key) is event:
+                    del _detection_inflight[key]
+                event.set()
+
+
+def warm_recurring_cache(user_id=None, lookback_months: int = 18,
+                         min_occurrences: int = 3) -> bool:
+    """Populate the shared detection cache. Never raises.
+
+    Used from the desktop launcher on a background thread so the first
+    Subscriptions open does not pay for a cold scan. An empty or missing DB is
+    an ordinary first-run case — log and return False.
+    """
+    try:
+        if user_id is None:
+            import config
+            user_id = config.LOCAL_USER_ID
+        get_cached_detection(
+            user_id,
+            lookback_months=lookback_months,
+            min_occurrences=min_occurrences,
+        )
+        return True
+    except Exception as exc:
+        print(f"[balance] recurring cache warm-up failed: {exc}")
+        return False
+
+
+def warm_recurring_cache_in_background(user_id=None, lookback_months: int = 18,
+                                       min_occurrences: int = 3):
+    """Fire-and-forget warm-up. Does not start from imports or the test suite."""
+    thread = threading.Thread(
+        target=warm_recurring_cache,
+        kwargs={
+            "user_id": user_id,
+            "lookback_months": lookback_months,
+            "min_occurrences": min_occurrences,
+        },
+        name="recurring-warm",
+        daemon=True,
+    )
+    thread.start()
+    return thread
+
+
 def detect_recurring(conn, user_id, lookback_months: int = 18,
                      min_occurrences: int = 3,
                      today: date | None = None,
@@ -861,15 +995,21 @@ def detect_recurring(conn, user_id, lookback_months: int = 18,
 
 def build_recurring_calendar(conn, user_id, month: str | None = None,
                              lookback_months: int = 18,
-                             min_occurrences: int = 3) -> dict:
+                             min_occurrences: int = 3,
+                             detection: dict | None = None) -> dict:
     """Dated recurring charges for one calendar month, plus month-level summary.
 
     ``month`` is ``YYYY-MM`` and defaults to ``latest_imported_month``. Charges
     are the real transactions behind each detected subscription-group series
     (every merged store variant), so the calendar and the history chart agree.
+
+    Pass ``detection`` (from :func:`get_cached_detection`) to skip a second
+    scan — month switches only need the cheap projection over that result.
     """
-    result = detect_recurring(conn, user_id, lookback_months=lookback_months,
-                              min_occurrences=min_occurrences)
+    result = detection if detection is not None else detect_recurring(
+        conn, user_id, lookback_months=lookback_months,
+        min_occurrences=min_occurrences,
+    )
     latest_month = result.get("latest_imported_month")
     lo, hi = imported_month_bounds(conn, user_id)
 
