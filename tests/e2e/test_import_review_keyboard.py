@@ -165,7 +165,10 @@ def test_enter_shift_enter_esc_and_category_button(import_server):
             hint = first.locator(".staging-row-kbd")
             assert "Next row" in hint.inner_text()
             assert "Edit category" in hint.inner_text()
+            assert hint.locator(".staging-kbd-cap").count() == 3
             assert hint.locator("svg.staging-kbd-shift").count() == 1
+            assert hint.locator("svg.staging-kbd-enter").count() == 2
+            assert hint.locator(".staging-kbd-pair .staging-kbd-cap").count() == 2
             # Hint sits to the left of the category chip.
             order = first.locator(".chip-cat > *").evaluate_all(
                 "els => els.map(e => e.className.split(' ')[0])"
@@ -191,6 +194,8 @@ def test_enter_shift_enter_esc_and_category_button(import_server):
             second = page.locator(".staging-row.is-focused")
             assert second.locator(".chip-cat.review").count() == 1
             assert "Choose category" in second.locator(".staging-row-kbd").inner_text()
+            assert second.locator(".staging-row-kbd .staging-kbd-cap").count() == 1
+            assert second.locator(".staging-row-kbd svg.staging-kbd-enter").count() == 1
             assert second.locator(".staging-row-kbd svg.staging-kbd-shift").count() == 0
             assert page.locator(".cat-pop").count() == 0
             page.screenshot(
@@ -219,6 +224,7 @@ def test_enter_shift_enter_esc_and_category_button(import_server):
             assert "Lunch" in stayed.locator(".cat-chip-label").inner_text()
             assert stayed.locator(".chip-cat.review").count() == 0
             assert "Next row" in stayed.locator(".staging-row-kbd").inner_text()
+            assert stayed.locator(".staging-row-kbd .staging-kbd-cap").count() == 3
             assert stayed.locator(".staging-row-kbd svg.staging-kbd-shift").count() == 1
 
             # Enter again advances to the third row.

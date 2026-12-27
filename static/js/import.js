@@ -588,17 +588,36 @@ function clearReviewFocus() {
     paintReviewFocus();
 }
 
-// Classic hollow macOS Shift arrow — the ⇧ glyph is missing on Linux Chromium.
-// Outline only (fill none), rounded joins, taller than wide, with a clear stem.
-const STAGING_KBD_SHIFT =
-    `<svg class="staging-kbd-shift" viewBox="0 0 14 16" width="11" height="13" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">`
-    + `<path d="M7 1.4 12.7 8.1H9.2V14.6H4.8V8.1H1.3Z"/></svg>`;
+// Rounded keycap shortcuts (Option 1). Hollow outlined SVGs — the ⇧ / ↵
+// glyphs are missing or inconsistent on Linux Chromium.
+const _STAGING_KBD_SVG_ATTRS =
+    `width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" `
+    + `stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" `
+    + `aria-hidden="true" focusable="false"`;
+const STAGING_KBD_SHIFT_SVG =
+    `<svg class="staging-kbd-shift" ${_STAGING_KBD_SVG_ATTRS}>`
+    + `<path d="M12 4.5L5 12H8.8V18.5H15.2V12H19L12 4.5Z"/></svg>`;
+const STAGING_KBD_ENTER_SVG =
+    `<svg class="staging-kbd-enter" ${_STAGING_KBD_SVG_ATTRS}>`
+    + `<path d="M18 6V12.5C18 13.6 17.1 14.5 16 14.5H6.5"/>`
+    + `<path d="M10.5 10.5L6.5 14.5L10.5 18.5"/></svg>`;
+
+function stagingKbdCap(svg) {
+    return `<span class="staging-kbd-cap">${svg}</span>`;
+}
 
 function stagingRowKbdHtml(needsCat) {
+    const enter = stagingKbdCap(STAGING_KBD_ENTER_SVG);
     if (needsCat) {
-        return `<span class="staging-row-kbd" aria-hidden="true">↵ Choose category</span>`;
+        return `<span class="staging-row-kbd" aria-hidden="true">`
+            + `${enter}<span class="staging-kbd-label">Choose category</span></span>`;
     }
-    return `<span class="staging-row-kbd" aria-hidden="true">↵ Next row · ${STAGING_KBD_SHIFT}↵ Edit category</span>`;
+    const shift = stagingKbdCap(STAGING_KBD_SHIFT_SVG);
+    return `<span class="staging-row-kbd" aria-hidden="true">`
+        + `${enter}<span class="staging-kbd-label">Next row</span>`
+        + `<span class="staging-kbd-sep">·</span>`
+        + `<span class="staging-kbd-pair">${shift}${enter}</span>`
+        + `<span class="staging-kbd-label">Edit category</span></span>`;
 }
 
 function paintReviewFocus() {
