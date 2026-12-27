@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.25.1
+
+The Subscriptions tab opens faster. List, calendar, month switches and history now share one recurring-detection cache (with single-flight locking), so detection runs once instead of up to three times per open. Balance also warms that cache in the background when it launches, without blocking startup.
+
 ## 1.25.0
 
 The in-app updater no longer hides behind the loading overlay, leaves Settings stuck on checking, or ignores the sidebar pill. Cancelling an update no longer claims the new version is installed. Checking, downloading and preparing each have their own phase, with progress in the update card and inline in Settings.
