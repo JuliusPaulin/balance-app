@@ -163,7 +163,15 @@ def test_enter_shift_enter_esc_and_category_button(import_server):
             assert first.locator(".chip-cat.review").count() == 0
             assert "Groceries" in first.locator(".cat-chip-label").inner_text()
             hint = first.locator(".staging-row-kbd")
-            assert hint.inner_text() == "↵ Next row · ⇧↵ Edit category"
+            assert "Next row" in hint.inner_text()
+            assert "Edit category" in hint.inner_text()
+            assert hint.locator("svg.staging-kbd-shift").count() == 1
+            # Hint sits to the left of the category chip.
+            order = first.locator(".chip-cat > *").evaluate_all(
+                "els => els.map(e => e.className.split(' ')[0])"
+            )
+            assert order[0] == "staging-row-kbd"
+            assert order[1] == "cat-chip-btn"
             page.screenshot(
                 path=str(ARTIFACTS / "import-review-categorized-hint.png"),
                 full_page=False,
@@ -182,7 +190,8 @@ def test_enter_shift_enter_esc_and_category_button(import_server):
             )
             second = page.locator(".staging-row.is-focused")
             assert second.locator(".chip-cat.review").count() == 1
-            assert second.locator(".staging-row-kbd").inner_text() == "↵ Choose category"
+            assert "Choose category" in second.locator(".staging-row-kbd").inner_text()
+            assert second.locator(".staging-row-kbd svg.staging-kbd-shift").count() == 0
             assert page.locator(".cat-pop").count() == 0
             page.screenshot(
                 path=str(ARTIFACTS / "import-review-uncategorized-hint.png"),
@@ -209,9 +218,8 @@ def test_enter_shift_enter_esc_and_category_button(import_server):
             assert stayed.get_attribute("data-staging-id") == second_id
             assert "Lunch" in stayed.locator(".cat-chip-label").inner_text()
             assert stayed.locator(".chip-cat.review").count() == 0
-            assert stayed.locator(".staging-row-kbd").inner_text() == (
-                "↵ Next row · ⇧↵ Edit category"
-            )
+            assert "Next row" in stayed.locator(".staging-row-kbd").inner_text()
+            assert stayed.locator(".staging-row-kbd svg.staging-kbd-shift").count() == 1
 
             # Enter again advances to the third row.
             page.keyboard.press("Enter")

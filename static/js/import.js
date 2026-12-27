@@ -588,6 +588,20 @@ function clearReviewFocus() {
     paintReviewFocus();
 }
 
+// Shift key as a wide filled arrow — the ⇧ glyph is too narrow and missing on
+// Linux Chromium. currentColor tracks the muted hint text; the silhouette is
+// deliberately wider than tall so it reads as a keycap, not a thin caret.
+const STAGING_KBD_SHIFT =
+    `<svg class="staging-kbd-shift" viewBox="0 0 24 12" width="18" height="10" aria-hidden="true" focusable="false">`
+    + `<path fill="currentColor" d="M12 0.6 23.2 9.2H16.6V11.4H7.4V9.2H0.8Z"/></svg>`;
+
+function stagingRowKbdHtml(needsCat) {
+    if (needsCat) {
+        return `<span class="staging-row-kbd" aria-hidden="true">↵ Choose category</span>`;
+    }
+    return `<span class="staging-row-kbd" aria-hidden="true">↵ Next row · ${STAGING_KBD_SHIFT}↵ Edit category</span>`;
+}
+
 function paintReviewFocus() {
     document.querySelectorAll(".staging-row.is-focused").forEach(el => {
         el.classList.remove("is-focused");
@@ -604,14 +618,10 @@ function paintReviewFocus() {
     row.setAttribute("aria-selected", "true");
     const item = stagingItems.find(i => String(i.id) === String(reviewFocusId));
     const chip = row.querySelector(".chip-cat");
-    if (chip && !chip.querySelector(".staging-row-kbd")) {
-        const hint = document.createElement("span");
-        hint.className = "staging-row-kbd";
-        hint.setAttribute("aria-hidden", "true");
-        hint.textContent = (item && effCatId(item) == null)
-            ? "↵ Choose category"
-            : "↵ Next row · ⇧↵ Edit category";
-        chip.appendChild(hint);
+    const btn = chip?.querySelector(".cat-chip-btn");
+    if (chip && btn && !chip.querySelector(".staging-row-kbd")) {
+        const needsCat = !(item && effCatId(item) != null);
+        btn.insertAdjacentHTML("beforebegin", stagingRowKbdHtml(needsCat));
     }
     // Keep the newly highlighted row in view when advancing.
     const root = document.querySelector(".main") || document.documentElement;
@@ -793,11 +803,7 @@ function renderStagingRow(item) {
         </button>`;
 
     const focused = reviewFocusId != null && String(reviewFocusId) === String(item.id);
-    const kbdHint = focused
-        ? `<span class="staging-row-kbd" aria-hidden="true">${
-            needsCat ? "↵ Choose category" : "↵ Next row · ⇧↵ Edit category"
-          }</span>`
-        : "";
+    const kbdHint = focused ? stagingRowKbdHtml(needsCat) : "";
     return `<div class="staging-row ${isPart ? "split-child" : ""} ${focused ? "is-focused" : ""}"
                  data-staging-id="${item.id}" tabindex="-1" role="row"
                  aria-selected="${focused ? "true" : "false"}">
@@ -813,11 +819,11 @@ function renderStagingRow(item) {
             ${importConversionNote(item)}
         </span>
         <span class="chip-cat ${needsCat ? "review" : ""}">
+            ${kbdHint}
             <button type="button" class="cat-chip-btn" data-staging-cat="${item.id}"
                     onclick="openStagingCatPicker(this, '${item.id}')">
                 ${catChipInner(catId, "Pick category")}
             </button>
-            ${kbdHint}
         </span>
         <span class="cell-amount ${type}">
             <span class="sign">${type === "income" ? "+" : "−"}</span>

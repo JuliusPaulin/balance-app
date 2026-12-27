@@ -2586,14 +2586,28 @@ tbody tr:last-child td {
     background: var(--accent-soft);
     box-shadow: inset 3px 0 0 var(--accent);
 }
-/* Visible on the active row only — not a hover tooltip. */
+/* Visible on the active row only, left of the category chip — not a tooltip. */
 .staging-row-kbd {
-    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: var(--text-caption);
     color: var(--text-tertiary);
-    white-space: nowrap;
     user-select: none;
-    margin-left: 2px;
+}
+.staging-kbd-shift {
+    flex: none;
+    width: 18px;
+    height: 10px;
+    margin: 0 3px 0 2px;
+    color: inherit;
+    overflow: visible;
 }
 .staging-row.split-child .cell-store-wrap { padding-left: 18px; position: relative; }
 .staging-row.split-child .cell-store-wrap::before {
@@ -2641,14 +2655,15 @@ tbody tr:last-child td {
 .import-currency-setting { display: flex; gap: 12px; margin: 10px 0; }
 .cell-store-wrap .cell-input { font-weight: 500; }
 
-/* Category chip: line icon + borderless select */
+/* Category chip: hint (when focused) then the chip button. */
 .chip-cat {
     display: flex;
     align-items: center;
+    justify-content: flex-end;
     gap: 8px;
     min-width: 0;
 }
-.chip-cat .cat-chip-btn { flex: 0 1 190px; min-width: 0; }
+.chip-cat .cat-chip-btn { flex: 0 1 190px; width: 190px; min-width: 0; }
 .chip-cat .category-icon {
     width: 17px;
     height: 17px;
