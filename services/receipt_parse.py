@@ -142,8 +142,9 @@ def extract_total(text: str) -> float | None:
 
 
 # "2 kpl x 1,25" / "0,312 kg x 1,99" — optionally followed by a line total.
+# OCR often emits Xx / xX / × for the multiply sign.
 _QTY_UNIT = re.compile(
-    rf"(?P<qty>\d+(?:[.,]\d+)?)\s*(?:kpl|kg|g|l|ltr|litraa)?\s*[x×*]\s*(?P<unit>{_MONEY})"
+    rf"(?P<qty>\d+(?:[.,]\d+)?)\s*(?:kpl|kg|g|l|ltr|litraa)?\s*(?:[x×*]{{1,2}})\s*(?P<unit>{_MONEY})"
     rf"(?:\s+(?P<total>{_MONEY}))?\s*$",
     re.I,
 )
@@ -175,12 +176,14 @@ def parse_receipt_heuristic(text: str) -> dict:
 
     for raw in text.splitlines():
         s = raw.strip()
-        if not s or _SKIP_LINE.match(s):
+        # Blank lines are common in OCR output between a name and its
+        # qty/price — keep pending_name across them.
+        if not s:
+            continue
+        if _SKIP_LINE.match(s):
             pending_name = None
             continue
         if _TOTAL_LABEL.search(s) and not re.search(_MONEY, s):
-            # Bare total label — amount may follow; do not kill pending via skip
-            # above because SKIP already covers it. Belt-and-braces.
             pending_name = None
             continue
 

@@ -72,6 +72,21 @@ def test_reconstruct_lines_keeps_price_on_item_row():
     assert any("YHTEENSÄ" in ln and "1,59" in ln for ln in lines)
 
 
+def test_ocr_engine_registry_lists_and_resolves():
+    from services import receipt_ocr
+    engines = receipt_ocr.describe_engines()
+    assert {e["id"] for e in engines} >= {"tesseract", "vision", "rapidocr"}
+    # On Linux CI / this agent, tesseract should resolve via auto when installed.
+    available = receipt_ocr.available_engines()
+    if available:
+        assert receipt_ocr.resolve_engine("auto") in available
+    if "tesseract" in available:
+        text = receipt_ocr.ocr_image_path(
+            str(FIXTURES / "smarket_basics.png"), engine="tesseract"
+        )
+        assert "SUMMA" in text or "11" in text
+
+
 def test_photo_like_png_fixtures_are_readable_size():
     """Synthetic PNGs should be phone-photo scale, not OCR-hostile thumbnails."""
     index = json.loads((FIXTURES / "index.json").read_text(encoding="utf-8"))

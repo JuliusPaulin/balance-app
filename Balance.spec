@@ -50,6 +50,8 @@ hiddenimports += ['core', 'config', 'ai', 'data', 'services', 'routes'] + [
     'services.' + m for m in (
         'category_icons', 'networth', 'planning', 'recurring', 'investment_import', 'enable_banking',
         'exchange_rates', 'receipt_ocr', 'receipt_parse', 'receipt_match',
+        'receipt_engines', 'receipt_engines.registry', 'receipt_engines.vision',
+        'receipt_engines.tesseract', 'receipt_engines.rapidocr',
         'portfolio', 'portfolio_catalog', 'portfolio_market', 'portfolio_math',
         'updates', 'update_session',
     )

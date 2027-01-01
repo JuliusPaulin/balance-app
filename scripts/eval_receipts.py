@@ -171,12 +171,15 @@ def evaluate_text_parse(entry: dict) -> dict:
     }
 
 
-def evaluate_image_ocr(entry: dict) -> dict:
-    """Vision OCR on the photo-like PNG, then heuristic parse of that text."""
+def evaluate_image_ocr(entry: dict, engine: str | None = None) -> dict:
+    """OCR on the photo-like PNG, then heuristic parse of that text."""
+    import time
     text = (FIXTURES / entry["text"]).read_text(encoding="utf-8")
     expected = json.loads((FIXTURES / entry["expected"]).read_text(encoding="utf-8"))
     image = FIXTURES / entry["image"]
-    got_ocr = receipt_ocr.ocr_image_path(str(image))
+    t0 = time.perf_counter()
+    got_ocr = receipt_ocr.ocr_image_path(str(image), engine=engine)
+    seconds = time.perf_counter() - t0
     parsed = receipt_parse.parse_receipt_heuristic(got_ocr)
     items = _fuzzy_match_items(expected.get("items") or [], parsed.get("items") or [])
     return {
@@ -186,6 +189,7 @@ def evaluate_image_ocr(entry: dict) -> dict:
             "similarity": _ocr_similarity(text, got_ocr),
             "chars_expected": len(_norm_text(text)),
             "chars_got": len(_norm_text(got_ocr)),
+            "seconds": seconds,
             "text": got_ocr,
         },
         "e2e": {
@@ -236,31 +240,37 @@ def summarise_ocr(results):
     }
 
 
-def ocr_skip_reason() -> str | None:
-    if platform.system() != "Darwin":
-        return (
-            f"Apple Vision OCR needs macOS; this machine is {platform.system()}."
-        )
+def ocr_skip_reason(engine: str | None = None) -> str | None:
+    """When ``--ocr`` is set, require the named engine (default: vision on Mac)."""
+    want = (engine or "vision").strip().lower()
+    if want == "auto":
+        try:
+            receipt_ocr.resolve_engine("auto")
+            return None
+        except receipt_ocr.OcrUnavailable as exc:
+            return str(exc)
+    if want == "vision":
+        if platform.system() != "Darwin":
+            return (
+                f"Apple Vision OCR needs macOS; this machine is {platform.system()}."
+            )
+        if not receipt_ocr.vision_available():
+            return "receipt_ocr.vision_available() is False on this Mac."
+        return None
     try:
-        import Vision  # noqa: F401
-        import Quartz  # noqa: F401
-    except Exception as exc:
-        return (
-            "Apple Vision PyObjC bindings are missing "
-            f"({type(exc).__name__}: {exc}). "
-            "On a Mac: pip install 'pyobjc-framework-Vision>=13' "
-            "and ensure Quartz is installed with pyobjc."
-        )
-    if not receipt_ocr.vision_available():
-        return "receipt_ocr.vision_available() is False on this Mac."
-    return None
+        receipt_ocr.resolve_engine(want)
+        return None
+    except receipt_ocr.OcrUnavailable as exc:
+        return str(exc)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--json", type=Path, help="Write full results JSON here")
     ap.add_argument("--ocr", action="store_true",
-                    help="Require Apple Vision OCR of the PNG fixtures")
+                    help="Require image OCR of the PNG fixtures")
+    ap.add_argument("--engine", default="vision",
+                    help="OCR engine for --ocr (default: vision; or auto/tesseract/rapidocr)")
     ap.add_argument("--min-item-f1", type=float, default=None,
                     help="With --ocr, exit 1 if e2e item F1 is below this")
     ap.add_argument("--min-total", type=float, default=None,
@@ -280,13 +290,27 @@ def main():
     print(f"  item F1:            {text_summary['item_f1']:.1%}")
     print(f"  item price accuracy:{text_summary['item_price_accuracy']:.1%}")
 
-    skip = ocr_skip_reason()
+    if args.ocr:
+        engine = args.engine
+        skip = ocr_skip_reason(engine)
+    else:
+        # Casually run image OCR when any engine is already available.
+        try:
+            receipt_ocr.resolve_engine("auto")
+            engine, skip = "auto", None
+        except receipt_ocr.OcrUnavailable as exc:
+            engine, skip = None, str(exc)
+
     ocr_results = []
     ocr_summary = None
-    if skip is None:
-        print("\nImage OCR (Apple Vision on photo-like PNGs):")
-        ocr_results = [evaluate_image_ocr(entry) for entry in index]
+    if skip is None and engine is not None:
+        resolved = receipt_ocr.resolve_engine(engine)
+        print(f"\nImage OCR ({resolved} on photo-like PNGs):")
+        ocr_results = [
+            evaluate_image_ocr(entry, engine=resolved) for entry in index
+        ]
         ocr_summary = summarise_ocr(ocr_results)
+        print(f"  engine:             {resolved}")
         print(f"  char accuracy:      {ocr_summary['ocr_char_accuracy']:.1%}")
         print(f"  OCR similarity:     {ocr_summary['ocr_similarity']:.1%}")
         print(f"  field merchant:     {ocr_summary['field_merchant']:.1%}")
@@ -294,6 +318,8 @@ def main():
         print(f"  field total:        {ocr_summary['field_total']:.1%}")
         print(f"  e2e item F1:        {ocr_summary['e2e_item_f1']:.1%}")
         print(f"  e2e price accuracy: {ocr_summary['e2e_item_price_accuracy']:.1%}")
+        mean_s = sum(r["ocr"]["seconds"] for r in ocr_results) / len(ocr_results)
+        print(f"  seconds / receipt:  {mean_s:.2f}")
         print()
         for r in ocr_results:
             e = r["e2e"]
@@ -301,17 +327,22 @@ def main():
                   f"merchant={'ok' if e['merchant_ok'] else 'miss'} "
                   f"date={'ok' if e['date_ok'] else 'miss'} "
                   f"total={'ok' if e['total_ok'] else 'miss'} "
-                  f"items F1={e['items']['f1']:.0%}")
+                  f"items F1={e['items']['f1']:.0%} "
+                  f"({r['ocr']['seconds']:.2f}s)")
     else:
         print(f"\nImage OCR: skipped — {skip}")
         if args.ocr:
-            print("Pass --ocr only on a Mac with Vision available.", file=sys.stderr)
+            print("Pass --ocr with an available engine "
+                  "(vision on Mac, or tesseract/rapidocr).", file=sys.stderr)
             return 2
 
     payload = {
         "text_summary": text_summary,
         "text_results": text_results,
         "ocr_skip_reason": skip,
+        "ocr_engine": (
+            receipt_ocr.resolve_engine(engine) if skip is None else None
+        ),
         "ocr_summary": ocr_summary,
         "ocr_results": [
             {**r, "ocr": {k: v for k, v in r["ocr"].items() if k != "text"},

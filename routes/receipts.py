@@ -162,9 +162,17 @@ def get_receipt(rid):
 
 @bp.route("/api/receipts/ocr-status")
 def ocr_status():
+    import platform
+    engines = receipt_ocr.describe_engines()
+    try:
+        active = receipt_ocr.resolve_engine()
+    except receipt_ocr.OcrUnavailable:
+        active = None
     return jsonify({
         "vision_available": receipt_ocr.vision_available(),
-        "platform": __import__("platform").system(),
+        "platform": platform.system(),
+        "engine": active,
+        "engines": engines,
     })
 
 
