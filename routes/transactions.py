@@ -181,6 +181,22 @@ def get_transactions():
     })
 
 
+@bp.route("/api/transactions/<int:t_id>", methods=["GET"])
+def get_transaction(t_id):
+    """One transaction by id — used by every detail opener (list, drilldowns)."""
+    uid = current_user_id()
+    with db_conn() as conn:
+        row = conn.execute(
+            """SELECT t.*, c.name as category_name FROM transactions t
+               JOIN categories c ON t.category_id = c.id
+               WHERE t.id = %s AND t.user_id = %s""",
+            (t_id, uid),
+        ).fetchone()
+    if not row:
+        return jsonify({"error": "Transaction not found"}), 404
+    return jsonify(dict(row))
+
+
 @bp.route("/api/transactions", methods=["POST"])
 def create_transaction():
     uid = current_user_id()

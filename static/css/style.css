@@ -6219,6 +6219,8 @@ input[type=range].pl-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0
 .tx-receipt-slot { margin-top: 16px; }
 .tx-receipt-head {
     display: flex; align-items: center; justify-content: space-between;
-    margin-bottom: 8px;
+    margin-bottom: 8px; gap: 8px;
 }
+.tx-receipt-actions { display: flex; gap: 8px; align-items: center; }
+.modal .row-clickable:hover { background: var(--hover-overlay); }
 .mt-2 { margin-top: 8px; }

@@ -90,6 +90,15 @@ def test_upload_text_auto_links(client):
     assert len(data["items"]) >= 4
 
 
+def test_get_one_transaction(client):
+    groceries = cat_id(client, "Groceries")
+    tx = add_tx(client, "2026-03-01", "Solo Shop", groceries, 4.50)
+    res = client.get(f"/api/transactions/{tx['id']}")
+    assert res.status_code == 200
+    assert res.get_json()["store"] == "Solo Shop"
+    assert client.get("/api/transactions/999999").status_code == 404
+
+
 def test_manual_link_unlink_and_transaction_view(client):
     groceries = cat_id(client, "Groceries")
     tx = add_tx(client, "2026-02-15", "S-MARKET", groceries, 11.02)

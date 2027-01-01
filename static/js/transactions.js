@@ -507,9 +507,14 @@ async function loadTxReceipt(tid) {
     try {
         const data = await api(`/api/transactions/${tid}/receipt`);
         const r = data.receipt;
+        slot.hidden = false;
         if (!r) {
-            slot.hidden = true;
-            slot.innerHTML = "";
+            slot.innerHTML = `
+                <div class="tx-receipt-head">
+                    <div class="form-label">Receipt</div>
+                    <button type="button" class="import-link-btn" onclick="pickReceiptForTransaction(${tid})">Link a receipt…</button>
+                </div>
+                <p class="hint" style="margin:0">No receipt linked. Match one by amount and date, or pick manually.</p>`;
             return;
         }
         const items = (r.items || []).map(it => `
@@ -518,16 +523,67 @@ async function loadTxReceipt(tid) {
                 <div class="receipt-item-qty">${it.quantity != null ? String(it.quantity).replace(".", ",") : ""}</div>
                 <div class="receipt-item-price money">${fmt2(it.total_price)}</div>
             </div>`).join("");
-        slot.hidden = false;
         slot.innerHTML = `
             <div class="tx-receipt-head">
                 <div class="form-label">Receipt · ${escapeHtml(r.merchant || "Items")}</div>
-                <button type="button" class="import-link-btn" onclick="openReceiptDetail(${r.id})">Open</button>
+                <div class="tx-receipt-actions">
+                    <button type="button" class="import-link-btn" onclick="openReceiptDetail(${r.id})">Open</button>
+                    <button type="button" class="import-link-btn" onclick="unlinkReceiptFromTransaction(${r.id}, ${tid})">Unlink</button>
+                </div>
             </div>
             <div class="receipt-items">${items || `<p class="hint">No line items.</p>`}</div>`;
     } catch (_) {
         slot.hidden = true;
     }
+}
+
+async function pickReceiptForTransaction(tid) {
+    const receipts = await api("/api/receipts");
+    const open = (receipts || []).filter(r => !r.transaction_id);
+    const rows = open.map(r => `
+        <button type="button" class="receipt-candidate" onclick="linkReceiptToTransaction(${r.id}, ${tid})">
+            <span>${escapeHtml(r.merchant || "Receipt")}</span>
+            <span>${r.receipt_date ? isoToFi(r.receipt_date) : "—"}</span>
+            <span class="money">${r.total != null ? fmt2(r.total) : "—"}</span>
+        </button>`).join("");
+    const html = `<div class="modal-overlay" onclick="if(event.target===this)this.remove()">
+        <div class="modal modal-receipt">
+            <div class="modal-title">Link a receipt</div>
+            <p class="hint">Unlinked receipts only.</p>
+            <div class="receipt-match">${rows || `<p class="hint">No unlinked receipts.</p>`}</div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" onclick="this.closest('.modal-overlay').remove()">Cancel</button>
+            </div>
+        </div>
+    </div>`;
+    document.body.insertAdjacentHTML("beforeend", html);
+}
+
+async function linkReceiptToTransaction(rid, tid) {
+    await api(`/api/receipts/${rid}/link`, {
+        method: "POST",
+        body: { transaction_id: tid },
+    });
+    closeTopOverlay();
+    if (typeof loadReceipts === "function"
+        && document.getElementById("page-receipts")?.classList.contains("active")) {
+        await loadReceipts();
+    }
+    await loadTxReceipt(tid);
+    toast("Linked");
+}
+
+async function unlinkReceiptFromTransaction(rid, tid) {
+    await api(`/api/receipts/${rid}/link`, {
+        method: "POST",
+        body: { transaction_id: null },
+    });
+    await loadTxReceipt(tid);
+    if (typeof loadReceipts === "function"
+        && document.getElementById("page-receipts")?.classList.contains("active")) {
+        await loadReceipts();
+    }
+    toast("Unlinked");
 }
 
 // Redraw the two controls that share one decision.
@@ -564,9 +620,9 @@ function openTxModalCatPicker(btn) {
 }
 
 async function openEditTransaction(id) {
-    const data = await api(`/api/transactions?page=1&per_page=1000`);
-    const t = data.items.find(x => x.id === id);
-    if (t) openTransactionModal(t);
+    // Same detail modal from the Transactions list, search, and every drilldown.
+    const t = await api(`/api/transactions/${id}`);
+    openTransactionModal(t);
 }
 
 async function saveTransaction(id) {

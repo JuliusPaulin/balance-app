@@ -211,7 +211,7 @@ function openTrendsDrilldownModal(title, rows, serverTotal = null, serverCount =
     const total     = serverTotal ?? rows.reduce((s, r) => s + r.amount, 0);
     const count     = serverCount ?? rows.length;
     const tableRows = rows.map(r => `
-        <tr>
+        <tr class="row-clickable" style="cursor:pointer" title="Open transaction" onclick="openEditTransaction(${r.id})">
             <td style="font-size:13px;white-space:nowrap">${fmtDate(r.date)}</td>
             <td style="font-size:13px">${escapeHtml(r.store || "—")}</td>
             <td style="font-size:13px"><span class="category-tag">${categoryIcon({ id: r.category_id, name: r.category_name })}${escapeHtml(r.category_name || "")}</span></td>
@@ -647,7 +647,7 @@ function applyTrendsTopTxSort() {
         tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;padding:24px;color:var(--text-tertiary)">No transactions</td></tr>`;
         return;
     }
-    tbody.innerHTML = sorted.map((t, i) => `<tr>
+    tbody.innerHTML = sorted.map((t, i) => `<tr class="row-clickable" style="cursor:pointer" title="Open transaction" onclick="openEditTransaction(${t.id})">
         <td style="color:var(--text-tertiary);font-weight:600">${i + 1}</td>
         <td>${fmtDate(t.date)}</td>
         <td>${escapeHtml(t.store || "—")}</td>
