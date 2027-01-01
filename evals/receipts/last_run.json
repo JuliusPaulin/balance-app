@@ -1,0 +1,128 @@
+{
+  "summary": {
+    "cases": 4,
+    "ocr_available": false,
+    "ocr_mean_similarity": null,
+    "merchant_accuracy": 1.0,
+    "date_accuracy": 1.0,
+    "total_accuracy": 1.0,
+    "item_precision": 1.0,
+    "item_recall": 1.0,
+    "item_f1": 1.0,
+    "item_price_accuracy": 1.0
+  },
+  "results": [
+    {
+      "id": "kmarket_pasta",
+      "ocr": {
+        "available": false,
+        "score": null,
+        "skipped": true
+      },
+      "parse": {
+        "merchant_ok": true,
+        "date_ok": true,
+        "total_ok": true,
+        "items": {
+          "expected": 5,
+          "got": 5,
+          "matched": 5,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "price_accuracy": 1.0,
+          "missing": [],
+          "extra": []
+        },
+        "parser": "heuristic",
+        "got_total": 11.88,
+        "got_date": "2026-03-01",
+        "got_merchant": "K-Market"
+      }
+    },
+    {
+      "id": "smarket_basics",
+      "ocr": {
+        "available": false,
+        "score": null,
+        "skipped": true
+      },
+      "parse": {
+        "merchant_ok": true,
+        "date_ok": true,
+        "total_ok": true,
+        "items": {
+          "expected": 4,
+          "got": 4,
+          "matched": 4,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "price_accuracy": 1.0,
+          "missing": [],
+          "extra": []
+        },
+        "parser": "heuristic",
+        "got_total": 11.02,
+        "got_date": "2026-02-15",
+        "got_merchant": "S-Market"
+      }
+    },
+    {
+      "id": "lidl_mixed",
+      "ocr": {
+        "available": false,
+        "score": null,
+        "skipped": true
+      },
+      "parse": {
+        "merchant_ok": true,
+        "date_ok": true,
+        "total_ok": true,
+        "items": {
+          "expected": 4,
+          "got": 4,
+          "matched": 4,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "price_accuracy": 1.0,
+          "missing": [],
+          "extra": []
+        },
+        "parser": "heuristic",
+        "got_total": 9.48,
+        "got_date": "2026-01-22",
+        "got_merchant": "Lidl"
+      }
+    },
+    {
+      "id": "prisma_qty",
+      "ocr": {
+        "available": false,
+        "score": null,
+        "skipped": true
+      },
+      "parse": {
+        "merchant_ok": true,
+        "date_ok": true,
+        "total_ok": true,
+        "items": {
+          "expected": 2,
+          "got": 2,
+          "matched": 2,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "price_accuracy": 1.0,
+          "missing": [],
+          "extra": []
+        },
+        "parser": "heuristic",
+        "got_total": 6.24,
+        "got_date": "2026-04-05",
+        "got_merchant": "Prisma"
+      }
+    }
+  ]
+}

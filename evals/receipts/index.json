@@ -1,0 +1,26 @@
+[
+  {
+    "id": "kmarket_pasta",
+    "text": "kmarket_pasta.txt",
+    "image": "kmarket_pasta.png",
+    "expected": "kmarket_pasta.expected.json"
+  },
+  {
+    "id": "smarket_basics",
+    "text": "smarket_basics.txt",
+    "image": "smarket_basics.png",
+    "expected": "smarket_basics.expected.json"
+  },
+  {
+    "id": "lidl_mixed",
+    "text": "lidl_mixed.txt",
+    "image": "lidl_mixed.png",
+    "expected": "lidl_mixed.expected.json"
+  },
+  {
+    "id": "prisma_qty",
+    "text": "prisma_qty.txt",
+    "image": "prisma_qty.png",
+    "expected": "prisma_qty.expected.json"
+  }
+]

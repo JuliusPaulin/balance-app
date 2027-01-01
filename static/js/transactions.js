@@ -456,8 +456,8 @@ function openTransactionModal(t = null) {
     };
 
     const html = `<div class="modal-overlay" onclick="if(event.target===this)this.remove()">
-        <div class="modal">
-            <div class="modal-title">${isEdit ? "Edit" : "Add"} Transaction</div>
+        <div class="modal modal-tx">
+            <div class="modal-title">${isEdit ? "Transaction" : "Add Transaction"}</div>
             <div class="form-row">
                 <div class="form-group">
                     <label class="form-label">Date</label>
@@ -488,7 +488,9 @@ function openTransactionModal(t = null) {
                            placeholder="0,00" title="Amount — comma or dot, e.g. 12,50">
                 </div>
             </div>
+            <div id="modal-t-receipt" class="tx-receipt-slot" hidden></div>
             <div class="modal-actions">
+                ${isEdit ? `<button class="btn btn-secondary" style="color:var(--red)" onclick="deleteTransaction(${t.id})">Delete</button><div style="flex:1"></div>` : ""}
                 <button class="btn btn-secondary" onclick="this.closest('.modal-overlay').remove()">Cancel</button>
                 <button class="btn btn-primary" onclick="saveTransaction(${t ? t.id : "null"})">${isEdit ? "Save" : "Add"}</button>
             </div>
@@ -496,6 +498,36 @@ function openTransactionModal(t = null) {
     </div>`;
     document.body.insertAdjacentHTML("beforeend", html);
     renderTxModalCat();
+    if (isEdit && t?.id) loadTxReceipt(t.id);
+}
+
+async function loadTxReceipt(tid) {
+    const slot = document.getElementById("modal-t-receipt");
+    if (!slot) return;
+    try {
+        const data = await api(`/api/transactions/${tid}/receipt`);
+        const r = data.receipt;
+        if (!r) {
+            slot.hidden = true;
+            slot.innerHTML = "";
+            return;
+        }
+        const items = (r.items || []).map(it => `
+            <div class="receipt-item-row">
+                <div class="receipt-item-name">${escapeHtml(it.name)}</div>
+                <div class="receipt-item-qty">${it.quantity != null ? String(it.quantity).replace(".", ",") : ""}</div>
+                <div class="receipt-item-price money">${fmt2(it.total_price)}</div>
+            </div>`).join("");
+        slot.hidden = false;
+        slot.innerHTML = `
+            <div class="tx-receipt-head">
+                <div class="form-label">Receipt · ${escapeHtml(r.merchant || "Items")}</div>
+                <button type="button" class="import-link-btn" onclick="openReceiptDetail(${r.id})">Open</button>
+            </div>
+            <div class="receipt-items">${items || `<p class="hint">No line items.</p>`}</div>`;
+    } catch (_) {
+        slot.hidden = true;
+    }
 }
 
 // Redraw the two controls that share one decision.

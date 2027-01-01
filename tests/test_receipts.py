@@ -1,0 +1,217 @@
+"""Receipts: parse, match, upload API, AI line-item search."""
+
+import io
+import json
+from pathlib import Path
+
+import config
+from services import receipt_match, receipt_parse
+from tests.helpers import add_tx, cat_id
+
+FIXTURES = Path(__file__).resolve().parents[1] / "evals" / "receipts"
+
+
+def test_parse_finnish_fixtures():
+    index = json.loads((FIXTURES / "index.json").read_text(encoding="utf-8"))
+    for entry in index:
+        text = (FIXTURES / entry["text"]).read_text(encoding="utf-8")
+        expected = json.loads(
+            (FIXTURES / entry["expected"]).read_text(encoding="utf-8")
+        )
+        got = receipt_parse.parse_receipt_heuristic(text)
+        assert got["merchant"] == expected["merchant"]
+        assert got["receipt_date"] == expected["receipt_date"]
+        assert abs(got["total"] - expected["total"]) <= 0.02
+        got_map = {i["name"].lower(): i["total_price"] for i in got["items"]}
+        for item in expected["items"]:
+            assert item["name"].lower() in got_map
+            assert abs(got_map[item["name"].lower()] - item["total_price"]) <= 0.02
+
+
+def test_parse_receipt_csv():
+    csv_text = (
+        "name,quantity,unit_price,total_price,date,merchant,receipt_total\n"
+        "Barilla Spaghetti,1,1.89,1.89,2026-03-01,K-Market,3.78\n"
+        "Rummo Penne,1,1.89,1.89,2026-03-01,K-Market,3.78\n"
+    )
+    got = receipt_parse.parse_receipt_csv(csv_text)
+    assert got["merchant"] == "K-Market"
+    assert got["receipt_date"] == "2026-03-01"
+    assert abs(got["total"] - 3.78) <= 0.02
+    assert len(got["items"]) == 2
+
+
+def test_match_auto_unique(client):
+    groceries = cat_id(client, "Groceries")
+    add_tx(client, "2026-03-01", "K MARKET 1824 HELSINKI", groceries, 11.88)
+    add_tx(client, "2026-03-02", "Other shop", groceries, 5.00)
+    from data.schema import db_conn
+    with db_conn() as conn:
+        result = receipt_match.match_receipt(
+            conn, config.LOCAL_USER_ID, "2026-03-01", 11.88
+        )
+    assert result["match_status"] == "auto"
+    assert result["transaction_id"] is not None
+    assert len(result["candidates"]) == 1
+
+
+def test_match_ambiguous_and_none(client):
+    groceries = cat_id(client, "Groceries")
+    add_tx(client, "2026-03-01", "Shop A", groceries, 10.00)
+    add_tx(client, "2026-03-02", "Shop B", groceries, 10.00)
+    from data.schema import db_conn
+    with db_conn() as conn:
+        amb = receipt_match.match_receipt(
+            conn, config.LOCAL_USER_ID, "2026-03-01", 10.00
+        )
+        none = receipt_match.match_receipt(
+            conn, config.LOCAL_USER_ID, "2026-03-01", 99.99
+        )
+    assert amb["match_status"] == "ambiguous"
+    assert amb["transaction_id"] is None
+    assert len(amb["candidates"]) == 2
+    assert none["match_status"] == "unmatched"
+    assert none["candidates"] == []
+
+
+def test_upload_text_auto_links(client):
+    groceries = cat_id(client, "Groceries")
+    tx = add_tx(client, "2026-03-01", "K MARKET HELSINKI", groceries, 11.88)
+    text = (FIXTURES / "kmarket_pasta.txt").read_text(encoding="utf-8")
+    res = client.post("/api/receipts/upload", json={
+        "text": text, "filename": "kmarket_pasta.txt", "prefer_ai": False,
+    })
+    assert res.status_code == 201, res.get_json()
+    data = res.get_json()
+    assert data["merchant"] == "K-Market"
+    assert abs(data["total"] - 11.88) < 0.02
+    assert data["match_status"] == "auto"
+    assert data["transaction_id"] == tx["id"]
+    assert len(data["items"]) >= 4
+
+
+def test_manual_link_unlink_and_transaction_view(client):
+    groceries = cat_id(client, "Groceries")
+    tx = add_tx(client, "2026-02-15", "S-MARKET", groceries, 11.02)
+    text = (FIXTURES / "smarket_basics.txt").read_text(encoding="utf-8")
+    # Use a date window miss on purpose: change expected by posting then unlinking
+    created = client.post("/api/receipts/upload", json={"text": text}).get_json()
+    rid = created["id"]
+
+    # Clear any auto link, then manual link.
+    res = client.post(f"/api/receipts/{rid}/link", json={"transaction_id": None})
+    assert res.status_code == 200
+    assert res.get_json()["match_status"] == "unmatched"
+
+    res = client.post(f"/api/receipts/{rid}/link", json={"transaction_id": tx["id"]})
+    assert res.status_code == 200
+    body = res.get_json()
+    assert body["match_status"] == "manual"
+    assert body["transaction_id"] == tx["id"]
+
+    view = client.get(f"/api/transactions/{tx['id']}/receipt")
+    assert view.status_code == 200
+    receipt = view.get_json()["receipt"]
+    assert receipt is not None
+    assert receipt["id"] == rid
+    assert any("Leipä" in i["name"] or "Leipa" in i["name"]
+               or "Vaasan" in i["name"] for i in receipt["items"])
+
+
+def test_upload_csv_file(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "RECEIPTS_DIR", str(tmp_path / "receipts"))
+    csv_bytes = (
+        b"name,quantity,unit_price,total_price,date,merchant,receipt_total\n"
+        b"Barilla Spaghetti,1,1.89,1.89,2026-03-01,K-Market,1.89\n"
+    )
+    res = client.post(
+        "/api/receipts/upload",
+        data={"file": (io.BytesIO(csv_bytes), "items.csv")},
+        content_type="multipart/form-data",
+    )
+    assert res.status_code == 201, res.get_json()
+    data = res.get_json()
+    assert data["source_type"] == "csv"
+    assert data["items"][0]["name"] == "Barilla Spaghetti"
+
+
+def test_search_receipt_items_and_ai_tool(client, monkeypatch):
+    text = (FIXTURES / "kmarket_pasta.txt").read_text(encoding="utf-8")
+    client.post("/api/receipts/upload", json={"text": text})
+    # Second receipt with more pasta
+    client.post("/api/receipts/upload", json={
+        "text": (FIXTURES / "lidl_mixed.txt").read_text(encoding="utf-8")
+    })
+
+    res = client.get("/api/receipts/items?q=pasta|spaghetti|penne|barilla|rummo")
+    assert res.status_code == 200
+    data = res.get_json()
+    assert data["count"] >= 3
+    assert data["total"] > 0
+    assert data["total_eur"]
+
+    from ai.tools import expand_item_query, search_receipt_items
+    assert "spaghetti" in expand_item_query("pasta")
+    assert "barilla" in expand_item_query("pasta")
+
+    # Tool goes through the same Flask routes in-process.
+    result = search_receipt_items(q="pasta", period="all_time")
+    assert result["count"] >= 3
+    assert result["total_eur"]
+    names = " ".join(i["name"].lower() for i in result["items"])
+    assert "barilla" in names or "spaghetti" in names
+    assert "rummo" in names or "penne" in names or "pirkka" in names
+
+
+def test_schema_has_receipt_tables():
+    from data import db
+    with db.db_conn() as conn:
+        tables = {
+            r["name"] for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        }
+    assert "receipts" in tables
+    assert "receipt_items" in tables
+
+
+def test_init_db_keeps_receipts_additive(tmp_path):
+    """Creating receipts tables does not rewrite existing transactions."""
+    from data import db
+    from data.schema import init_db, seed_local_user
+
+    original = config.SQLITE_PATH
+    path = str(tmp_path / "older.db")
+    db.reset_pool(path)
+    try:
+        init_db()
+        seed_local_user()
+        with db.db_conn() as conn:
+            conn.execute("DROP TABLE receipt_items")
+            conn.execute("DROP TABLE receipts")
+            groceries = conn.execute(
+                "SELECT id FROM categories WHERE name='Groceries' AND type='expense'"
+            ).fetchone()["id"]
+            conn.execute(
+                "INSERT INTO transactions (user_id, date, store, category_id, amount, type) "
+                "VALUES (%s, '2026-01-01', 'Keep me', %s, 4.2, 'expense')",
+                (config.LOCAL_USER_ID, groceries),
+            )
+        before = None
+        with db.db_conn() as conn:
+            before = conn.execute(
+                "SELECT store, amount FROM transactions"
+            ).fetchone()
+        init_db()
+        with db.db_conn() as conn:
+            after = conn.execute(
+                "SELECT store, amount FROM transactions"
+            ).fetchone()
+            receipts = conn.execute(
+                "SELECT name FROM sqlite_master WHERE name='receipts'"
+            ).fetchone()
+        assert after["store"] == before["store"]
+        assert after["amount"] == before["amount"]
+        assert receipts is not None
+    finally:
+        db.reset_pool(original)

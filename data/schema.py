@@ -315,6 +315,44 @@ CREATE TABLE IF NOT EXISTS mcp_audit (
 CREATE INDEX IF NOT EXISTS idx_portfolio_flows_user_date ON portfolio_flows(user_id, date);
 CREATE INDEX IF NOT EXISTS idx_portfolio_flows_account ON portfolio_flows(account_id);
 CREATE INDEX IF NOT EXISTS idx_mcp_audit_user_created ON mcp_audit(user_id, created_at);
+
+-- Receipts: OCR'd paper/PDF/CSV imports with line items, optionally linked to
+-- a bank transaction by amount+date. Additive — older builds ignore these
+-- tables, and init_db creates them on the next launch.
+CREATE TABLE IF NOT EXISTS receipts (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    merchant        TEXT,
+    receipt_date    TEXT,
+    total           REAL,
+    currency        TEXT NOT NULL DEFAULT 'EUR',
+    ocr_text        TEXT,
+    source_filename TEXT,
+    source_path     TEXT,
+    source_type     TEXT NOT NULL DEFAULT 'image'
+                    CHECK (source_type IN ('image','pdf','csv','text')),
+    transaction_id  INTEGER REFERENCES transactions(id) ON DELETE SET NULL,
+    match_status    TEXT NOT NULL DEFAULT 'unmatched'
+                    CHECK (match_status IN ('unmatched','auto','manual','ambiguous')),
+    created_at      TEXT NOT NULL DEFAULT {_NOW_SQLITE},
+    updated_at      TEXT NOT NULL DEFAULT {_NOW_SQLITE}
+);
+
+CREATE TABLE IF NOT EXISTS receipt_items (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    receipt_id  INTEGER NOT NULL REFERENCES receipts(id) ON DELETE CASCADE,
+    name        TEXT NOT NULL,
+    quantity    REAL,
+    unit_price  REAL,
+    total_price REAL NOT NULL,
+    sort_order  INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_receipts_user ON receipts(user_id);
+CREATE INDEX IF NOT EXISTS idx_receipts_user_date ON receipts(user_id, receipt_date);
+CREATE INDEX IF NOT EXISTS idx_receipts_transaction ON receipts(transaction_id);
+CREATE INDEX IF NOT EXISTS idx_receipt_items_receipt ON receipt_items(receipt_id);
+CREATE INDEX IF NOT EXISTS idx_receipt_items_name ON receipt_items(name);
 """
 
 

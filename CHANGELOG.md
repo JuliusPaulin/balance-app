@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+Receipts: a new sidebar page to add one grocery receipt at a time (photo, PDF or CSV). On macOS, Apple Vision OCR stays on-device; Balance AI (or a Finnish grocery heuristic when the model is off) turns the text into line items. Receipts match bank charges by amount and date (±3 days), auto-link when exactly one fits, and can be linked or unlinked by hand. Opening a transaction shows its receipt lines. Balance AI can answer product questions like "how much on pasta?" via `search_receipt_items`. Synthetic Finnish fixtures and `scripts/eval_receipts.py` score parse accuracy.
+
 ## 1.26.0
 
 One keystroke hides every euro amount for screen-sharing. Press ⇧⌘P (or Ctrl+Shift+P) from anywhere, or use the Privacy control in the sidebar footer beside Dark mode. Amounts blur across the app — charts included — while dates, categories, percentages and navigation stay readable. The choice persists and is applied before the first paint, so a reload never flashes the figures.

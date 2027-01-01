@@ -111,6 +111,21 @@ AI_MEMORY_PATH = (
 ``AI_MEMORY_PATH`` (tests and development); default is ``ai_memory.md`` next to
 the SQLite database."""
 
+
+def _default_receipts_dir():
+    """Receipt image/PDF copies live beside the database, not in the bundle."""
+    return os.path.join(os.path.dirname(SQLITE_PATH), "receipts")
+
+
+RECEIPTS_DIR = (
+    os.environ.get("RECEIPTS_DIR", "").strip() or _default_receipts_dir()
+)
+"""Directory that holds uploaded receipt files. Override with RECEIPTS_DIR."""
+
+RECEIPT_MATCH_DAY_WINDOW = int(os.environ.get("RECEIPT_MATCH_DAY_WINDOW", "3"))
+"""How many days either side of the receipt date a bank row may sit and still
+count as a candidate match. Amount must still agree exactly (to the cent)."""
+
 FLASK_SECRET_KEY = os.environ.get("FLASK_SECRET_KEY", "dev-insecure-secret-change-me")
 """Flask session-signing key. Only signs a local cookie on 127.0.0.1."""
 

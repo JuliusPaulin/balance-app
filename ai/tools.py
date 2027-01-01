@@ -1140,6 +1140,89 @@ def propose_plan_changes(set=None, change_by=None):
 _MEMORY_NOTE_MAX = 500
 
 
+# Food-group expansions for receipt line-item search. The model reasons over
+# names, but a 4B model asked for "pasta" will often search only that exact
+# word and miss Barilla / spaghetti on the receipt. Expanding a small set of
+# common grocery groups here keeps the query grounded without inventing
+# categories — the tool still returns raw item names for the model to read.
+_ITEM_SYNONYMS = {
+    "pasta": [
+        "pasta", "spaghetti", "penne", "fusilli", "macaroni", "makaroni",
+        "tagliatelle", "fettuccine", "linguine", "farfalle", "rigatoni",
+        "barilla", "rummo", "panzani", "buitoni", "nuudeli", "noodles",
+    ],
+    "maito": ["maito", "milk", "piimä", "piima", "kerma", "cream", "valio"],
+    "kahvi": ["kahvi", "coffee", "espress", "nescafe", "paulig", "juhla"],
+    "leipä": ["leipä", "leipa", "bread", "toast", "sämpylä", "sampyla", "ciabatta"],
+    "juusto": ["juusto", "cheese", "cheddar", "gouda", "mozzarella", "feta"],
+    "kananmuna": ["kananmuna", "muna", "egg", "eggs", "munat"],
+    "voi": ["voi", "butter", "margariini", "margarine"],
+    "riisi": ["riisi", "rice", "risotto", "basmati", "jasmin"],
+    "jauheliha": ["jauheliha", "mince", "ground beef", "nauta", "broiler"],
+}
+
+
+def expand_item_query(q: str) -> str:
+    """Turn a food word into an OR-list the items endpoint understands."""
+    if not q:
+        return q
+    key = q.strip().lower()
+    # Exact group name, or a member of a group.
+    for group, words in _ITEM_SYNONYMS.items():
+        if key == group or key in words:
+            return "|".join(words)
+    return q.strip()
+
+
+def search_receipt_items(q=None, period=None, month=None,
+                         date_from=None, date_to=None, limit=50):
+    """Line items from uploaded receipts matching a food/product query.
+
+    Use for 'how much have I spent on pasta', 'Barilla last month', anything
+    about individual products on a receipt rather than a spending category.
+    The total is precomputed — quote total_eur, do not add the rows yourself.
+    """
+    if not (q or "").strip():
+        return {"error": "Pass q — the product or food word to look for."}
+
+    if period is None and month is None and date_from is None and date_to is None:
+        period = "all_time"
+    window = resolve_period(period, month, date_from, date_to)
+
+    params = {
+        "q": expand_item_query(q),
+        "limit": min(int(limit or 50), MAX_ROWS),
+    }
+    if window["months"]:
+        params["months"] = ",".join(window["months"])
+    if window["date_from"]:
+        params["date_from"] = window["date_from"]
+    if window["date_to"]:
+        params["date_to"] = window["date_to"]
+
+    data = _call_api("/api/receipts/items", params)
+    items = data.get("items") or []
+    return {
+        "period": window["label"],
+        "q": q,
+        "terms": data.get("terms") or [],
+        "count": data.get("count", len(items)),
+        "total": data.get("total", 0),
+        "total_eur": data.get("total_eur") or _eur(data.get("total") or 0),
+        "items": [
+            {
+                "name": it.get("name"),
+                "quantity": it.get("quantity"),
+                "total_price": it.get("total_price"),
+                "total_price_eur": it.get("total_price_eur") or _eur(it.get("total_price")),
+                "merchant": it.get("merchant"),
+                "receipt_date": it.get("receipt_date"),
+            }
+            for it in items[: min(int(limit or 50), MAX_ROWS)]
+        ],
+    }
+
+
 def propose_memory_note(note=None):
     """Draft a standing note for the user to Save. Never writes to disk.
 
@@ -1355,6 +1438,31 @@ TOOL_SCHEMAS = [
             "required": ["note"],
         },
     },
+    {
+        "name": "search_receipt_items",
+        "description": "Individual products from uploaded receipts (line items), "
+                       "with a precomputed total. Use for 'how much have I spent "
+                       "on pasta', 'Barilla', milk, coffee — anything about a "
+                       "product name rather than a spending category. Pass the "
+                       "food word in q; the tool expands common groups "
+                       "(pasta → spaghetti, penne, Barilla, Rummo…). "
+                       "Categories like Groceries are category_breakdown; this "
+                       "tool is for the receipt lines themselves.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "q": {"type": "string",
+                      "description": "Product or food word, e.g. 'pasta', 'maito', "
+                                     "'Barilla'."},
+                "period": _PERIOD_SCHEMA,
+                "month": _MONTH_SCHEMA,
+                "date_from": {"type": "string"},
+                "date_to": {"type": "string"},
+                "limit": {"type": "integer"},
+            },
+            "required": ["q"],
+        },
+    },
 ]
 
 TOOLS = {
@@ -1369,6 +1477,7 @@ TOOLS = {
     "plan_what_if": plan_what_if,
     "propose_plan_changes": propose_plan_changes,
     "propose_memory_note": propose_memory_note,
+    "search_receipt_items": search_receipt_items,
 }
 
 
