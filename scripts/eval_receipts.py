@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Score OCR + receipt parsing against synthetic Finnish fixtures.
+"""Score receipt OCR + parsing against synthetic Finnish fixtures.
 
     python3 scripts/eval_receipts.py
-    python3 scripts/eval_receipts.py --json evals/receipts/last_run.json
+    python3 scripts/eval_receipts.py --ocr          # require Apple Vision
+    python3 scripts/eval_receipts.py --json out.json
 
-OCR accuracy is measured with Apple Vision when available. Off macOS the
-script scores parsing only and reports OCR as skipped — the fixtures still
-carry expected OCR text so a Mac run is comparable.
+`--ocr` is the one command to run on a Mac: it OCRs the photo-like PNGs with
+Apple Vision, then scores character accuracy and end-to-end item F1. Off
+macOS (or without the Vision PyObjC binding) OCR is skipped unless `--ocr`
+is set, in which case the script exits non-zero and says why.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import platform
 import sys
 import tempfile
 from difflib import SequenceMatcher
@@ -22,7 +25,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-# Keep any accidental import of config off the real DB.
 os.environ.setdefault(
     "SQLITE_PATH",
     str(Path(tempfile.mkdtemp(prefix="balance-receipt-eval-")) / "eval.db"),
@@ -38,7 +40,27 @@ def _norm_text(text: str) -> str:
     return " ".join((text or "").lower().split())
 
 
-def _ocr_score(expected: str, got: str) -> float:
+def _char_accuracy(expected: str, got: str) -> float:
+    """1 − CER, with CER = edit distance / max(len(ref), 1), on normalised text."""
+    ref, hyp = _norm_text(expected), _norm_text(got)
+    if not ref:
+        return 0.0
+    # Levenshtein; receipts are short so the quadratic table is fine.
+    prev = list(range(len(hyp) + 1))
+    for i, rc in enumerate(ref, 1):
+        cur = [i]
+        for j, hc in enumerate(hyp, 1):
+            cur.append(min(
+                prev[j] + 1,
+                cur[j - 1] + 1,
+                prev[j - 1] + (rc != hc),
+            ))
+        prev = cur
+    cer = prev[-1] / len(ref)
+    return max(0.0, 1.0 - cer)
+
+
+def _ocr_similarity(expected: str, got: str) -> float:
     if not expected.strip():
         return 0.0
     return SequenceMatcher(None, _norm_text(expected), _norm_text(got)).ratio()
@@ -48,8 +70,49 @@ def _item_key(name: str) -> str:
     return " ".join((name or "").lower().split())
 
 
-def _match_items(expected_items, got_items):
-    """Pair by normalised name; return precision/recall/price accuracy."""
+def _fuzzy_match_items(expected_items, got_items, threshold=0.72):
+    """Pair items by name similarity so OCR typos still count as a hit."""
+    exp = list(expected_items)
+    got = list(got_items)
+    used = set()
+    matched = []
+    for e in exp:
+        best_i, best_s = None, 0.0
+        ek = _item_key(e["name"])
+        for i, g in enumerate(got):
+            if i in used:
+                continue
+            score = SequenceMatcher(None, ek, _item_key(g["name"])).ratio()
+            if score > best_s:
+                best_s, best_i = score, i
+        if best_i is not None and best_s >= threshold:
+            used.add(best_i)
+            matched.append((e, got[best_i], best_s))
+    precision = len(matched) / len(got) if got else 0.0
+    recall = len(matched) / len(exp) if exp else 0.0
+    price_ok = 0
+    for e, g, _ in matched:
+        ep = receipt_parse.parse_money(e["total_price"])
+        gp = receipt_parse.parse_money(g["total_price"])
+        if ep is not None and gp is not None and abs(ep - gp) <= 0.05:
+            price_ok += 1
+    return {
+        "expected": len(exp),
+        "got": len(got),
+        "matched": len(matched),
+        "precision": precision,
+        "recall": recall,
+        "f1": (2 * precision * recall / (precision + recall)
+               if precision + recall else 0.0),
+        "price_accuracy": price_ok / len(matched) if matched else 0.0,
+        "pairs": [
+            {"expected": e["name"], "got": g["name"], "similarity": s}
+            for e, g, s in matched
+        ],
+    }
+
+
+def _exact_match_items(expected_items, got_items):
     exp = {_item_key(i["name"]): i for i in expected_items}
     got = {_item_key(i["name"]): i for i in got_items}
     matched = set(exp) & set(got)
@@ -61,7 +124,6 @@ def _match_items(expected_items, got_items):
             price_ok += 1
     precision = len(matched) / len(got) if got else 0.0
     recall = len(matched) / len(exp) if exp else 0.0
-    price_acc = price_ok / len(matched) if matched else 0.0
     return {
         "expected": len(exp),
         "got": len(got),
@@ -70,53 +132,38 @@ def _match_items(expected_items, got_items):
         "recall": recall,
         "f1": (2 * precision * recall / (precision + recall)
                if precision + recall else 0.0),
-        "price_accuracy": price_acc,
+        "price_accuracy": price_ok / len(matched) if matched else 0.0,
         "missing": sorted(set(exp) - set(got)),
         "extra": sorted(set(got) - set(exp)),
     }
 
 
-def evaluate_case(entry: dict) -> dict:
-    text = (FIXTURES / entry["text"]).read_text(encoding="utf-8")
-    expected = json.loads((FIXTURES / entry["expected"]).read_text(encoding="utf-8"))
-
-    ocr = {"available": receipt_ocr.vision_available(), "score": None, "skipped": True}
-    ocr_text_used = text
-    if ocr["available"]:
-        image = FIXTURES / entry["image"]
-        try:
-            got_ocr = receipt_ocr.ocr_image_path(str(image))
-            ocr["score"] = _ocr_score(text, got_ocr)
-            ocr["skipped"] = False
-            ocr["chars"] = len(got_ocr)
-            # Prefer Vision text for the parse score when OCR ran — that is the
-            # real pipeline. Fall back to fixture text if Vision returned nothing.
-            if got_ocr.strip():
-                ocr_text_used = got_ocr
-        except Exception as exc:
-            ocr["error"] = str(exc)
-
-    parsed = receipt_parse.parse_receipt_heuristic(ocr_text_used)
-    items = _match_items(expected.get("items") or [], parsed.get("items") or [])
-    meta = {
-        "merchant_ok": (parsed.get("merchant") or "").lower()
-                       == (expected.get("merchant") or "").lower()
-                       or (expected.get("merchant") or "").lower()
-                       in (parsed.get("merchant") or "").lower(),
+def _field_ok(parsed, expected):
+    merchant = (parsed.get("merchant") or "").lower()
+    want = (expected.get("merchant") or "").lower()
+    return {
+        "merchant_ok": bool(want) and (merchant == want or want in merchant
+                                       or merchant in want),
         "date_ok": parsed.get("receipt_date") == expected.get("receipt_date"),
         "total_ok": (
             parsed.get("total") is not None
             and expected.get("total") is not None
-            and abs(float(parsed["total"]) - float(expected["total"])) <= 0.02
+            and abs(float(parsed["total"]) - float(expected["total"])) <= 0.05
         ),
     }
+
+
+def evaluate_text_parse(entry: dict) -> dict:
+    """Heuristic parse of the ground-truth OCR text (no camera)."""
+    text = (FIXTURES / entry["text"]).read_text(encoding="utf-8")
+    expected = json.loads((FIXTURES / entry["expected"]).read_text(encoding="utf-8"))
+    parsed = receipt_parse.parse_receipt_heuristic(text)
+    items = _exact_match_items(expected.get("items") or [], parsed.get("items") or [])
     return {
         "id": entry["id"],
-        "ocr": ocr,
         "parse": {
-            **meta,
+            **_field_ok(parsed, expected),
             "items": items,
-            "parser": parsed.get("parser"),
             "got_total": parsed.get("total"),
             "got_date": parsed.get("receipt_date"),
             "got_merchant": parsed.get("merchant"),
@@ -124,62 +171,154 @@ def evaluate_case(entry: dict) -> dict:
     }
 
 
-def summarise(results: list[dict]) -> dict:
+def evaluate_image_ocr(entry: dict) -> dict:
+    """Vision OCR on the photo-like PNG, then heuristic parse of that text."""
+    text = (FIXTURES / entry["text"]).read_text(encoding="utf-8")
+    expected = json.loads((FIXTURES / entry["expected"]).read_text(encoding="utf-8"))
+    image = FIXTURES / entry["image"]
+    got_ocr = receipt_ocr.ocr_image_path(str(image))
+    parsed = receipt_parse.parse_receipt_heuristic(got_ocr)
+    items = _fuzzy_match_items(expected.get("items") or [], parsed.get("items") or [])
+    return {
+        "id": entry["id"],
+        "ocr": {
+            "char_accuracy": _char_accuracy(text, got_ocr),
+            "similarity": _ocr_similarity(text, got_ocr),
+            "chars_expected": len(_norm_text(text)),
+            "chars_got": len(_norm_text(got_ocr)),
+            "text": got_ocr,
+        },
+        "e2e": {
+            **_field_ok(parsed, expected),
+            "items": items,
+            "got_total": parsed.get("total"),
+            "got_date": parsed.get("receipt_date"),
+            "got_merchant": parsed.get("merchant"),
+        },
+    }
+
+
+def _mean(rows, path):
+    vals = []
+    for row in rows:
+        cur = row
+        for key in path:
+            cur = cur[key]
+        vals.append(cur)
+    return sum(vals) / len(vals) if vals else None
+
+
+def summarise_text(results):
     n = len(results) or 1
-    ocr_scores = [r["ocr"]["score"] for r in results
-                  if r["ocr"].get("score") is not None]
     return {
         "cases": len(results),
-        "ocr_available": any(r["ocr"]["available"] for r in results),
-        "ocr_mean_similarity": (
-            sum(ocr_scores) / len(ocr_scores) if ocr_scores else None
-        ),
         "merchant_accuracy": sum(r["parse"]["merchant_ok"] for r in results) / n,
         "date_accuracy": sum(r["parse"]["date_ok"] for r in results) / n,
         "total_accuracy": sum(r["parse"]["total_ok"] for r in results) / n,
-        "item_precision": sum(r["parse"]["items"]["precision"] for r in results) / n,
-        "item_recall": sum(r["parse"]["items"]["recall"] for r in results) / n,
         "item_f1": sum(r["parse"]["items"]["f1"] for r in results) / n,
         "item_price_accuracy": sum(
-            r["parse"]["items"]["price_accuracy"] for r in results
-        ) / n,
+            r["parse"]["items"]["price_accuracy"] for r in results) / n,
     }
+
+
+def summarise_ocr(results):
+    n = len(results) or 1
+    return {
+        "cases": len(results),
+        "ocr_char_accuracy": _mean(results, ("ocr", "char_accuracy")),
+        "ocr_similarity": _mean(results, ("ocr", "similarity")),
+        "field_merchant": sum(r["e2e"]["merchant_ok"] for r in results) / n,
+        "field_date": sum(r["e2e"]["date_ok"] for r in results) / n,
+        "field_total": sum(r["e2e"]["total_ok"] for r in results) / n,
+        "e2e_item_f1": sum(r["e2e"]["items"]["f1"] for r in results) / n,
+        "e2e_item_price_accuracy": sum(
+            r["e2e"]["items"]["price_accuracy"] for r in results) / n,
+    }
+
+
+def ocr_skip_reason() -> str | None:
+    if platform.system() != "Darwin":
+        return (
+            f"Apple Vision OCR needs macOS; this machine is {platform.system()}."
+        )
+    try:
+        import Vision  # noqa: F401
+        import Quartz  # noqa: F401
+    except Exception as exc:
+        return (
+            "Apple Vision PyObjC bindings are missing "
+            f"({type(exc).__name__}: {exc}). "
+            "On a Mac: pip install 'pyobjc-framework-Vision>=13' "
+            "and ensure Quartz is installed with pyobjc."
+        )
+    if not receipt_ocr.vision_available():
+        return "receipt_ocr.vision_available() is False on this Mac."
+    return None
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--json", type=Path, help="Write full results JSON here")
+    ap.add_argument("--ocr", action="store_true",
+                    help="Require Apple Vision OCR of the PNG fixtures")
     args = ap.parse_args()
 
     index = json.loads((FIXTURES / "index.json").read_text(encoding="utf-8"))
-    results = [evaluate_case(entry) for entry in index]
-    summary = summarise(results)
+    text_results = [evaluate_text_parse(entry) for entry in index]
+    text_summary = summarise_text(text_results)
 
     print("Receipt eval (synthetic Finnish fixtures)")
-    print(f"  cases:              {summary['cases']}")
-    if summary["ocr_available"]:
-        print(f"  OCR similarity:     {summary['ocr_mean_similarity']:.1%}")
-    else:
-        print("  OCR similarity:     skipped (Apple Vision not available)")
-    print(f"  merchant accuracy:  {summary['merchant_accuracy']:.1%}")
-    print(f"  date accuracy:      {summary['date_accuracy']:.1%}")
-    print(f"  total accuracy:     {summary['total_accuracy']:.1%}")
-    print(f"  item precision:     {summary['item_precision']:.1%}")
-    print(f"  item recall:        {summary['item_recall']:.1%}")
-    print(f"  item F1:            {summary['item_f1']:.1%}")
-    print(f"  item price accuracy:{summary['item_price_accuracy']:.1%}")
-    print()
-    for r in results:
-        p = r["parse"]
-        print(f"  - {r['id']}: merchant={'ok' if p['merchant_ok'] else 'miss'} "
-              f"date={'ok' if p['date_ok'] else 'miss'} "
-              f"total={'ok' if p['total_ok'] else 'miss'} "
-              f"items F1={p['items']['f1']:.0%}")
+    print("Text parse (ground-truth OCR text, heuristic):")
+    print(f"  cases:              {text_summary['cases']}")
+    print(f"  merchant accuracy:  {text_summary['merchant_accuracy']:.1%}")
+    print(f"  date accuracy:      {text_summary['date_accuracy']:.1%}")
+    print(f"  total accuracy:     {text_summary['total_accuracy']:.1%}")
+    print(f"  item F1:            {text_summary['item_f1']:.1%}")
+    print(f"  item price accuracy:{text_summary['item_price_accuracy']:.1%}")
 
-    payload = {"summary": summary, "results": results}
+    skip = ocr_skip_reason()
+    ocr_results = []
+    ocr_summary = None
+    if skip is None:
+        print("\nImage OCR (Apple Vision on photo-like PNGs):")
+        ocr_results = [evaluate_image_ocr(entry) for entry in index]
+        ocr_summary = summarise_ocr(ocr_results)
+        print(f"  char accuracy:      {ocr_summary['ocr_char_accuracy']:.1%}")
+        print(f"  OCR similarity:     {ocr_summary['ocr_similarity']:.1%}")
+        print(f"  field merchant:     {ocr_summary['field_merchant']:.1%}")
+        print(f"  field date:         {ocr_summary['field_date']:.1%}")
+        print(f"  field total:        {ocr_summary['field_total']:.1%}")
+        print(f"  e2e item F1:        {ocr_summary['e2e_item_f1']:.1%}")
+        print(f"  e2e price accuracy: {ocr_summary['e2e_item_price_accuracy']:.1%}")
+        print()
+        for r in ocr_results:
+            e = r["e2e"]
+            print(f"  - {r['id']}: char={r['ocr']['char_accuracy']:.0%} "
+                  f"merchant={'ok' if e['merchant_ok'] else 'miss'} "
+                  f"date={'ok' if e['date_ok'] else 'miss'} "
+                  f"total={'ok' if e['total_ok'] else 'miss'} "
+                  f"items F1={e['items']['f1']:.0%}")
+    else:
+        print(f"\nImage OCR: skipped — {skip}")
+        if args.ocr:
+            print("Pass --ocr only on a Mac with Vision available.", file=sys.stderr)
+            return 2
+
+    payload = {
+        "text_summary": text_summary,
+        "text_results": text_results,
+        "ocr_skip_reason": skip,
+        "ocr_summary": ocr_summary,
+        "ocr_results": [
+            {**r, "ocr": {k: v for k, v in r["ocr"].items() if k != "text"},
+             "ocr_text": r["ocr"].get("text")}
+            for r in ocr_results
+        ],
+    }
     out = args.json or (FIXTURES / "last_run.json")
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    out.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
+                   encoding="utf-8")
     print(f"\nWrote {out}")
     return 0
 

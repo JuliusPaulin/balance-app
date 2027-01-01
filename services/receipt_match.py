@@ -16,7 +16,6 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 import config
-from data.schema import db_conn
 
 
 def _cents(amount) -> int | None:

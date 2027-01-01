@@ -111,6 +111,12 @@ jobs:
       - name: Run the tests
         run: python3 -m pytest tests/ -q
 
+      - name: Receipt OCR eval (Apple Vision)
+        # Photo-like synthetic receipts through on-device Vision, then parse.
+        # Fails if Vision cannot run on this runner — that is the OCR path
+        # the packaged Mac app uses.
+        run: python3 scripts/eval_receipts.py --ocr --json /tmp/receipt-ocr-eval.json
+
       - name: Build Balance.app
         run: python3 -m PyInstaller Balance.spec --noconfirm --clean
 

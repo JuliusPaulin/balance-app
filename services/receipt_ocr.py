@@ -87,9 +87,12 @@ def ocr_image_path(path: str) -> str:
     handler = Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(
         image, None
     )
-    ok = handler.performRequests_error_([request], None)
+    result = handler.performRequests_error_([request], None)
+    # Newer PyObjC returns (ok, error); older builds return a bare BOOL.
+    ok = result[0] if isinstance(result, tuple) else result
     if not ok:
-        raise RuntimeError("Vision text recognition failed")
+        err = result[1] if isinstance(result, tuple) and len(result) > 1 else None
+        raise RuntimeError(f"Vision text recognition failed: {err}")
 
     lines = []
     for observation in request.results() or []:

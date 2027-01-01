@@ -163,6 +163,13 @@ def test_search_receipt_items_and_ai_tool(client, monkeypatch):
     assert "rummo" in names or "penne" in names or "pirkka" in names
 
 
+def test_photo_like_png_fixtures_exist():
+    index = json.loads((FIXTURES / "index.json").read_text(encoding="utf-8"))
+    for entry in index:
+        png = FIXTURES / entry["image"]
+        assert png.is_file() and png.stat().st_size > 1000
+
+
 def test_schema_has_receipt_tables():
     from data import db
     with db.db_conn() as conn:
