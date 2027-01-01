@@ -21,16 +21,21 @@ from datetime import date
 
 
 _MONEY = r"(\d{1,4}(?:[.,]\d{2}))"
+_TOTAL_LABEL = re.compile(
+    r"(?i)\b(yhteens[aäãá]|yht\.?|summa|total|loppusumma)\b"
+)
 _SKIP_LINE = re.compile(
-    r"(?i)^(yhteens[aä]|summa|total|kortti|card|visa|mastercard|käteis|"
-    r"käteinen|debit|credit|alv|vat|veroton|vero|säästit|bonus|"
-    r"kiitos|thank|huom|www\.|puh\.|tel\.|iban|bic|y-tunnus|"
-    r"kuvaus|kpl\s+a-hinta|-------|\*+|=+)"
+    r"(?i)^(yhteens[aäãá]|yht\.?|summa|total|loppusumma|kortti|card|visa|"
+    r"mastercard|käteis|käteinen|debit|credit|alv|vat|veroton|vero|"
+    r"säästit|bonus|kiitos|thank|huom|www\.|puh\.|tel\.|iban|bic|"
+    r"y-tunnus|kuvaus|kpl\s+a-hinta|-------|\*+|=+|bonuskortti)"
 )
 _DATE_PATTERNS = (
     re.compile(r"\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b"),
     re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b"),
     re.compile(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b"),
+    # OCR sometimes turns dots into spaces or dashes: 15 02 2026 / 15-02-2026
+    re.compile(r"\b(\d{1,2})[\s\-]+(\d{1,2})[\s\-]+(\d{4})\b"),
 )
 _MERCHANT_HINTS = (
     ("k-market", "K-Market"),
@@ -43,8 +48,6 @@ _MERCHANT_HINTS = (
     ("sale ", "Sale"),
     ("lidl", "Lidl"),
 )
-
-
 def parse_money(value) -> float | None:
     """Finnish/EU amount → float. Accepts ``1,99``, ``1.99``, ``12,50``."""
     if value is None:
@@ -53,17 +56,24 @@ def parse_money(value) -> float | None:
         return round(float(value), 2)
     s = str(value).strip().replace("\u00a0", "").replace(" ", "")
     s = s.replace("€", "").replace("EUR", "").replace("eur", "")
+    # OCR noise: leading/trailing junk around a money token.
+    m = re.search(r"-?\d{1,4}(?:[.,]\d{2})", s)
+    if m:
+        s = m.group(0)
     if not s:
         return None
+    neg = s.startswith("-")
+    s = s.lstrip("-")
     if "," in s and "." in s:
         # 1.234,56 → thousands dot
         s = s.replace(".", "").replace(",", ".")
     elif "," in s:
         s = s.replace(",", ".")
     try:
-        return round(float(s), 2)
+        val = round(float(s), 2)
     except ValueError:
         return None
+    return -val if neg else val
 
 
 def _iso_date(y, m, d):
@@ -102,17 +112,33 @@ def extract_merchant(text: str) -> str | None:
 
 
 def extract_total(text: str) -> float | None:
-    """Prefer an explicit YHTEENSÄ / SUMMA line; else the last money-looking total."""
-    for line in text.splitlines():
-        if re.search(r"(?i)yhteens[aä]|summa|total\b", line):
-            amounts = [parse_money(m) for m in re.findall(_MONEY, line)]
-            amounts = [a for a in amounts if a is not None]
-            if amounts:
-                return amounts[-1]
-    # Fallback: largest amount on the receipt under 2000 € (guards barcodes).
-    amounts = [parse_money(m) for m in re.findall(_MONEY, text)]
-    amounts = [a for a in amounts if a is not None and a < 2000]
-    return max(amounts) if amounts else None
+    """Prefer an explicit YHTEENSÄ / SUMMA line; amount may sit on the next line.
+
+    Vision often returns the label and the figure as two boxes that survive as
+    consecutive lines even after Y-clustering when the gap is large.
+    """
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    for i, line in enumerate(lines):
+        if not _TOTAL_LABEL.search(line):
+            continue
+        amounts = [parse_money(m) for m in re.findall(_MONEY, line)]
+        amounts = [a for a in amounts if a is not None and a >= 0]
+        if amounts:
+            return amounts[-1]
+        # Label alone — take the next bare money line.
+        for j in range(i + 1, min(i + 3, len(lines))):
+            nxt = lines[j]
+            if _TOTAL_LABEL.search(nxt) or _SKIP_LINE.match(nxt):
+                continue
+            # A plain amount, or an amount that is the whole line aside from €.
+            only = re.fullmatch(rf"(?:EUR|€)?\s*{_MONEY}\s*(?:EUR|€)?", nxt, re.I)
+            if only:
+                return parse_money(only.group(1) if only.lastindex else nxt)
+            money_only = parse_money(nxt)
+            if money_only is not None and re.fullmatch(
+                    rf"-?{_MONEY}", nxt.replace(" ", "")):
+                return money_only
+    return None
 
 
 # "2 kpl x 1,25" / "0,312 kg x 1,99" — optionally followed by a line total.
@@ -132,15 +158,29 @@ def _clean_name(name: str) -> str:
     return name[:120]
 
 
+def _is_totalish_name(name: str) -> bool:
+    return bool(re.search(
+        r"(?i)yhteens|yht\.?|summa|total|alv|visa|mastercard|debit|loppusumma",
+        name or "",
+    ))
+
+
 def parse_receipt_heuristic(text: str) -> dict:
     """Deterministic parse of Finnish grocery OCR text."""
     text = (text or "").replace("\r\n", "\n").replace("\r", "\n")
+    # Soft OCR fixes that help every downstream rule.
+    text = _normalize_ocr_text(text)
     items = []
     pending_name = None
 
     for raw in text.splitlines():
         s = raw.strip()
         if not s or _SKIP_LINE.match(s):
+            pending_name = None
+            continue
+        if _TOTAL_LABEL.search(s) and not re.search(_MONEY, s):
+            # Bare total label — amount may follow; do not kill pending via skip
+            # above because SKIP already covers it. Belt-and-braces.
             pending_name = None
             continue
 
@@ -168,7 +208,7 @@ def parse_receipt_heuristic(text: str) -> dict:
             if not name:
                 name = _clean_name(pending_name) if pending_name else ""
             pending_name = None
-            if name and total is not None:
+            if name and total is not None and not _is_totalish_name(name):
                 items.append({
                     "name": name,
                     "quantity": quantity,
@@ -183,8 +223,7 @@ def parse_receipt_heuristic(text: str) -> dict:
             total = parse_money(um.group("total"))
             unit_price = parse_money(um.group("unit"))
             pending_name = None
-            if name and total is not None and not re.search(
-                    r"(?i)yhteens|summa|total|alv|visa|mastercard|debit", name):
+            if name and total is not None and not _is_totalish_name(name):
                 items.append({
                     "name": name,
                     "quantity": 1.0,
@@ -199,7 +238,7 @@ def parse_receipt_heuristic(text: str) -> dict:
             name = _clean_name(s[: tm.start()])
             pending_name = None
             if (name and total is not None
-                    and not re.search(r"(?i)yhteens|summa|total|alv|visa|mastercard|debit", name)
+                    and not _is_totalish_name(name)
                     and not re.fullmatch(r"[\d./:\-]+", name)):
                 items.append({
                     "name": name,
@@ -215,15 +254,18 @@ def parse_receipt_heuristic(text: str) -> dict:
             continue
         pending_name = None
 
-    total = extract_total(text)
-    if total is None and items:
-        total = round(sum(i["total_price"] for i in items), 2)
+    labeled_total = extract_total(text)
+    item_sum = round(sum(i["total_price"] for i in items), 2) if items else None
 
-    if items and total is not None:
+    # Drop a trailing item that is clearly the total line mis-parsed.
+    if items and labeled_total is not None:
         last = items[-1]
-        if (last["total_price"] == total
-                and re.search(r"(?i)yhteens|summa|total", last["name"])):
+        if (abs(last["total_price"] - labeled_total) <= 0.02
+                and _is_totalish_name(last["name"])):
             items = items[:-1]
+            item_sum = round(sum(i["total_price"] for i in items), 2) if items else None
+
+    total = _reconcile_total(labeled_total, item_sum, items)
 
     return {
         "merchant": extract_merchant(text),
@@ -233,6 +275,47 @@ def parse_receipt_heuristic(text: str) -> dict:
         "items": items,
         "parser": "heuristic",
     }
+
+
+def _normalize_ocr_text(text: str) -> str:
+    """Cheap OCR cleanup that does not need a model."""
+    # Fancy spaces / hyphens Vision sometimes emits.
+    text = (text.replace("\u00a0", " ").replace("\u202f", " ")
+                .replace("–", "-").replace("—", "-"))
+    # YHTEENSA / YHTEENSÃ → keep; regex already accepts. Fix common OCR of Ä.
+    text = re.sub(r"(?i)yhteens[aãáàâ]", "YHTEENSÄ", text)
+    # Fix `1 59` style amounts that lost their comma. Do not touch day/month
+    # pairs that still have a year after them (`15 02 2026`).
+    def _join_money(m):
+        a, b = int(m.group(1)), int(m.group(2))
+        if 1 <= a <= 31 and 1 <= b <= 12:
+            return m.group(0)
+        return f"{m.group(1)},{m.group(2)}"
+    text = re.sub(r"\b(\d{1,4})[ ](\d{2})\b(?!\s*\d{4})", _join_money, text)
+    return text
+
+
+def _reconcile_total(labeled, item_sum, items):
+    """Prefer a labeled total; fall back to the items when they clearly agree.
+
+    If the label is missing but the items sum, use that. If both exist and
+    disagree by more than a cent, keep the label — unless the label equals a
+    single item price (Vision grabbed a line total as SUMMA's neighbour) and
+    the items sum to something else coherent.
+    """
+    if labeled is None:
+        return item_sum
+    if item_sum is None:
+        return labeled
+    if abs(labeled - item_sum) <= 0.05:
+        return labeled
+    item_prices = [i["total_price"] for i in items]
+    if (len(items) >= 2
+            and any(abs(labeled - p) <= 0.02 for p in item_prices)
+            and not any(abs(item_sum - p) <= 0.02 for p in item_prices)):
+        # Labeled "total" is just a repeated line price; trust the sum.
+        return item_sum
+    return labeled
 
 
 def parse_receipt_csv(text: str) -> dict:
@@ -325,8 +408,55 @@ _AI_SYSTEM = (
     '"total": number|null, "items": [{"name": string, "quantity": number|null, '
     '"unit_price": number|null, "total_price": number}]}\n'
     "Amounts are euros with a dot decimal. Keep product names as printed. "
-    "Skip payment, VAT and thank-you lines."
+    "Skip payment, VAT and thank-you lines. "
+    "YHTEENSÄ / SUMMA is the receipt total. kpl means pieces. "
+    " pantti is a bottle deposit — include it as an item."
 )
+
+_AI_CLEANUP_SYSTEM = (
+    "You clean raw OCR text from a Finnish grocery receipt. "
+    "Return ONLY the cleaned plain text, no markdown. "
+    "Keep one product per line as 'NAME  price' with Finnish comma decimals. "
+    "Put YHTEENSÄ or SUMMA and the total on one line. "
+    "Do not invent items. Fix obvious OCR typos in amounts and keywords."
+)
+
+
+def cleanup_ocr_text_with_ai(text: str) -> str | None:
+    """Optional Balance AI pass over raw OCR. None when the model is not ready."""
+    import concurrent.futures
+
+    try:
+        from ai.backends import get_backend
+        from ai.icon_suggest import _ready
+    except Exception:
+        return None
+    try:
+        backend = get_backend()
+        if not _ready(backend):
+            return None
+    except Exception:
+        return None
+
+    def ask():
+        turn = backend.complete(
+            _AI_CLEANUP_SYSTEM,
+            [{"role": "user", "content": text[:6000]}],
+        )
+        raw = (turn.text or "").strip()
+        raw = re.sub(r"<think>.*?</think>", "", raw, flags=re.S).strip()
+        if raw.startswith("```"):
+            raw = re.sub(r"^```(?:\w+)?\s*", "", raw)
+            raw = re.sub(r"\s*```$", "", raw)
+        return raw if len(raw) > 20 else None
+
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    try:
+        return pool.submit(ask).result(timeout=45)
+    except Exception:
+        return None
+    finally:
+        pool.shutdown(wait=False)
 
 
 def parse_receipt_with_ai(text: str) -> dict | None:
@@ -403,9 +533,17 @@ def parse_receipt_with_ai(text: str) -> dict | None:
 
 
 def parse_receipt_text(text: str, prefer_ai: bool = True) -> dict:
-    """Public entry: AI when ready and asked for, else the heuristic."""
+    """Public entry: AI when ready and asked for, else the heuristic.
+
+    A cleanup pass runs first only when the raw OCR looks thin (few money
+    tokens) — otherwise a ready model would add a full turn of latency on
+    every clear receipt.
+    """
+    working = text or ""
     if prefer_ai:
-        ai = parse_receipt_with_ai(text)
+        if len(re.findall(_MONEY, working)) < 2:
+            working = cleanup_ocr_text_with_ai(working) or working
+        ai = parse_receipt_with_ai(working)
         if ai and ai.get("items"):
             return ai
-    return parse_receipt_heuristic(text)
+    return parse_receipt_heuristic(working)

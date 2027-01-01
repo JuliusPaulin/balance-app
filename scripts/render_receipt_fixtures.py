@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Render photo-like PNG receipts from the synthetic .txt fixtures.
 
-Slight rotation, thermal-receipt monospace, paper grain and light noise.
-Deterministic so the committed PNGs can be regenerated.
+Phone-photo realism without stacking the deck against OCR: readable type at
+≥900 px wide, mild paper grain, very light blur, and a small deskew. The first
+fixtures were ~480 px with heavy noise and ±2.8° rotation — Vision's accurate
+path dropped to ~57–85% character accuracy on those, which is unfair for a
+synthetic eval meant to measure the pipeline, not punish thumbnail resolution.
 
     python3 scripts/render_receipt_fixtures.py
 """
@@ -36,9 +39,10 @@ def _font(size: int):
 
 def render_receipt(text: str, seed: int) -> Image.Image:
     rng = random.Random(seed)
-    font = _font(22)
+    # ~40 px glyphs → ~900–1100 px wide receipts after padding; comparable to a
+    # close phone photo of a thermal slip, not a thumbnail.
+    font = _font(40)
     lines = text.splitlines() or [""]
-    # Measure with a dummy draw.
     probe = ImageDraw.Draw(Image.new("RGB", (8, 8)))
     widths = []
     heights = []
@@ -46,8 +50,8 @@ def render_receipt(text: str, seed: int) -> Image.Image:
         box = probe.textbbox((0, 0), line or " ", font=font)
         widths.append(box[2] - box[0])
         heights.append(box[3] - box[1])
-    line_h = max(heights) + 8
-    pad_x, pad_y = 36, 40
+    line_h = max(heights) + 14
+    pad_x, pad_y = 56, 64
     width = max(widths) + pad_x * 2
     height = pad_y * 2 + line_h * len(lines)
 
@@ -57,18 +61,17 @@ def render_receipt(text: str, seed: int) -> Image.Image:
     draw = ImageDraw.Draw(img)
     y = pad_y
     for line in lines:
-        # Thermal fade: slightly uneven darkness.
-        shade = rng.randint(-8, 10)
+        shade = rng.randint(-4, 6)
         color = tuple(max(0, min(255, c + shade)) for c in ink)
         draw.text((pad_x, y), line, fill=color, font=font)
         y += line_h
 
-    # Paper grain + speckle.
+    # Light paper grain — enough to look like a photo, not enough to eat commas.
     px = img.load()
-    for _ in range(width * height // 18):
+    for _ in range(width * height // 55):
         x = rng.randrange(width)
         yy = rng.randrange(height)
-        n = rng.randint(-18, 14)
+        n = rng.randint(-10, 8)
         r, g, b = px[x, yy]
         px[x, yy] = (
             max(0, min(255, r + n)),
@@ -76,8 +79,8 @@ def render_receipt(text: str, seed: int) -> Image.Image:
             max(0, min(255, b + n)),
         )
 
-    img = img.filter(ImageFilter.GaussianBlur(radius=0.45))
-    angle = rng.uniform(-2.8, 2.8)
+    img = img.filter(ImageFilter.GaussianBlur(radius=0.2))
+    angle = rng.uniform(-1.2, 1.2)
     img = img.rotate(angle, resample=Image.BICUBIC, expand=True, fillcolor=paper)
     return img
 

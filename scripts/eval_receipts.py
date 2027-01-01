@@ -261,6 +261,10 @@ def main():
     ap.add_argument("--json", type=Path, help="Write full results JSON here")
     ap.add_argument("--ocr", action="store_true",
                     help="Require Apple Vision OCR of the PNG fixtures")
+    ap.add_argument("--min-item-f1", type=float, default=None,
+                    help="With --ocr, exit 1 if e2e item F1 is below this")
+    ap.add_argument("--min-total", type=float, default=None,
+                    help="With --ocr, exit 1 if field total accuracy is below this")
     args = ap.parse_args()
 
     index = json.loads((FIXTURES / "index.json").read_text(encoding="utf-8"))
@@ -320,6 +324,21 @@ def main():
     out.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
                    encoding="utf-8")
     print(f"\nWrote {out}")
+
+    if args.ocr and ocr_summary is not None:
+        # Defaults match the receipts quality bar when flags are omitted but
+        # --ocr is set: CI passes the explicit floors so a regression fails loud.
+        min_f1 = 0.85 if args.min_item_f1 is None else args.min_item_f1
+        min_total = 0.95 if args.min_total is None else args.min_total
+        f1 = ocr_summary["e2e_item_f1"] or 0.0
+        tot = ocr_summary["field_total"] or 0.0
+        if f1 < min_f1 or tot < min_total:
+            print(
+                f"Below OCR target: item F1 {f1:.1%} (need ≥ {min_f1:.0%}), "
+                f"total {tot:.1%} (need ≥ {min_total:.0%})",
+                file=sys.stderr,
+            )
+            return 1
     return 0
 
 

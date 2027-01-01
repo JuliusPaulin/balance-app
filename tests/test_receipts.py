@@ -28,6 +28,62 @@ def test_parse_finnish_fixtures():
             assert abs(got_map[item["name"].lower()] - item["total_price"]) <= 0.02
 
 
+def test_parse_total_on_next_line_and_ocr_noise():
+    """Vision often splits SUMMA / YHTEENSÄ from the figure."""
+    text = (
+        "S-Market Töölö\n"
+        "15.02.2026\n"
+        "Oivariini 550g 3,15\n"
+        "Leipä Vaasan 2,49\n"
+        "SUMMA\n"
+        "5,64\n"
+    )
+    got = receipt_parse.parse_receipt_heuristic(text)
+    assert abs(got["total"] - 5.64) <= 0.02
+    assert got["receipt_date"] == "2026-02-15"
+    assert len(got["items"]) == 2
+
+    # Spaced cents + OCR-mangled YHTEENSÄ; items sum reconciles a bad label grab.
+    noisy = (
+        "Lidl Suomi Ky\n"
+        "22.01.2026\n"
+        "Tuoremaito 1l 0,95\n"
+        "Voi 500g 3,49\n"
+        "YHTEENSA\n"
+        "4 44\n"
+    )
+    got2 = receipt_parse.parse_receipt_heuristic(noisy)
+    assert abs(got2["total"] - 4.44) <= 0.02
+
+
+def test_reconstruct_lines_keeps_price_on_item_row():
+    from services.receipt_ocr import reconstruct_lines
+
+    # Vision coords: origin bottom-left. Two boxes on one row, then a total.
+    boxes = [
+        {"text": "Maito 1L", "x": 0.05, "y": 0.70, "w": 0.40, "h": 0.05},
+        {"text": "1,59", "x": 0.75, "y": 0.70, "w": 0.15, "h": 0.05},
+        {"text": "YHTEENSÄ", "x": 0.05, "y": 0.55, "w": 0.30, "h": 0.05},
+        {"text": "1,59", "x": 0.75, "y": 0.55, "w": 0.15, "h": 0.05},
+    ]
+    text = reconstruct_lines(boxes)
+    lines = text.splitlines()
+    assert any("Maito" in ln and "1,59" in ln for ln in lines)
+    assert any("YHTEENSÄ" in ln and "1,59" in ln for ln in lines)
+
+
+def test_photo_like_png_fixtures_are_readable_size():
+    """Synthetic PNGs should be phone-photo scale, not OCR-hostile thumbnails."""
+    index = json.loads((FIXTURES / "index.json").read_text(encoding="utf-8"))
+    try:
+        from PIL import Image
+    except ImportError:
+        return
+    for entry in index:
+        with Image.open(FIXTURES / entry["image"]) as im:
+            assert max(im.size) >= 700, (entry["id"], im.size)
+
+
 def test_parse_receipt_csv():
     csv_text = (
         "name,quantity,unit_price,total_price,date,merchant,receipt_total\n"
