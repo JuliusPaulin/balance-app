@@ -7,7 +7,7 @@ Target: item F1 ≥ 85%, total ≥ 95%.
 
 | Engine | Item F1 | Total | Date | s/receipt | Install size (approx) | License | Fully local | Status |
 |--------|---------|-------|------|-----------|------------------------|---------|-------------|--------|
-| **Apple Vision** (improved: line rebuild + upscale + fi/sv/en) | **100%** | **100%** | **100%** | ~0.5–1s est. on M-series (CI does not time per image) | 0 (system) | Apple framework | yes | **macos CI** |
+| **Apple Vision** (improved: line rebuild + upscale + fi/sv/en) | **100%** | **100%** | **100%** | **1.4–3.3s** on `macos-15` CI (mean ~2.0s; cold first image slower) | 0 (system) | Apple framework | yes | **macos CI** |
 | **Tesseract** `fin+swe+eng` | **100%** | **100%** | **100%** | **0.45–0.8s** (Linux x86_64 measured) | ~15–40 MB packs | Apache-2.0 | yes | **measured here** |
 | **RapidOCR** (ONNX) | **100%** | **100%** | **100%** | **0.34s** (Linux) | ~10–30 MB models | Apache-2.0 | yes | **measured here** |
 | EasyOCR `en` only (no `fi` pack) | 88% | 75% | 75% | 1.4s (Linux CPU) | ~100 MB+ + torch | Apache-2.0 | yes | measured; **no Finnish** |
