@@ -53,7 +53,7 @@ hiddenimports += ['core', 'config', 'ai', 'data', 'services', 'routes'] + [
     'services.' + m for m in (
         'category_icons', 'networth', 'planning', 'recurring', 'investment_import', 'enable_banking',
         'exchange_rates', 'receipt_ocr', 'receipt_parse', 'receipt_match',
-        'receipt_ingest', 'receipt_inbox', 'receipt_shortcut',
+        'receipt_ingest', 'receipt_inbox', 'receipt_shortcut', 'receipt_store',
         'receipt_engines', 'receipt_engines.registry', 'receipt_engines.vision',
         'receipt_engines.tesseract', 'receipt_engines.rapidocr',
         'receipt_engines.easyocr_engine', 'receipt_engines.orient',

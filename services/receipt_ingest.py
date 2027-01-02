@@ -7,14 +7,9 @@ phone and one dropped on the Receipts page land the same way.
 
 from __future__ import annotations
 
-import os
-import uuid
-from datetime import datetime, timezone
-
-import config
 from core import bump_data_version, current_user_id
 from data.schema import db_conn
-from services import receipt_match, receipt_ocr, receipt_parse
+from services import receipt_match, receipt_ocr, receipt_parse, receipt_store
 
 _IMAGE_EXT = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".gif"}
 _PDF_EXT = {".pdf"}
@@ -29,30 +24,26 @@ class ReceiptIngestError(Exception):
 
 
 def safe_ext(filename: str) -> str:
-    ext = os.path.splitext(filename or "")[1].lower()
-    return ext if ext in _ALLOWED else ""
+    return receipt_store.safe_ext(filename)
 
 
 def receipts_dir() -> str:
-    path = config.RECEIPTS_DIR
-    os.makedirs(path, exist_ok=True)
-    return path
+    return receipt_store.receipts_dir()
 
 
 def store_file(data: bytes, filename: str) -> tuple[str, str]:
-    """Write bytes under RECEIPTS_DIR; return (relative_name, source_type)."""
-    ext = safe_ext(filename) or ".bin"
-    if ext in _IMAGE_EXT:
-        source_type = "image"
-    elif ext in _PDF_EXT:
-        source_type = "pdf"
-    else:
-        source_type = "csv"
-    name = f"{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:8]}{ext}"
-    path = os.path.join(receipts_dir(), name)
-    with open(path, "wb") as fh:
-        fh.write(data)
-    return name, source_type
+    """Write bytes under RECEIPTS_DIR; return (relative_name, source_type).
+
+    Content-addressed — identical bytes share one file. Prefer
+    :func:`store_original` when the hash and size are needed too.
+    """
+    stored = receipt_store.store_bytes(data, filename)
+    return stored["rel_name"], stored["source_type"]
+
+
+def store_original(data: bytes, filename: str) -> dict:
+    """Persist an original and return path, type, hash and size."""
+    return receipt_store.store_bytes(data, filename)
 
 
 def item_rows(parsed_items):
@@ -88,6 +79,12 @@ def serialize_receipt(conn, row):
             "WHERE t.id = %s",
             (row["transaction_id"],),
         ).fetchone()
+    # Keys may be missing on very old rows read before a migration runs.
+    rel = row["source_path"] if "source_path" in row.keys() else None
+    has_original = receipt_store.file_exists(rel)
+    # Text-only receipts never had a file; everything else should have one.
+    source_type = row["source_type"]
+    expects_file = source_type != "text"
     return {
         "id": row["id"],
         "merchant": row["merchant"],
@@ -95,8 +92,12 @@ def serialize_receipt(conn, row):
         "total": row["total"],
         "currency": row["currency"],
         "source_filename": row["source_filename"],
-        "source_type": row["source_type"],
-        "has_file": bool(row["source_path"]),
+        "source_type": source_type,
+        "has_file": bool(rel),
+        "has_original": has_original,
+        "original_missing": bool(expects_file and not has_original),
+        "content_hash": row["content_hash"] if "content_hash" in row.keys() else None,
+        "byte_size": row["byte_size"] if "byte_size" in row.keys() else None,
         "transaction_id": row["transaction_id"],
         "match_status": row["match_status"],
         "created_at": row["created_at"],
@@ -107,17 +108,20 @@ def serialize_receipt(conn, row):
 
 def insert_receipt(conn, uid, *, merchant, receipt_date, total, currency,
                    ocr_text, source_filename, source_path, source_type,
-                   items, transaction_id, match_status):
+                   items, transaction_id, match_status,
+                   content_hash=None, byte_size=None):
     row = conn.execute(
         """
         INSERT INTO receipts (
             user_id, merchant, receipt_date, total, currency, ocr_text,
-            source_filename, source_path, source_type, transaction_id, match_status
-        ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            source_filename, source_path, source_type, content_hash, byte_size,
+            transaction_id, match_status
+        ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
         RETURNING id
         """,
         (uid, merchant, receipt_date, total, currency or "EUR", ocr_text,
-         source_filename, source_path, source_type, transaction_id, match_status),
+         source_filename, source_path, source_type, content_hash, byte_size,
+         transaction_id, match_status),
     ).fetchone()
     rid = row["id"]
     for item in items:
@@ -156,15 +160,16 @@ def _read_and_parse(raw: bytes, filename: str, prefer_ai: bool):
                 parsed = receipt_parse.parse_receipt_text(
                     text, prefer_ai=prefer_ai
                 )
-            rel_name, _ = store_file(raw, filename if ext else filename + ".csv")
-            source_type = "csv"
+            stored = store_original(
+                raw, filename if ext else (filename or "receipt") + ".csv"
+            )
         elif ext in _PDF_EXT:
             try:
                 text = receipt_ocr.ocr_pdf_bytes(raw)
             except receipt_ocr.OcrUnavailable as exc:
                 raise ReceiptIngestError(str(exc)) from exc
             parsed = receipt_parse.parse_receipt_text(text, prefer_ai=prefer_ai)
-            rel_name, source_type = store_file(raw, filename)
+            stored = store_original(raw, filename)
         else:
             try:
                 text = receipt_ocr.ocr_image_bytes(raw, filename)
@@ -173,13 +178,13 @@ def _read_and_parse(raw: bytes, filename: str, prefer_ai: bool):
             except ValueError as exc:
                 raise ReceiptIngestError(str(exc)) from exc
             parsed = receipt_parse.parse_receipt_text(text, prefer_ai=prefer_ai)
-            rel_name, source_type = store_file(raw, filename)
+            stored = store_original(raw, filename)
     except ReceiptIngestError:
         raise
     except Exception as exc:
         raise ReceiptIngestError(f"Could not read receipt: {exc}") from exc
 
-    return text, parsed, rel_name, source_type
+    return text, parsed, stored
 
 
 def ingest_receipt_bytes(raw: bytes, filename: str, *, prefer_ai: bool = True,
@@ -190,7 +195,7 @@ def ingest_receipt_bytes(raw: bytes, filename: str, *, prefer_ai: bool = True,
     ``ocr_text``. Raises :class:`ReceiptIngestError` on refusal.
     """
     uid = user_id if user_id is not None else current_user_id()
-    text, parsed, rel_name, source_type = _read_and_parse(raw, filename, prefer_ai)
+    text, parsed, stored = _read_and_parse(raw, filename, prefer_ai)
     items = item_rows(parsed.get("items"))
     with db_conn() as conn:
         match = receipt_match.match_receipt(
@@ -204,8 +209,10 @@ def ingest_receipt_bytes(raw: bytes, filename: str, *, prefer_ai: bool = True,
             currency=parsed.get("currency") or "EUR",
             ocr_text=text,
             source_filename=filename,
-            source_path=rel_name,
-            source_type=source_type,
+            source_path=stored["rel_name"],
+            source_type=stored["source_type"],
+            content_hash=stored["content_hash"],
+            byte_size=stored["byte_size"],
             items=items,
             transaction_id=match["transaction_id"],
             match_status=match["match_status"],
@@ -245,6 +252,8 @@ def ingest_receipt_text(text: str, *, filename: str = "pasted.txt",
             source_filename=filename,
             source_path=None,
             source_type="text",
+            content_hash=None,
+            byte_size=None,
             items=items,
             transaction_id=match["transaction_id"],
             match_status=match["match_status"],

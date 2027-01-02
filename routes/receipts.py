@@ -13,7 +13,6 @@ import sys
 
 from flask import Blueprint, jsonify, request, send_file
 
-import config
 from core import bump_data_version, current_user_id
 from data.schema import db_conn
 from services import (
@@ -23,6 +22,7 @@ from services import (
     receipt_ocr,
     receipt_parse,
     receipt_shortcut,
+    receipt_store,
 )
 
 bp = Blueprint("receipts", __name__)
@@ -174,15 +174,13 @@ def delete_receipt(rid):
         if not row:
             return jsonify({"error": "Not found"}), 404
         path = row["source_path"]
+        # Drop the blob only when no other receipt still points at it
+        # (content-addressed originals are shared across duplicate uploads).
+        receipt_store.unlink_if_unreferenced(
+            conn, path, exclude_receipt_id=rid
+        )
         conn.execute("DELETE FROM receipts WHERE id = %s", (rid,))
         bump_data_version()
-    if path:
-        full = os.path.join(config.RECEIPTS_DIR, path)
-        if os.path.isfile(full):
-            try:
-                os.unlink(full)
-            except OSError:
-                pass
     return jsonify({"ok": True})
 
 
@@ -228,6 +226,7 @@ def link_receipt(rid):
 
 @bp.route("/api/receipts/<int:rid>/file")
 def receipt_file(rid):
+    """Serve the stored original. ``?download=1`` forces a Save As attachment."""
     uid = current_user_id()
     with db_conn() as conn:
         row = conn.execute(
@@ -237,10 +236,44 @@ def receipt_file(rid):
         ).fetchone()
     if not row or not row["source_path"]:
         return jsonify({"error": "No file"}), 404
-    full = os.path.join(config.RECEIPTS_DIR, row["source_path"])
-    if not os.path.isfile(full):
+    full = receipt_store.absolute_path(row["source_path"])
+    if not full or not os.path.isfile(full):
         return jsonify({"error": "File missing"}), 404
-    return send_file(full, download_name=row["source_filename"] or "receipt")
+    as_attachment = request.args.get("download") in ("1", "true", "yes")
+    return send_file(
+        full,
+        download_name=row["source_filename"] or os.path.basename(full),
+        as_attachment=as_attachment,
+    )
+
+
+@bp.route("/api/receipts/<int:rid>/reveal", methods=["POST"])
+def reveal_receipt_original(rid):
+    """Reveal the stored original in Finder (macOS ``open -R``)."""
+    uid = current_user_id()
+    with db_conn() as conn:
+        row = conn.execute(
+            "SELECT source_path FROM receipts WHERE id = %s AND user_id = %s",
+            (rid, uid),
+        ).fetchone()
+    if not row or not row["source_path"]:
+        return jsonify({"error": "Original not saved"}), 404
+    full = receipt_store.absolute_path(row["source_path"])
+    if not full or not os.path.isfile(full):
+        return jsonify({"error": "Original not saved"}), 404
+    if sys.platform == "darwin":
+        try:
+            subprocess.Popen(["open", "-R", full])  # noqa: S603
+        except OSError as exc:
+            return jsonify({"error": str(exc)}), 500
+    return jsonify({"ok": True, "path": full})
+
+
+@bp.route("/api/receipts/storage")
+def receipt_storage():
+    """Where originals live and how much space they use — Settings."""
+    stats = receipt_store.storage_stats()
+    return jsonify(stats)
 
 
 @bp.route("/api/transactions/<int:tid>/receipt")

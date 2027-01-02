@@ -335,6 +335,8 @@ CREATE TABLE IF NOT EXISTS receipts (
     source_path     TEXT,
     source_type     TEXT NOT NULL DEFAULT 'image'
                     CHECK (source_type IN ('image','pdf','csv','text')),
+    content_hash    TEXT,
+    byte_size       INTEGER,
     transaction_id  INTEGER REFERENCES transactions(id) ON DELETE SET NULL,
     match_status    TEXT NOT NULL DEFAULT 'unmatched'
                     CHECK (match_status IN ('unmatched','auto','manual','ambiguous')),
@@ -433,6 +435,15 @@ def _ensure_sqlite_columns():
             # Additive only — existing halved imports left no trail of the full
             # amount, so there is nothing honest to backfill.
             conn.execute("ALTER TABLE transactions ADD COLUMN original_amount REAL")
+        # Receipt originals: content-addressed blob metadata. Older DBs that
+        # already have the receipts table get the columns added here; brand-new
+        # installs take them from CREATE TABLE above.
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(receipts)").fetchall()}
+        if cols:
+            if "content_hash" not in cols:
+                conn.execute("ALTER TABLE receipts ADD COLUMN content_hash TEXT")
+            if "byte_size" not in cols:
+                conn.execute("ALTER TABLE receipts ADD COLUMN byte_size INTEGER")
     _ensure_closed_accounts_zeroed()
 
 

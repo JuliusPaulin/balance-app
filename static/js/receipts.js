@@ -92,6 +92,44 @@ async function uploadReceiptFile(file) {
     }
 }
 
+function receiptOriginalBlock(r) {
+    if (r.has_original) {
+        const name = escapeHtml(r.source_filename || "Original");
+        const kind = r.source_type || "file";
+        let preview = "";
+        if (kind === "image") {
+            preview = `<button type="button" class="receipt-original-thumb" onclick="openReceiptOriginal(${r.id}, 'image')" title="Open full size">
+                <img src="/api/receipts/${r.id}/file" alt="${name}">
+            </button>`;
+        } else if (kind === "pdf") {
+            preview = `<button type="button" class="receipt-original-doc" onclick="openReceiptOriginal(${r.id}, 'pdf')">
+                <span class="receipt-original-doc-label">PDF</span>
+                <span class="receipt-original-doc-name">${name}</span>
+            </button>`;
+        } else {
+            preview = `<button type="button" class="receipt-original-doc" onclick="openReceiptOriginal(${r.id}, '${escapeHtml(kind)}')">
+                <span class="receipt-original-doc-label">${escapeHtml(String(kind).toUpperCase())}</span>
+                <span class="receipt-original-doc-name">${name}</span>
+            </button>`;
+        }
+        return `<div class="receipt-original">
+            <div class="receipt-original-label">Original</div>
+            ${preview}
+            <div class="receipt-original-actions">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="saveReceiptOriginal(${r.id})">Save original…</button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="revealReceiptOriginal(${r.id})">Show in Finder</button>
+            </div>
+        </div>`;
+    }
+    if (r.original_missing || (r.source_type && r.source_type !== "text")) {
+        return `<div class="receipt-original missing">
+            <div class="receipt-original-label">Original</div>
+            <p class="hint" style="margin:0">Original not saved</p>
+        </div>`;
+    }
+    return "";
+}
+
 async function openReceiptDetail(id, preloaded) {
     const r = preloaded || await api(`/api/receipts/${id}`);
     const items = (r.items || []).map(it => `
@@ -134,6 +172,7 @@ async function openReceiptDetail(id, preloaded) {
                 <span>${r.receipt_date ? isoToFi(r.receipt_date) : "No date"}</span>
                 <span class="money">${r.total != null ? fmt2(r.total) : "—"}</span>
             </div>
+            ${receiptOriginalBlock(r)}
             <div class="receipt-items">${items}</div>
             ${matchBlock}
             <div class="modal-actions">
@@ -144,6 +183,40 @@ async function openReceiptDetail(id, preloaded) {
         </div>
     </div>`;
     document.body.insertAdjacentHTML("beforeend", html);
+}
+
+function openReceiptOriginal(rid, sourceType) {
+    const url = `/api/receipts/${rid}/file`;
+    if (sourceType && sourceType !== "image") {
+        window.open(url, "_blank");
+        return;
+    }
+    const overlay = document.createElement("div");
+    overlay.className = "modal-overlay receipt-original-viewer";
+    overlay.onclick = (ev) => { if (ev.target === overlay) overlay.remove(); };
+    overlay.innerHTML = `<div class="receipt-original-full">
+        <img src="${url}" alt="Receipt original" onclick="event.stopPropagation()">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="this.closest('.modal-overlay').remove()">Close</button>
+    </div>`;
+    document.body.appendChild(overlay);
+}
+
+function saveReceiptOriginal(rid) {
+    // Attachment download — the browser / WebKit Save panel, not a new tab.
+    const a = document.createElement("a");
+    a.href = `/api/receipts/${rid}/file?download=1`;
+    a.download = "";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+}
+
+async function revealReceiptOriginal(rid) {
+    try {
+        await api(`/api/receipts/${rid}/reveal`, { method: "POST", body: "{}" });
+    } catch (e) {
+        toast(e.message || "Could not show in Finder");
+    }
 }
 
 async function linkReceipt(rid, tid) {
@@ -171,7 +244,7 @@ async function unlinkReceipt(rid) {
 async function deleteReceipt(rid) {
     if (!await confirmDialog({
         title: "Delete this receipt?",
-        body: "Line items are removed. The bank transaction is left alone.",
+        body: "Line items and the stored original are removed. The bank transaction is left alone.",
         confirmLabel: "Delete",
         danger: true,
     })) return;
@@ -206,6 +279,36 @@ async function pickReceiptLink(rid) {
 
 document.addEventListener("DOMContentLoaded", initReceiptUpload);
 initReceiptUpload();
+
+// ── Receipt originals (local store) ─────────────────────────────────
+
+function formatReceiptBytes(n) {
+    const bytes = Number(n) || 0;
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+}
+
+async function loadReceiptOriginalsSettings() {
+    const statsEl = document.getElementById("receipt-originals-stats");
+    const pathEl = document.getElementById("receipt-originals-path");
+    if (!statsEl) return;
+    try {
+        const data = await api("/api/receipts/storage");
+        const n = data.file_count || 0;
+        const size = formatReceiptBytes(data.bytes || 0);
+        statsEl.textContent = n
+            ? `${n} file${n === 1 ? "" : "s"} · ${size} on this Mac`
+            : "No originals stored yet.";
+        if (pathEl) {
+            pathEl.hidden = !data.path;
+            pathEl.textContent = data.path || "";
+        }
+    } catch (_) {
+        statsEl.textContent = "Could not read original storage.";
+        if (pathEl) pathEl.hidden = true;
+    }
+}
 
 // ── iPhone inbox (iCloud Drive) ─────────────────────────────────────
 

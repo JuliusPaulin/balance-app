@@ -292,6 +292,31 @@ if __name__ == "__main__":
     backup_db("launch")
     seed_local_user()
 
+    # Re-link receipt originals that still exist under the old timestamp names
+    # or in the iCloud inbox's processed/ folder. Missing ones stay missing —
+    # the detail window says "Original not saved".
+    def _backfill_receipt_originals():
+        try:
+            from services import receipt_inbox, receipt_store
+            processed = None
+            try:
+                processed = receipt_inbox.processed_path()
+            except Exception:
+                processed = None
+            result = receipt_store.backfill_originals(inbox_processed=processed)
+            if any(result.get(k) for k in ("migrated", "from_inbox", "missing")):
+                print(
+                    "[balance] receipt originals: "
+                    f"migrated={result.get('migrated', 0)} "
+                    f"from_inbox={result.get('from_inbox', 0)} "
+                    f"missing={result.get('missing', 0)}"
+                )
+        except Exception as exc:
+            print(f"[balance] receipt original backfill skipped: {exc}")
+
+    threading.Thread(target=_backfill_receipt_originals, daemon=True,
+                     name="receipt-originals-backfill").start()
+
     server = threading.Thread(target=start_server, daemon=True)
     server.start()
 
