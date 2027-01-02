@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.29.0
+
+Personal CPI: Dashboard and Trends show your own year-on-year inflation beside Finland's official CPI. When grocery receipts are dense enough, till unit prices drive the grocery part (pack-size changes included); otherwise Balance reweights Statistics Finland sub-indices to your category spending. Balance AI can answer the same figures.
+
+Receipt originals: every photo, PDF or CSV is kept on this Mac, so opening a receipt shows a preview of the original, Save original… exports a copy, and Show in Finder reveals the file. Identical files are stored once. Deleting a receipt removes its file when nothing else points at it. Older receipts are re-linked when the bytes still exist; otherwise the detail says Original not saved. Settings → Receipt originals shows the folder and how much space it uses.
+
 ## 1.28.0
 
 Receipts from iPhone: an opt-in setting watches a Balance Inbox folder in iCloud Drive. One-click **Set up the Shortcut** signs the bundled recipe on the Mac (`shortcuts sign`) and opens Shortcuts’ Add Shortcut sheet; it syncs to the iPhone over iCloud. Manual build / sign steps stay as a collapsed fallback. Share-sheet photos and PDFs land in the inbox; Balance OCR-matches them on this Mac, skips duplicates and half-synced placeholders, and badges Receipts when a charge needs a pick. AirDrop / Open With Balance feed the same pipeline. Manual import on the Receipts page is unchanged.
