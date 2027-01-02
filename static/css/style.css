@@ -6222,5 +6222,105 @@ input[type=range].pl-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0
     margin-bottom: 8px; gap: 8px;
 }
 .tx-receipt-actions { display: flex; gap: 8px; align-items: center; }
+
+/* ── iPhone inbox setting + setup guide ───────────────────────────── */
+.iphone-inbox-actions {
+    display: flex; flex-wrap: wrap; gap: 8px;
+    margin-top: 14px;
+}
+.iphone-inbox-actions[hidden] { display: none; }
+#iphone-inbox-path {
+    margin: 12px 0 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: var(--text-footnote);
+    word-break: break-all;
+}
+.iphone-guide-sheet {
+    background: var(--bg);
+    color: var(--text-primary);
+    border-radius: 20px;
+    width: min(640px, 92vw);
+    max-height: 85vh;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.22);
+    overflow: hidden;
+}
+.iphone-guide-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 20px 24px 12px;
+    border-bottom: 0.5px solid var(--separator);
+}
+.iphone-guide-head h2 {
+    margin: 0; font-size: var(--text-title); font-weight: 600;
+}
+.iphone-guide-body {
+    padding: 8px 24px 28px;
+    overflow-y: auto;
+}
+.iphone-guide-body h3 {
+    margin: 20px 0 8px;
+    font-size: var(--text-body); font-weight: 600;
+}
+.iphone-guide-flow {
+    display: flex; align-items: stretch; justify-content: center;
+    gap: 8px; margin: 16px 0 8px; flex-wrap: wrap;
+}
+.iphone-guide-step-card {
+    flex: 1; min-width: 96px; max-width: 140px;
+    padding: 14px 12px;
+    border-radius: 14px;
+    background: var(--grouped-bg, var(--bg-grouped));
+    text-align: center;
+}
+.iphone-guide-step-card span {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 28px; height: 28px; border-radius: 999px;
+    background: var(--accent-soft); color: var(--accent);
+    font-weight: 650; font-size: var(--text-subhead);
+    margin-bottom: 8px;
+}
+.iphone-guide-step-card p {
+    margin: 0; font-size: var(--text-subhead); color: var(--text-secondary);
+}
+.iphone-guide-arrow {
+    align-self: center; color: var(--text-tertiary); font-size: 18px;
+}
+.iphone-guide-list {
+    margin: 0 0 8px; padding-left: 1.2em;
+    font-size: var(--text-subhead); color: var(--text-secondary);
+    line-height: 1.45;
+}
+.iphone-guide-list.numbered { list-style: decimal; }
+.iphone-guide-list li { margin: 0 0 6px; }
+.iphone-guide-list code {
+    font-size: 0.92em;
+    background: var(--accent-softer);
+    padding: 1px 5px; border-radius: 4px;
+}
+.iphone-guide-actions {
+    display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px;
+}
+.iphone-guide-link-row {
+    display: flex; gap: 8px; align-items: center; margin: 8px 0 12px;
+}
+.iphone-guide-link-row .form-input { flex: 1; min-width: 0; }
+.iphone-guide-qr-wrap {
+    display: flex; flex-direction: column; align-items: center;
+    gap: 12px; margin: 8px 0 12px;
+}
+.iphone-guide-qr {
+    padding: 12px; border-radius: 12px;
+    background: #fff;
+    line-height: 0;
+}
+.iphone-guide-qr img, .iphone-guide-qr canvas {
+    display: block;
+}
+#iphone-inbox-guide.modal-overlay {
+    display: none;
+    align-items: center; justify-content: center;
+    z-index: 1000;
+}
 .modal .row-clickable:hover { background: var(--hover-overlay); }
 .mt-2 { margin-top: 8px; }

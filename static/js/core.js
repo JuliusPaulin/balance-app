@@ -78,7 +78,7 @@ function csrfToken() {
 // spinner whenever Sparkle's main-thread status call took longer than 400ms.
 const SELF_TIMED_PATHS = [
     "/healthz", "/api/chat", "/api/planning", "/api/categories/suggest-icon",
-    "/api/updates",
+    "/api/updates", "/api/receipts/inbox",
 ];
 
 // ── Global loading indicator ────────────────────────────────────────
@@ -307,7 +307,11 @@ document.querySelectorAll(".nav-item[data-page]").forEach(btn => {
             case "import": loadBankStatus(); loadImportHistory(); break;
             case "receipts": loadReceipts(); break;
             // Categories and merchant rules live in Settings now.
-            case "settings": loadUpdatesSettings(); loadCategories(); break;
+            case "settings":
+                loadUpdatesSettings();
+                loadCategories();
+                loadIphoneInboxSettings();
+                break;
         }
 
         // Tapping a nav tab closes the mobile drawer (no-op on desktop).

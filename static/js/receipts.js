@@ -206,3 +206,217 @@ async function pickReceiptLink(rid) {
 
 document.addEventListener("DOMContentLoaded", initReceiptUpload);
 initReceiptUpload();
+
+// ── iPhone inbox (iCloud Drive) ─────────────────────────────────────
+
+let iphoneInboxState = null;
+let iphoneInboxPollTimer = null;
+let iphoneInboxLoadGen = 0;
+const IPHONE_INBOX_POLL_MS = 10000;
+
+async function loadIphoneInboxSettings() {
+    const gen = ++iphoneInboxLoadGen;
+    try {
+        const data = await api("/api/receipts/inbox");
+        // A newer load or a save landed while this GET was in flight — drop it.
+        if (gen !== iphoneInboxLoadGen) return;
+        iphoneInboxState = data;
+    } catch (e) {
+        if (gen !== iphoneInboxLoadGen) return;
+        iphoneInboxState = null;
+    }
+    renderIphoneInboxSettings();
+    updateReceiptsInboxBadge();
+    scheduleIphoneInboxPoll();
+}
+
+function renderIphoneInboxSettings() {
+    const toggle = document.getElementById("iphone-inbox-enabled");
+    const actions = document.getElementById("iphone-inbox-actions");
+    const pathEl = document.getElementById("iphone-inbox-path");
+    const hint = document.getElementById("iphone-inbox-hint");
+    const urlInput = document.getElementById("iphone-shortcut-url");
+    if (!toggle) return;
+    const enabled = !!iphoneInboxState?.enabled;
+    toggle.checked = enabled;
+    if (actions) actions.hidden = !enabled;
+    if (pathEl) {
+        pathEl.hidden = !enabled;
+        pathEl.textContent = enabled && iphoneInboxState?.inbox_path
+            ? `Watching ${iphoneInboxState.inbox_path}`
+            : "";
+    }
+    if (hint) {
+        if (!enabled) {
+            hint.textContent = "Off by default. Manual import on the Receipts page stays as it is.";
+        } else if (iphoneInboxState?.needs_choice > 0) {
+            hint.textContent = `${iphoneInboxState.needs_choice} receipt${iphoneInboxState.needs_choice === 1 ? "" : "s"} need a match — open Receipts.`;
+        } else if (iphoneInboxState?.imported_today > 0) {
+            hint.textContent = `${iphoneInboxState.imported_today} imported from the inbox today.`;
+        } else {
+            hint.textContent = "Watching Balance Inbox in iCloud Drive.";
+        }
+    }
+    if (urlInput && document.activeElement !== urlInput) {
+        urlInput.value = iphoneInboxState?.shortcut_url || "";
+    }
+    renderIphoneShortcutQr(iphoneInboxState?.shortcut_url || "");
+}
+
+async function saveIphoneInboxEnabled(el) {
+    const enabled = !!el.checked;
+    // Invalidate in-flight GETs so they cannot paint the old off state over this.
+    const gen = ++iphoneInboxLoadGen;
+    try {
+        const data = await api("/api/receipts/inbox", {
+            method: "PUT",
+            body: { enabled },
+        });
+        if (gen !== iphoneInboxLoadGen) return;
+        iphoneInboxState = data;
+        renderIphoneInboxSettings();
+        updateReceiptsInboxBadge();
+        if (enabled) {
+            toast("iPhone inbox on — set up the Shortcut next");
+            openIphoneInboxGuide();
+        } else {
+            toast("iPhone inbox off");
+        }
+        scheduleIphoneInboxPoll();
+    } catch (e) {
+        if (gen === iphoneInboxLoadGen) el.checked = !enabled;
+        toast(e.message || "Could not save");
+    }
+}
+
+async function saveIphoneShortcutUrl() {
+    const input = document.getElementById("iphone-shortcut-url");
+    const url = (input?.value || "").trim();
+    const gen = ++iphoneInboxLoadGen;
+    try {
+        const data = await api("/api/receipts/inbox", {
+            method: "PUT",
+            body: { shortcut_url: url },
+        });
+        if (gen !== iphoneInboxLoadGen) return;
+        iphoneInboxState = data;
+        renderIphoneInboxSettings();
+        toast(url ? "Shortcut link saved" : "Shortcut link cleared");
+    } catch (e) {
+        toast(e.message || "Could not save link");
+    }
+}
+
+async function revealIphoneInbox() {
+    try {
+        await api("/api/receipts/inbox/reveal", { method: "POST", body: "{}" });
+    } catch (e) {
+        toast(e.message || "Could not open the folder");
+    }
+}
+
+async function scanIphoneInbox() {
+    try {
+        const data = await api("/api/receipts/inbox/scan", {
+            method: "POST", body: "{}",
+        });
+        iphoneInboxState = data;
+        renderIphoneInboxSettings();
+        updateReceiptsInboxBadge();
+        const n = (data.results || []).filter(r => r.status === "imported").length;
+        if (n) {
+            toast(`Imported ${n} receipt${n === 1 ? "" : "s"}`);
+            if (document.getElementById("page-receipts")?.classList.contains("active")) {
+                loadReceipts();
+            }
+        } else {
+            toast("Inbox is empty");
+        }
+    } catch (e) {
+        toast(e.message || "Scan failed");
+    }
+}
+
+function openIphoneInboxGuide() {
+    const el = document.getElementById("iphone-inbox-guide");
+    if (!el) return;
+    el.style.display = "flex";
+    renderIphoneInboxSettings();
+}
+
+function closeIphoneInboxGuide() {
+    const el = document.getElementById("iphone-inbox-guide");
+    if (el) el.style.display = "none";
+}
+
+function renderIphoneShortcutQr(url) {
+    const wrap = document.getElementById("iphone-guide-qr-wrap");
+    const host = document.getElementById("iphone-guide-qr");
+    const link = document.getElementById("iphone-guide-open-link");
+    if (!wrap || !host) return;
+    host.innerHTML = "";
+    if (!url) {
+        wrap.hidden = true;
+        return;
+    }
+    wrap.hidden = false;
+    if (link) {
+        link.href = url;
+        link.textContent = "Open on iPhone";
+    }
+    if (typeof QRCode === "function") {
+        try {
+            // qrcodejs clears and draws into the host element.
+            // eslint-disable-next-line no-new
+            new QRCode(host, {
+                text: url,
+                width: 168,
+                height: 168,
+                correctLevel: QRCode.CorrectLevel.M,
+            });
+        } catch (e) {
+            host.textContent = url;
+        }
+    } else {
+        host.textContent = url;
+    }
+}
+
+function updateReceiptsInboxBadge() {
+    const badge = document.getElementById("receipts-inbox-badge");
+    if (!badge) return;
+    const n = (iphoneInboxState?.needs_choice || 0)
+        + (iphoneInboxState?.enabled ? (iphoneInboxState?.pending_files || 0) : 0);
+    if (n > 0) {
+        badge.hidden = false;
+        badge.textContent = String(n);
+    } else {
+        badge.hidden = true;
+    }
+}
+
+function scheduleIphoneInboxPoll() {
+    if (iphoneInboxPollTimer) clearInterval(iphoneInboxPollTimer);
+    iphoneInboxPollTimer = null;
+    if (!iphoneInboxState?.enabled) return;
+    iphoneInboxPollTimer = setInterval(async () => {
+        if (document.visibilityState !== "visible") return;
+        try {
+            const prevChoice = iphoneInboxState?.needs_choice || 0;
+            const prevImported = iphoneInboxState?.imported_today || 0;
+            iphoneInboxState = await api("/api/receipts/inbox");
+            renderIphoneInboxSettings();
+            updateReceiptsInboxBadge();
+            const choice = iphoneInboxState?.needs_choice || 0;
+            const imported = iphoneInboxState?.imported_today || 0;
+            if (imported > prevImported) {
+                toast("New receipt from iPhone");
+                if (document.getElementById("page-receipts")?.classList.contains("active")) {
+                    loadReceipts();
+                }
+            } else if (choice > prevChoice) {
+                toast("A receipt needs a match — open Receipts");
+            }
+        } catch (_) { /* ignore transient */ }
+    }, IPHONE_INBOX_POLL_MS);
+}

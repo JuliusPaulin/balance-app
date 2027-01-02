@@ -27,3 +27,6 @@ vendor/
 # Kept between runs so a rebuild is incremental; never committed.
 .llama-build/
 .ruff_cache/
+
+# Signed iOS Shortcuts (Apple ID specific; rebuild with scripts/sign_shortcut.sh)
+shortcuts/*.signed.shortcut

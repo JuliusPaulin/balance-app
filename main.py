@@ -1,4 +1,5 @@
 """Launch Expense Tracker as a desktop app using pywebview."""
+import os
 import sys
 import threading
 import webview
@@ -197,6 +198,71 @@ def _warm_recurring():
     warm_recurring_cache()
 
 
+def _install_open_file_handler():
+    """Accept images/PDFs dropped on Balance.app while it is already open.
+
+    ``argv_emulation`` covers the cold-start case (AirDrop / Open With before
+    launch). This catches the warm case: macOS sends ``openFiles_`` to the
+    app delegate. Best-effort and Mac-only.
+    """
+    if sys.platform != "darwin":
+        return
+    try:
+        import AppKit
+        from Foundation import NSURL
+        from PyObjCTools import AppHelper
+
+        def apply():
+            try:
+                app = AppKit.NSApplication.sharedApplication()
+                delegate = app.delegate()
+                if delegate is None:
+                    return
+                if getattr(delegate, "_balance_open_files_hooked", False):
+                    return
+
+                def open_files(_self, _app, filenames):
+                    paths = []
+                    for name in filenames or []:
+                        if isinstance(name, NSURL):
+                            path = name.path()
+                        else:
+                            path = str(name)
+                        if path and os.path.isfile(path):
+                            paths.append(path)
+                    if not paths:
+                        return
+                    def work():
+                        try:
+                            from services import receipt_inbox
+                            receipt_inbox.ingest_open_files(paths)
+                        except Exception as exc:
+                            print(f"[balance] openFiles ingest failed: {exc}")
+                    threading.Thread(
+                        target=work, daemon=True, name="receipt-open-files"
+                    ).start()
+
+                # Bind onto the live delegate instance without replacing it —
+                # pywebview owns the real one.
+                import types
+                delegate.application_openFiles_ = types.MethodType(
+                    open_files, delegate
+                )
+                # Also the single-file selector some paths still call.
+                def open_file(_self, _app, filename):
+                    open_files(_self, _app, [filename])
+                delegate.application_openFile_ = types.MethodType(
+                    open_file, delegate
+                )
+                delegate._balance_open_files_hooked = True
+            except Exception as exc:
+                print(f"[balance] could not install open-file handler: {exc}")
+
+        AppHelper.callAfter(apply)
+    except Exception as exc:  # pragma: no cover - Mac-only
+        print(f"[balance] could not install open-file handler: {exc}")
+
+
 def _launch_screen():
     """Return the screen geometry for a full-size launch, when requested.
 
@@ -242,6 +308,36 @@ if __name__ == "__main__":
     threading.Thread(target=_warm_recurring, daemon=True,
                      name="recurring-warm").start()
 
+    # iCloud Drive inbox: scan once at launch, then poll while the opt-in is on.
+    # Failures stay inside the service — never block the window.
+    def _start_inbox():
+        try:
+            from services import receipt_inbox
+            if receipt_inbox.is_enabled():
+                receipt_inbox.scan_inbox()
+                receipt_inbox.start_watcher()
+        except Exception as exc:
+            print(f"[balance] receipt inbox did not start: {exc}")
+
+    threading.Thread(target=_start_inbox, daemon=True,
+                     name="receipt-inbox-boot").start()
+
+    # AirDrop / "Open with Balance" — files on argv (PyInstaller argv_emulation)
+    # are copied into the inbox and ingested through the same pipeline.
+    open_paths = [
+        p for p in sys.argv[1:]
+        if isinstance(p, str) and os.path.isfile(p)
+    ]
+    if open_paths:
+        def _ingest_opened():
+            try:
+                from services import receipt_inbox
+                receipt_inbox.ingest_open_files(open_paths)
+            except Exception as exc:
+                print(f"[balance] could not ingest opened files: {exc}")
+        threading.Thread(target=_ingest_opened, daemon=True,
+                         name="receipt-open-files").start()
+
     # Fill the screen on launch. Resolve the geometry before creating the
     # window: pywebview's maximized=True resizes after first_show(), which
     # makes the page paint at 1200x800 and then jump to the screen size.
@@ -278,6 +374,11 @@ if __name__ == "__main__":
         # closing the window leaves three gigabytes resident with nothing left
         # to talk to it.
         try:
+            from services.receipt_inbox import stop_watcher
+            stop_watcher()
+        except Exception:
+            pass
+        try:
             from ai.runtime import stop
             stop()
         except Exception:
@@ -309,6 +410,7 @@ if __name__ == "__main__":
     def dress_the_window():
         _match_window_to_theme(window, "light")
         _add_drag_strip(window)
+        _install_open_file_handler()
         # Sparkle must be created on AppKit's main thread, and only after the
         # native window has appeared. Source runs and browser mode remain
         # updater-free inside services.updates.

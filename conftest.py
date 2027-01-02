@@ -32,10 +32,13 @@ import pytest
 _TMP_DIR = tempfile.mkdtemp(prefix="balance-tests-")
 TEST_SQLITE_PATH = os.path.join(_TMP_DIR, "expenses.db")
 TEST_AI_MEMORY_PATH = os.path.join(_TMP_DIR, "ai_memory.md")
+TEST_INBOX_PATH = os.path.join(_TMP_DIR, "Balance Inbox")
 os.environ["SQLITE_PATH"] = TEST_SQLITE_PATH
 # Same rule as SQLITE_PATH: pin before config is imported, so a test cannot
 # write standing notes into the real Application Support folder.
 os.environ["AI_MEMORY_PATH"] = TEST_AI_MEMORY_PATH
+# Keep the iPhone-inbox watcher off the real iCloud Drive folder during tests.
+os.environ["BALANCE_INBOX_DIR"] = TEST_INBOX_PATH
 
 
 @pytest.fixture(scope="session", autouse=True)

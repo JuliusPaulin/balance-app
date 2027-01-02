@@ -68,6 +68,7 @@
         <button class="nav-item" data-page="receipts">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 2v20l3-2 3 2 3-2 3 2 3-2 3 2V2l-3 2-3-2-3 2-3-2-3 2-3-2z"/><path d="M8 10h8M8 14h5"/></svg>
             Receipts
+            <span class="nav-badge" id="receipts-inbox-badge" hidden>0</span>
         </button>
         <button class="nav-item" data-page="trends">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
@@ -1217,6 +1218,25 @@
                 </div>
                 <p class="hint">Use a three-letter code, such as EUR, SEK, USD or GBP. Foreign amounts use ECB daily rates; weekends and holidays use the last published rate. Only dates and currencies are sent to Frankfurter.</p>
             </div>
+            <div class="card" id="iphone-inbox-card" aria-labelledby="iphone-inbox-title">
+                <div class="card-title" id="iphone-inbox-title">Receipts from iPhone</div>
+                <p class="hint">One tap from the share sheet saves a photo or PDF into iCloud Drive. Balance reads it on this Mac — no server, no Apple Developer account.</p>
+                <div class="updates-preferences" aria-label="iPhone receipt inbox">
+                    <label class="updates-preference" for="iphone-inbox-enabled">
+                        <span class="updates-preference-copy">
+                            <span class="updates-preference-title">Receive receipts from iPhone</span>
+                            <span class="updates-preference-hint" id="iphone-inbox-hint">Off by default. Manual import on the Receipts page stays as it is.</span>
+                        </span>
+                        <input class="updates-toggle" id="iphone-inbox-enabled" type="checkbox" onchange="saveIphoneInboxEnabled(this)">
+                    </label>
+                </div>
+                <div class="iphone-inbox-actions" id="iphone-inbox-actions" hidden>
+                    <button type="button" class="btn btn-primary btn-sm" onclick="openIphoneInboxGuide()">Set up the Shortcut</button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="revealIphoneInbox()">Show Balance Inbox</button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="scanIphoneInbox()">Scan now</button>
+                </div>
+                <p class="hint" id="iphone-inbox-path" hidden></p>
+            </div>
             <div class="card updates-card" aria-labelledby="updates-title">
                 <div class="updates-card-head">
                     <div>
@@ -1338,6 +1358,76 @@
 
 </main>
 
+<!-- iPhone inbox setup guide -->
+<div id="iphone-inbox-guide" class="modal-overlay" style="display:none" data-close="closeIphoneInboxGuide" onclick="if(event.target===this)closeIphoneInboxGuide()">
+    <div class="iphone-guide-sheet" role="dialog" aria-modal="true" aria-labelledby="iphone-guide-title">
+        <div class="iphone-guide-head">
+            <h2 id="iphone-guide-title">Send receipts from your iPhone</h2>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="closeIphoneInboxGuide()" aria-label="Close">Close</button>
+        </div>
+        <div class="iphone-guide-body">
+            <div class="iphone-guide-flow" aria-hidden="true">
+                <div class="iphone-guide-step-card"><span>1</span><p>Share a receipt</p></div>
+                <div class="iphone-guide-arrow">→</div>
+                <div class="iphone-guide-step-card"><span>2</span><p>iCloud Inbox</p></div>
+                <div class="iphone-guide-arrow">→</div>
+                <div class="iphone-guide-step-card"><span>3</span><p>Balance on Mac</p></div>
+            </div>
+
+            <h3>Before you start</h3>
+            <ul class="iphone-guide-list">
+                <li>iCloud Drive must be on for the same Apple ID on this Mac and your iPhone (Settings → [your name] → iCloud → iCloud Drive).</li>
+                <li>Balance has created a folder named <strong>Balance Inbox</strong> in iCloud Drive. Use <em>Show Balance Inbox</em> if you want to check.</li>
+                <li>Nothing leaves your devices. There is no Balance server.</li>
+            </ul>
+
+            <h3>Easiest: build the Shortcut on this Mac</h3>
+            <p class="hint">It syncs to your iPhone when Shortcuts iCloud sync is on. About a minute.</p>
+            <ol class="iphone-guide-list numbered">
+                <li>Open the <strong>Shortcuts</strong> app on this Mac.</li>
+                <li>New Shortcut → name it <strong>Send to Balance</strong>.</li>
+                <li>Shortcut Details → turn on <strong>Use with Share Sheet</strong>. Accept Images, PDFs and Files.</li>
+                <li>Add <strong>Repeat with Each</strong> over <em>Shortcut Input</em>.</li>
+                <li>Inside the loop, add <strong>Save File</strong>: turn <em>Ask Where to Save</em> off, Service = iCloud Drive, Destination Path = <code>/Balance Inbox/</code>, Overwrite off. File = <em>Repeat Item</em>.</li>
+                <li>Optional: add a Notification “Saved to Balance Inbox”.</li>
+                <li>On the iPhone, confirm the shortcut appears. Share a photo → <strong>Send to Balance</strong>.</li>
+            </ol>
+
+            <h3>Or: sign the shipped file (still no Developer account)</h3>
+            <p class="hint">iOS refuses unsigned <code>.shortcut</code> files. Signing uses your Apple ID’s iCloud login on a Mac — not a paid developer membership.</p>
+            <ol class="iphone-guide-list numbered">
+                <li>On this Mac, run <code>./scripts/sign_shortcut.sh</code> (or download the unsigned file below and sign it).</li>
+                <li>AirDrop the signed file to your iPhone and open it, <em>or</em> in Shortcuts use Share → Copy iCloud Link.</li>
+                <li>If iOS asks, allow <strong>Untrusted Shortcuts</strong> under Settings → Shortcuts.</li>
+                <li>Paste the iCloud link below so Balance can show a QR for next time.</li>
+            </ol>
+            <div class="iphone-guide-actions">
+                <a class="btn btn-secondary btn-sm" href="/api/receipts/inbox/shortcut">Download unsigned Shortcut</a>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="revealIphoneInbox()">Show Balance Inbox</button>
+            </div>
+
+            <h3>QR / iCloud link</h3>
+            <p class="hint" id="iphone-guide-qr-hint">After you have an iCloud share link, paste it here. Balance shows a QR you can open on the phone. Until then, build the Shortcut on the Mac as above — that is the reliable path without a share link.</p>
+            <div class="iphone-guide-link-row">
+                <input class="form-input" id="iphone-shortcut-url" type="url" placeholder="https://www.icloud.com/shortcuts/…" autocomplete="off">
+                <button type="button" class="btn btn-secondary" onclick="saveIphoneShortcutUrl()">Save</button>
+            </div>
+            <div class="iphone-guide-qr-wrap" id="iphone-guide-qr-wrap" hidden>
+                <div id="iphone-guide-qr" class="iphone-guide-qr"></div>
+                <a id="iphone-guide-open-link" class="btn btn-primary btn-sm" href="#" target="_blank" rel="noopener">Open on iPhone</a>
+            </div>
+
+            <h3>What Balance does</h3>
+            <ul class="iphone-guide-list">
+                <li>While this setting is on, Balance watches the inbox and also scans it when it opens.</li>
+                <li>Each file is OCR’d, matched to a bank charge (amount + date ±3 days), then moved to <code>processed/</code> or <code>failed/</code>.</li>
+                <li>The same file is never imported twice (content hash). Half-synced iCloud placeholders (<code>.icloud</code>) are skipped until they finish.</li>
+                <li>You can still add receipts by hand on the Receipts page. Turning this off stops watching; it does not delete the folder.</li>
+            </ul>
+        </div>
+    </div>
+</div>
+
 <!-- App Guide Modal -->
 <div id="guide-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:1000;align-items:center;justify-content:center" data-close="closeGuide" onclick="if(event.target===this)closeGuide()">
     <div style="background:var(--bg);color:var(--text-primary);border-radius:20px;width:min(640px,92vw);max-height:85vh;display:flex;flex-direction:column;box-shadow:0 24px 64px rgba(0,0,0,0.22);overflow:hidden">
@@ -1396,6 +1486,7 @@
 <script src="/static/js/merchant-rules.js"></script>
 <script src="/static/js/transactions.js"></script>
 <script src="/static/js/import.js"></script>
+<script src="/static/js/qrcode.min.js"></script>
 <script src="/static/js/receipts.js"></script>
 <script src="/static/js/period.js"></script>
 <script src="/static/js/dashboard.js"></script>

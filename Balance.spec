@@ -21,7 +21,10 @@ datas = [('templates', 'templates'), ('static', 'static'), ('VERSION', '.'),
          ('licences', 'licences'),
          ('services/update_config.json', 'services'),
          ('services/portfolio_seed.json', 'services'),
-         ('services/portfolio_sources.json', 'services')]
+         ('services/portfolio_sources.json', 'services'),
+         # Unsigned iOS Shortcut recipe — sign on a Mac with iCloud, or build
+         # by hand from the in-app guide. iOS refuses unsigned imports.
+         ('shortcuts', 'shortcuts')]
 binaries = []
 hiddenimports = ['webview', 'webview.platforms.cocoa', 'flask', 'flask_limiter',
                  'dateutil', 'openpyxl', 'numpy', 'scipy', 'scipy.optimize',
@@ -50,6 +53,7 @@ hiddenimports += ['core', 'config', 'ai', 'data', 'services', 'routes'] + [
     'services.' + m for m in (
         'category_icons', 'networth', 'planning', 'recurring', 'investment_import', 'enable_banking',
         'exchange_rates', 'receipt_ocr', 'receipt_parse', 'receipt_match',
+        'receipt_ingest', 'receipt_inbox',
         'receipt_engines', 'receipt_engines.registry', 'receipt_engines.vision',
         'receipt_engines.tesseract', 'receipt_engines.rapidocr',
         'receipt_engines.easyocr_engine', 'receipt_engines.orient',
@@ -88,7 +92,9 @@ exe = EXE(
     upx=True,
     console=False,
     disable_windowed_traceback=False,
-    argv_emulation=False,
+    # Turn Open Document Apple Events into argv so AirDrop / "Open with"
+    # Balance feeds the receipt inbox on a cold start.
+    argv_emulation=True,
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
@@ -121,6 +127,24 @@ app = BUNDLE(
         'SUVerifyUpdateBeforeExtraction': True,
         'SURequireSignedFeed': True,
         'SUEnableSystemProfiling': False,
+        # AirDrop / Finder "Open With" → receipt inbox pipeline.
+        'CFBundleDocumentTypes': [
+            {
+                'CFBundleTypeName': 'Image',
+                'CFBundleTypeRole': 'Viewer',
+                'LSHandlerRank': 'Alternate',
+                'LSItemContentTypes': [
+                    'public.image', 'public.jpeg', 'public.png',
+                    'public.heic', 'public.heif', 'public.tiff', 'com.compuserve.gif',
+                ],
+            },
+            {
+                'CFBundleTypeName': 'PDF',
+                'CFBundleTypeRole': 'Viewer',
+                'LSHandlerRank': 'Alternate',
+                'LSItemContentTypes': ['com.adobe.pdf'],
+            },
+        ],
     },
 )
 
