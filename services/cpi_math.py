@@ -106,9 +106,18 @@ def _carry_forward_baskets(
     Receipt coverage is patchy. Carrying the last observation forward lets a
     chained Laspeyres still register a price change when the purchase months
     are not adjacent. A later native row replaces the carried one.
+
+    Observations *before* ``months[0]`` seed the initial carry state so a
+    product bought just outside the window still anchors the first link.
     """
     filled: dict[str, dict[str, PricePoint]] = {}
     last: dict[str, PricePoint] = {}
+    if months:
+        start = months[0]
+        earlier = sorted(m for m in by_month if m < start)
+        for m in earlier:
+            for key, pt in by_month[m].items():
+                last[key] = pt
     for month in months:
         native = dict(by_month.get(month) or {})
         for key, pt in native.items():

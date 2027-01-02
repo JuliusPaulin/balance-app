@@ -22,6 +22,7 @@ datas = [('templates', 'templates'), ('static', 'static'), ('VERSION', '.'),
          ('services/update_config.json', 'services'),
          ('services/portfolio_seed.json', 'services'),
          ('services/portfolio_sources.json', 'services'),
+         ('services/cpi_mapping.json', 'services'),
          # Unsigned iOS Shortcut recipe — sign on a Mac with iCloud, or build
          # by hand from the in-app guide. iOS refuses unsigned imports.
          ('shortcuts', 'shortcuts')]
@@ -41,7 +42,7 @@ hiddenimports = ['webview', 'webview.platforms.cocoa', 'flask', 'flask_limiter',
 # named outright. A new module in any of these lists belongs here too.
 hiddenimports += ['core', 'config', 'ai', 'data', 'services', 'routes'] + [
     'routes.' + m for m in (
-        'bank_import', 'categories', 'csv_import', 'dashboard', 'merchant_rules',
+        'bank_import', 'categories', 'cpi', 'csv_import', 'dashboard', 'merchant_rules',
         'chat', 'net_worth', 'notes', 'planning', 'receipts', 'subscriptions',
         'system', 'transactions', 'portfolio',
     )
@@ -58,6 +59,7 @@ hiddenimports += ['core', 'config', 'ai', 'data', 'services', 'routes'] + [
         'receipt_engines.tesseract', 'receipt_engines.rapidocr',
         'receipt_engines.easyocr_engine', 'receipt_engines.orient',
         'portfolio', 'portfolio_catalog', 'portfolio_market', 'portfolio_math',
+        'cpi', 'cpi_math', 'cpi_products', 'cpi_statfin',
         'updates', 'update_session',
     )
 ]
