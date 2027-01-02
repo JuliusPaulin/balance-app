@@ -3,6 +3,9 @@
 Phone photos of receipts are often sideways (warranty slips, long thermal
 rolls) and email screenshots are often dark-mode. Trying four orientations and
 inverting a near-black frame is cheaper than asking the user to retake.
+
+Pillow is imported lazily so importing the OCR registry (and thus the Flask
+app) does not require Pillow on machines that only ever feed plain text.
 """
 
 from __future__ import annotations
@@ -11,23 +14,23 @@ import os
 import re
 import tempfile
 
-from PIL import Image, ImageOps
-
 
 _SCORE_WORDS = re.compile(
     r"(?i)\b(yhteens[aäãá]|summa|total|loppusumma|lidl|prisma|alko|"
     r"k-market|k-supermarket|s-market|pantti|pullopantti|eur|osto|"
-    r"oneblade|takuu|toimitus)\b"
+    r"takuu|toimitus)\b"
 )
 _MONEY = re.compile(r"\d{1,4}[.,]\d{2}")
 
 
-def prepare_image(im: Image.Image) -> Image.Image:
+def prepare_image(im):
     """RGB image, inverted when the frame is clearly a dark-mode screenshot."""
+    from PIL import ImageOps
+
     rgb = im.convert("RGB")
     grey = rgb.convert("L")
-    # Sample a coarse grid — full mean on a 7k-tall Lidl shot is fine, but
-    # keep it cheap anyway.
+    # Sample a coarse grid — full mean on a tall slip is fine, but keep it
+    # cheap anyway.
     w, h = grey.size
     step = max(1, min(w, h) // 80)
     samples = []
@@ -60,6 +63,7 @@ def ocr_with_orientation(path: str, engine_fn) -> str:
         return best_text
 
     try:
+        from PIL import Image
         base = Image.open(path)
     except Exception:
         return best_text
