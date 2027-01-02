@@ -199,7 +199,7 @@ _SKIP_NAME = re.compile(
 def _clean_name(name: str) -> str:
     name = re.sub(r"\s+", " ", (name or "").strip(" -–\t|"))
     name = re.sub(r"\s+\d+[.,]\d+\s*[x×*]\s*$", "", name, flags=re.I).strip()
-    # Alko / warehouse product codes glued on: "00537&BEEFEATER…" / "900537 & GIN"
+    # Alko / warehouse product codes glued on: "771201&NORDIC…" / "900001 & GIN"
     name = re.sub(r"^\d{3,}[&\s]*", "", name)
     name = re.sub(r"^[&\s\-–]+", "", name)
     name = re.sub(r"[:€]+\s*$", "", name).strip()

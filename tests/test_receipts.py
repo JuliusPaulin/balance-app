@@ -93,11 +93,11 @@ def test_parse_year_ocr_slip_and_vat_letter_prices():
     got = receipt_parse.parse_receipt_heuristic(
         (FIXTURES / "prisma_rotated.txt").read_text(encoding="utf-8")
     )
-    assert got["receipt_date"] == "2026-12-24"
+    assert got["receipt_date"] == "2026-03-03"
     lidl = receipt_parse.parse_receipt_heuristic(
         (FIXTURES / "lidl_plus_vat.txt").read_text(encoding="utf-8")
     )
-    assert abs(lidl["total"] - 121.97) <= 0.02
+    assert abs(lidl["total"] - 64.18) <= 0.02
     assert len(lidl["items"]) >= 5
     assert not any("säästö" in i["name"].lower() for i in lidl["items"])
     assert any("pantti" in i["name"].lower() for i in lidl["items"])
@@ -146,16 +146,16 @@ def test_match_split_uses_original_amount(client):
     """÷2 Split costs stores the share in amount; receipts still show the till total."""
     groceries = cat_id(client, "Groceries")
     res = client.post("/api/transactions", json={
-        "date": "2026-12-29",
-        "store": "LIDL ESPOO",
+        "date": "2026-03-15",
+        "store": "LIDL TESTIKAUPUNKI",
         "category_id": groceries,
-        "amount": 60.99,
-        "original_amount": 121.97,
+        "amount": 32.09,
+        "original_amount": 64.18,
         "type": "expense",
     })
     assert res.status_code == 201, res.get_json()
     tx = res.get_json()
-    assert tx["original_amount"] == 121.97
+    assert tx["original_amount"] == 64.18
     assert "Split" in (
         f"Split · your share {tx['amount']} of {tx['original_amount']}"
     )
@@ -164,10 +164,10 @@ def test_match_split_uses_original_amount(client):
     with db_conn() as conn:
         # Half alone must not match the full receipt total.
         half = receipt_match.match_receipt(
-            conn, config.LOCAL_USER_ID, "2026-12-29", 60.99
+            conn, config.LOCAL_USER_ID, "2026-03-15", 32.09
         )
         full = receipt_match.match_receipt(
-            conn, config.LOCAL_USER_ID, "2026-12-29", 121.97
+            conn, config.LOCAL_USER_ID, "2026-03-15", 64.18
         )
     assert half["match_status"] == "unmatched"
     assert full["match_status"] == "auto"

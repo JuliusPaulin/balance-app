@@ -1,13 +1,13 @@
 {
   "merchant": "Alko",
   "receipt_date": null,
-  "total": 156.93,
+  "total": 138.5,
   "items": [
-    {"name": "BEEFEATER DRY GIN", "total_price": 34.99},
-    {"name": "PUOLUSTUSLAITOS L", "total_price": 19.99},
-    {"name": "PIZZOLATO PROSECCO", "total_price": 12.99},
-    {"name": "CUVEE CELESTE CAVA", "total_price": 14.99},
-    {"name": "MARQUES DE ARIENZO", "total_price": 18.99},
-    {"name": "PHILIPPE DE NANTHE", "total_price": 35.99}
+    {"name": "NORDIC JUNIPER GIN", "total_price": 31.5},
+    {"name": "LAKEVIEW RIESLING", "total_price": 17.4},
+    {"name": "BUBBLE FEST PROSECCO", "total_price": 11.2},
+    {"name": "SUNHILL CAVA BRUT", "total_price": 13.8},
+    {"name": "RIO RED CRIANZA", "total_price": 16.25},
+    {"name": "CELLAR NIGHT SPARKLING", "total_price": 32.1}
   ]
 }

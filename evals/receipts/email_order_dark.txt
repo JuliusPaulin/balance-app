@@ -1,7 +1,7 @@
 Order Summary
-194310 - Gas Spring boot cargo 22,57
-Unit Price: 22,57
-Toimitus 7,17
-Vat Amount: 7,20
-Subtotal: 30,12
-Total 37,32
+881002 - Cabin Hatch Damper 18,40
+Unit Price: 18,40
+Toimitus 6,90
+Vat Amount: 5,06
+Subtotal: 25,30
+Total 25,30

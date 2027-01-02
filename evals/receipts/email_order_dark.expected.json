@@ -1,9 +1,9 @@
 {
   "merchant": null,
   "receipt_date": null,
-  "total": 37.32,
+  "total": 25.3,
   "items": [
-    {"name": "Gas Spring boot cargo", "total_price": 22.57},
-    {"name": "Toimitus", "total_price": 7.17}
+    {"name": "Cabin Hatch Damper", "total_price": 18.4},
+    {"name": "Toimitus", "total_price": 6.9}
   ]
 }
