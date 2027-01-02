@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.29.2
 
 Receipts sidebar badge: counts existing unlinked receipts only, and clears immediately after delete, link or unlink (and after inbox imports).
 
