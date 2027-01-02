@@ -1,0 +1,23 @@
+{
+  "merchant": "Lidl",
+  "receipt_date": "2026-01-22",
+  "total": 9.48,
+  "items": [
+    {
+      "name": "Tuoremaito 1l",
+      "total_price": 0.95
+    },
+    {
+      "name": "Pirkka Spaghetti",
+      "total_price": 0.79
+    },
+    {
+      "name": "Juusto Oltermanni",
+      "total_price": 4.25
+    },
+    {
+      "name": "Voi 500g",
+      "total_price": 3.49
+    }
+  ]
+}

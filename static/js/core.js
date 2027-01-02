@@ -305,6 +305,7 @@ document.querySelectorAll(".nav-item[data-page]").forEach(btn => {
             case "planning": loadPlanning(); break;
             case "portfolio": loadPortfolio(); break;
             case "import": loadBankStatus(); loadImportHistory(); break;
+            case "receipts": loadReceipts(); break;
             // Categories and merchant rules live in Settings now.
             case "settings": loadUpdatesSettings(); loadCategories(); break;
         }

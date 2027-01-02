@@ -29,7 +29,9 @@ hiddenimports = ['webview', 'webview.platforms.cocoa', 'flask', 'flask_limiter',
                  # drag strip, the window buttons' actions, the appearance.
                  # All three are imported inside functions, and a miss shows
                  # up only in the packaged app.
-                 'AppKit', 'PyObjCTools', 'PyObjCTools.AppHelper', 'objc']
+                 'AppKit', 'PyObjCTools', 'PyObjCTools.AppHelper', 'objc',
+                 # Receipt OCR imports these inside functions.
+                 'Vision', 'Quartz', 'Foundation']
 # The app's own code lives in four packages. PyInstaller does follow the static
 # imports in each __init__.py, but a miss here only shows up in the packaged
 # app — never in the tests, never in a run from source — so every module is
@@ -37,8 +39,8 @@ hiddenimports = ['webview', 'webview.platforms.cocoa', 'flask', 'flask_limiter',
 hiddenimports += ['core', 'config', 'ai', 'data', 'services', 'routes'] + [
     'routes.' + m for m in (
         'bank_import', 'categories', 'csv_import', 'dashboard', 'merchant_rules',
-        'chat', 'net_worth', 'notes', 'planning', 'subscriptions', 'system',
-        'transactions', 'portfolio',
+        'chat', 'net_worth', 'notes', 'planning', 'receipts', 'subscriptions',
+        'system', 'transactions', 'portfolio',
     )
 ] + [
     'ai.' + m for m in ('backends', 'chat', 'tools', 'runtime', 'icon_suggest', 'memory')
@@ -47,7 +49,10 @@ hiddenimports += ['core', 'config', 'ai', 'data', 'services', 'routes'] + [
 ] + [
     'services.' + m for m in (
         'category_icons', 'networth', 'planning', 'recurring', 'investment_import', 'enable_banking',
-        'exchange_rates',
+        'exchange_rates', 'receipt_ocr', 'receipt_parse', 'receipt_match',
+        'receipt_engines', 'receipt_engines.registry', 'receipt_engines.vision',
+        'receipt_engines.tesseract', 'receipt_engines.rapidocr',
+        'receipt_engines.easyocr_engine', 'receipt_engines.orient',
         'portfolio', 'portfolio_catalog', 'portfolio_market', 'portfolio_math',
         'updates', 'update_session',
     )

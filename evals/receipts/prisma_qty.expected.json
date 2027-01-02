@@ -1,0 +1,15 @@
+{
+  "merchant": "Prisma",
+  "receipt_date": "2026-04-05",
+  "total": 6.24,
+  "items": [
+    {
+      "name": "Fusilli pasta",
+      "total_price": 2.5
+    },
+    {
+      "name": "Omena",
+      "total_price": 3.74
+    }
+  ]
+}

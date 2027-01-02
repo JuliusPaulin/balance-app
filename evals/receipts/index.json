@@ -1,0 +1,52 @@
+[
+  {
+    "id": "kmarket_pasta",
+    "text": "kmarket_pasta.txt",
+    "image": "kmarket_pasta.png",
+    "expected": "kmarket_pasta.expected.json"
+  },
+  {
+    "id": "smarket_basics",
+    "text": "smarket_basics.txt",
+    "image": "smarket_basics.png",
+    "expected": "smarket_basics.expected.json"
+  },
+  {
+    "id": "lidl_mixed",
+    "text": "lidl_mixed.txt",
+    "image": "lidl_mixed.png",
+    "expected": "lidl_mixed.expected.json"
+  },
+  {
+    "id": "prisma_qty",
+    "text": "prisma_qty.txt",
+    "image": "prisma_qty.png",
+    "expected": "prisma_qty.expected.json"
+  },
+  {
+    "id": "lidl_plus_vat",
+    "text": "lidl_plus_vat.txt",
+    "image": "lidl_plus_vat.png",
+    "expected": "lidl_plus_vat.expected.json"
+  },
+  {
+    "id": "alko_codes",
+    "text": "alko_codes.txt",
+    "image": "alko_codes.png",
+    "expected": "alko_codes.expected.json"
+  },
+  {
+    "id": "email_order_dark",
+    "text": "email_order_dark.txt",
+    "image": "email_order_dark.png",
+    "expected": "email_order_dark.expected.json",
+    "style": "dark"
+  },
+  {
+    "id": "prisma_rotated",
+    "text": "prisma_rotated.txt",
+    "image": "prisma_rotated.png",
+    "expected": "prisma_rotated.expected.json",
+    "rotate": 270
+  }
+]

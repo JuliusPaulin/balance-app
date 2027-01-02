@@ -1,0 +1,8 @@
+{
+  "merchant": "Prisma",
+  "receipt_date": "2026-03-03",
+  "total": 41.5,
+  "items": [
+    {"name": "ShaveKit Pro Trim", "total_price": 41.5}
+  ]
+}

@@ -65,6 +65,10 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M12 4v12m0 0l-4-4m4 4l4-4"/></svg>
             Import
         </button>
+        <button class="nav-item" data-page="receipts">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 2v20l3-2 3 2 3-2 3 2 3-2 3 2V2l-3 2-3-2-3 2-3-2-3 2-3-2z"/><path d="M8 10h8M8 14h5"/></svg>
+            Receipts
+        </button>
         <button class="nav-item" data-page="trends">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
             Trends
@@ -611,6 +615,29 @@
                 <span class="note" id="import-footer-note"></span>
                 <button class="btn btn-secondary btn-sm" onclick="discardImport()">Cancel</button>
                 <button class="btn btn-primary btn-sm" onclick="confirmAllImports()" id="confirm-all-btn">Confirm all</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Receipts Page — photos / PDF / CSV → OCR → line items → bank match -->
+    <div class="page" id="page-receipts">
+        <div class="page-header">
+            <h1 class="page-title">Receipts</h1>
+        </div>
+        <div class="card" id="receipts-upload">
+            <div class="card-title">Add a receipt</div>
+            <p class="hint" style="margin:0 0 14px">One photo, PDF or CSV at a time. Text stays on this Mac — OCR uses Apple Vision when available.</p>
+            <div class="drop-zone" id="receipt-drop-zone">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 2v20l3-2 3 2 3-2 3 2 3-2 3 2V2l-3 2-3-2-3 2-3-2-3 2-3-2z"/><path d="M8 10h8M8 14h5"/></svg>
+                <p>Drop a receipt here or click to browse</p>
+                <p class="hint" id="receipt-ocr-hint">jpg, png, heic, PDF or CSV</p>
+                <input type="file" id="receipt-input" accept=".jpg,.jpeg,.png,.heic,.heif,.webp,.pdf,.csv,.txt,image/*" style="display:none">
+            </div>
+        </div>
+        <div class="card mt-4" id="receipts-list-card">
+            <div class="card-title">Your receipts</div>
+            <div id="receipts-list" class="receipts-list">
+                <p class="hint" id="receipts-empty">No receipts yet.</p>
             </div>
         </div>
     </div>
@@ -1369,6 +1396,7 @@
 <script src="/static/js/merchant-rules.js"></script>
 <script src="/static/js/transactions.js"></script>
 <script src="/static/js/import.js"></script>
+<script src="/static/js/receipts.js"></script>
 <script src="/static/js/period.js"></script>
 <script src="/static/js/dashboard.js"></script>
 <script src="/static/js/reports.js"></script>

@@ -1,0 +1,309 @@
+{
+  "text_summary": {
+    "cases": 4,
+    "merchant_accuracy": 1.0,
+    "date_accuracy": 1.0,
+    "total_accuracy": 1.0,
+    "item_f1": 1.0,
+    "item_price_accuracy": 1.0
+  },
+  "text_results": [
+    {
+      "id": "kmarket_pasta",
+      "parse": {
+        "merchant_ok": true,
+        "date_ok": true,
+        "total_ok": true,
+        "items": {
+          "expected": 5,
+          "got": 5,
+          "matched": 5,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "price_accuracy": 1.0,
+          "missing": [],
+          "extra": []
+        },
+        "got_total": 11.88,
+        "got_date": "2026-03-01",
+        "got_merchant": "K-Market"
+      }
+    },
+    {
+      "id": "smarket_basics",
+      "parse": {
+        "merchant_ok": true,
+        "date_ok": true,
+        "total_ok": true,
+        "items": {
+          "expected": 4,
+          "got": 4,
+          "matched": 4,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "price_accuracy": 1.0,
+          "missing": [],
+          "extra": []
+        },
+        "got_total": 11.02,
+        "got_date": "2026-02-15",
+        "got_merchant": "S-Market"
+      }
+    },
+    {
+      "id": "lidl_mixed",
+      "parse": {
+        "merchant_ok": true,
+        "date_ok": true,
+        "total_ok": true,
+        "items": {
+          "expected": 4,
+          "got": 4,
+          "matched": 4,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "price_accuracy": 1.0,
+          "missing": [],
+          "extra": []
+        },
+        "got_total": 9.48,
+        "got_date": "2026-01-22",
+        "got_merchant": "Lidl"
+      }
+    },
+    {
+      "id": "prisma_qty",
+      "parse": {
+        "merchant_ok": true,
+        "date_ok": true,
+        "total_ok": true,
+        "items": {
+          "expected": 2,
+          "got": 2,
+          "matched": 2,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "price_accuracy": 1.0,
+          "missing": [],
+          "extra": []
+        },
+        "got_total": 6.24,
+        "got_date": "2026-04-05",
+        "got_merchant": "Prisma"
+      }
+    }
+  ],
+  "ocr_skip_reason": null,
+  "ocr_engine": "tesseract",
+  "ocr_summary": {
+    "cases": 4,
+    "ocr_char_accuracy": 0.9931725285590691,
+    "ocr_similarity": 0.994523802206358,
+    "field_merchant": 1.0,
+    "field_date": 1.0,
+    "field_total": 1.0,
+    "e2e_item_f1": 1.0,
+    "e2e_item_price_accuracy": 1.0
+  },
+  "ocr_results": [
+    {
+      "id": "kmarket_pasta",
+      "ocr": {
+        "char_accuracy": 1.0,
+        "similarity": 1.0,
+        "chars_expected": 214,
+        "chars_got": 214,
+        "seconds": 0.5655105870000625
+      },
+      "e2e": {
+        "merchant_ok": true,
+        "date_ok": true,
+        "total_ok": true,
+        "items": {
+          "expected": 5,
+          "got": 5,
+          "matched": 5,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "price_accuracy": 1.0,
+          "pairs": [
+            {
+              "expected": "Maito 1L",
+              "got": "Maito 1L",
+              "similarity": 1.0
+            },
+            {
+              "expected": "Barilla Spaghetti 500g",
+              "got": "Barilla Spaghetti 500g",
+              "similarity": 1.0
+            },
+            {
+              "expected": "Rummo Penne Rigate",
+              "got": "Rummo Penne Rigate",
+              "similarity": 1.0
+            },
+            {
+              "expected": "Banaani kg",
+              "got": "Banaani kg",
+              "similarity": 1.0
+            },
+            {
+              "expected": "Kahvi Juhla Mokka",
+              "got": "Kahvi Juhla Mokka",
+              "similarity": 1.0
+            }
+          ]
+        },
+        "got_total": 11.88,
+        "got_date": "2026-03-01",
+        "got_merchant": "K-Market"
+      },
+      "ocr_text": "K-Market Kamppi\n\nMannerheimintie 20\n\n01.03.2026 17:42\n\nMaito 1L 1,59\n\nBarilla Spaghetti 500g 1,89\n\nRummo Penne Rigate 2,29\n\nBanaani kg 0,312 x 1,99\n0,62\n\nKahvi Juhla Mokka 5,49\n\nYHTEENSÄ 11,88\n\nKortti Visa\n\nKiitos käynnistä!\n"
+    },
+    {
+      "id": "smarket_basics",
+      "ocr": {
+        "char_accuracy": 0.9920634920634921,
+        "similarity": 0.9920634920634921,
+        "chars_expected": 126,
+        "chars_got": 126,
+        "seconds": 0.43271641199999067
+      },
+      "e2e": {
+        "merchant_ok": true,
+        "date_ok": true,
+        "total_ok": true,
+        "items": {
+          "expected": 4,
+          "got": 4,
+          "matched": 4,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "price_accuracy": 1.0,
+          "pairs": [
+            {
+              "expected": "Oivariini 550g",
+              "got": "Oivariini 550g",
+              "similarity": 1.0
+            },
+            {
+              "expected": "Leipä Vaasan",
+              "got": "Leipä Vaasan",
+              "similarity": 1.0
+            },
+            {
+              "expected": "Kananmuna 10kpl",
+              "got": "Kananmuna 10kpl",
+              "similarity": 1.0
+            },
+            {
+              "expected": "Tomaatti 1kg",
+              "got": "Tomaatti lkg",
+              "similarity": 0.9166666666666666
+            }
+          ]
+        },
+        "got_total": 11.02,
+        "got_date": "2026-02-15",
+        "got_merchant": "S-Market"
+      },
+      "ocr_text": "S-Market Töölö\n\n15.02.2026\n\nOivariini 550g 3,15\nLeipä Vaasan 2,49\nKananmuna 10kpl 2,89\nTomaatti lkg 2,49\nSUMMA 11,02\nBonuskortti\n"
+    },
+    {
+      "id": "lidl_mixed",
+      "ocr": {
+        "char_accuracy": 0.9913793103448276,
+        "similarity": 0.9913793103448276,
+        "chars_expected": 116,
+        "chars_got": 116,
+        "seconds": 0.44268901699979324
+      },
+      "e2e": {
+        "merchant_ok": true,
+        "date_ok": true,
+        "total_ok": true,
+        "items": {
+          "expected": 4,
+          "got": 4,
+          "matched": 4,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "price_accuracy": 1.0,
+          "pairs": [
+            {
+              "expected": "Tuoremaito 1l",
+              "got": "Tuoremaito ll",
+              "similarity": 0.9230769230769231
+            },
+            {
+              "expected": "Pirkka Spaghetti",
+              "got": "Pirkka Spaghetti",
+              "similarity": 1.0
+            },
+            {
+              "expected": "Juusto Oltermanni",
+              "got": "Juusto Oltermanni",
+              "similarity": 1.0
+            },
+            {
+              "expected": "Voi 500g",
+              "got": "Voi 500g",
+              "similarity": 1.0
+            }
+          ]
+        },
+        "got_total": 9.48,
+        "got_date": "2026-01-22",
+        "got_merchant": "Lidl"
+      },
+      "ocr_text": "Lidl Suomi Ky\n\n22.01.2026\n\nTuoremaito ll 0,95\n\nPirkka Spaghetti 0,79\n\nJuusto Oltermanni 4,25\n\nVoi 500g 3,49\n\nYHTEENSÄ 9,48\n"
+    },
+    {
+      "id": "prisma_qty",
+      "ocr": {
+        "char_accuracy": 0.989247311827957,
+        "similarity": 0.9946524064171123,
+        "chars_expected": 93,
+        "chars_got": 94,
+        "seconds": 0.3978920630001994
+      },
+      "e2e": {
+        "merchant_ok": true,
+        "date_ok": true,
+        "total_ok": true,
+        "items": {
+          "expected": 2,
+          "got": 2,
+          "matched": 2,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "price_accuracy": 1.0,
+          "pairs": [
+            {
+              "expected": "Fusilli pasta",
+              "got": "Fusilli pasta",
+              "similarity": 1.0
+            },
+            {
+              "expected": "Omena",
+              "got": "Omena",
+              "similarity": 1.0
+            }
+          ]
+        },
+        "got_total": 6.24,
+        "got_date": "2026-04-05",
+        "got_merchant": "Prisma"
+      },
+      "ocr_text": "Prisma Itis\n\n05.04.2026\n\nFusilli pasta\n\n2 kpl Xx 1,25 2,50\nOmena\n\n1,5 kg x 2,49 3,74\nYHTEENSÄ 6,24\n"
+    }
+  ]
+}

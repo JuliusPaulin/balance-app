@@ -22,3 +22,9 @@ scipy>=1.10
 pyinstaller>=6.0
 # Local MCP server (python -m balance_mcp). The desktop window does not import it.
 mcp>=2.3,<3
+# Receipt photo OCR: Apple Vision via PyObjC. Quartz/Cocoa already arrive with
+# pywebview; Vision is a separate framework binding. macOS only.
+pyobjc-framework-Vision>=13.0; sys_platform == "darwin"
+# Orientation + dark-mode prep for every OCR engine (Vision included). Without
+# Pillow the Vision path silently skips rotation and returns sideways OCR.
+Pillow>=10.0

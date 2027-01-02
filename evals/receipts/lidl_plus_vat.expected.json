@@ -1,0 +1,12 @@
+{
+  "merchant": "Lidl",
+  "receipt_date": "2026-03-15",
+  "total": 64.18,
+  "items": [
+    {"name": "Demojuusto Raaste", "total_price": 1.85},
+    {"name": "Testimehu appelsiini", "total_price": 3.49},
+    {"name": "Koemaito kevyt", "total_price": 1.58},
+    {"name": "Koekurkku irto", "total_price": 2.14},
+    {"name": "Pullopantti", "total_price": 0.2}
+  ]
+}

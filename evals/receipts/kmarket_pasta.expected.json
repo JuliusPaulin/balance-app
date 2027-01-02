@@ -1,0 +1,27 @@
+{
+  "merchant": "K-Market",
+  "receipt_date": "2026-03-01",
+  "total": 11.88,
+  "items": [
+    {
+      "name": "Maito 1L",
+      "total_price": 1.59
+    },
+    {
+      "name": "Barilla Spaghetti 500g",
+      "total_price": 1.89
+    },
+    {
+      "name": "Rummo Penne Rigate",
+      "total_price": 2.29
+    },
+    {
+      "name": "Banaani kg",
+      "total_price": 0.62
+    },
+    {
+      "name": "Kahvi Juhla Mokka",
+      "total_price": 5.49
+    }
+  ]
+}

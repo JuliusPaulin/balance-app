@@ -601,7 +601,7 @@ async function openCategoryDrilldown(catId, catName, months = []) {
     const total = data.sum_expense + data.sum_income;
 
     const tableRows = rows.map(r => `
-        <tr>
+        <tr class="row-clickable" style="cursor:pointer" title="Open transaction" onclick="openEditTransaction(${r.id})">
             <td style="font-size:13px;white-space:nowrap">${fmtDate(r.date)}</td>
             <td style="font-size:13px">${escapeHtml(r.store || "—")}</td>
             <td class="amount" style="font-size:13px;white-space:nowrap">${fmt2(r.amount)}</td>
@@ -651,7 +651,7 @@ async function openMonthDrilldown(month) {
     const rows = data.items || [];
 
     const tableRows = rows.length ? rows.map(r => `
-        <tr>
+        <tr class="row-clickable" style="cursor:pointer" title="Open transaction" onclick="openEditTransaction(${r.id})">
             <td style="font-size:13px;white-space:nowrap">${fmtDate(r.date)}</td>
             <td style="font-size:13px">${escapeHtml(r.store || "—")}</td>
             <td style="font-size:13px;color:var(--text-secondary)">${categoryIcon({ id: r.category_id, name: r.category_name })}${escapeHtml(r.category_name || "—")}</td>
@@ -989,7 +989,7 @@ async function openDayDrilldown(dateStr) {
     const rows = data.items || [];
     const total = rows.reduce((s, r) => s + r.amount, 0);
     const tableRows = rows.map(r => `
-        <tr>
+        <tr class="row-clickable" style="cursor:pointer" title="Open transaction" onclick="openEditTransaction(${r.id})">
             <td style="font-size:13px">${escapeHtml(r.store || "—")}</td>
             <td style="font-size:13px"><span class="category-tag">${categoryIcon({ id: r.category_id, name: r.category_name })}${escapeHtml(r.category_name || "")}</span></td>
             <td class="amount" style="font-size:13px;white-space:nowrap;text-align:right">${fmt2(r.amount)}</td>
