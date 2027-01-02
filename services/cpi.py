@@ -208,7 +208,16 @@ def compute_personal_cpi(
         official = {}
         official_error = str(exc)
 
-    finland_yoy = cpi_statfin.official_yoy(official, as_of, "SSS") if official else None
+    # Headline Finland YoY: last completed calendar month when StatFin has
+    # published it, otherwise the latest official month on or before as_of.
+    # as_of itself stays the calendar month (see last_completed_month above).
+    finland_as_of = (
+        cpi_statfin.latest_official_month(official, as_of, "SSS") if official else None
+    )
+    finland_yoy = (
+        cpi_statfin.official_yoy(official, finland_as_of, "SSS")
+        if finland_as_of else None
+    )
 
     # ── Grocery layer ────────────────────────────────────────────────
     receipt_rows = _receipt_rows(conn, uid, date_from, date_to)
@@ -382,6 +391,7 @@ def compute_personal_cpi(
         "as_of": as_of,
         "personal_yoy": round(personal_yoy, 2) if personal_yoy is not None else None,
         "personal_yoy_pct": _fmt_pct(personal_yoy),
+        "finland_as_of": finland_as_of,
         "finland_yoy": round(finland_yoy, 2) if finland_yoy is not None else None,
         "finland_yoy_pct": _fmt_pct(finland_yoy),
         "grocery_yoy": round(grocery_yoy, 2) if grocery_yoy is not None else None,

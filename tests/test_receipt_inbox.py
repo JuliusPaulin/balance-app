@@ -464,3 +464,35 @@ def test_sign_and_open_timeout(tmp_path):
     )
     assert result["ok"] is False
     assert result["error"] == "sign_failed"
+
+
+def test_reshare_after_receipt_delete_imports_again(client, inbox_dir):
+    """Deleting a receipt must not permanently skip the same bytes as a duplicate."""
+    csv = (
+        b"name,quantity,unit_price,total_price,date,merchant,receipt_total\n"
+        b"Reimport Milk,1,1.50,1.50,2026-03-01,Reimport Market,1.50\n"
+    )
+    receipt_inbox.set_enabled(True)
+    receipt_inbox.stop_watcher()
+    _write(inbox_dir, "re.csv", csv)
+    first = receipt_inbox.scan_inbox(force=True)
+    assert first[0]["status"] == "imported"
+    rid = first[0]["receipt_id"]
+    assert client.delete(f"/api/receipts/{rid}").status_code == 200
+    assert client.get("/api/receipts").get_json() == []
+
+    _write(inbox_dir, "re-again.csv", csv)
+    second = receipt_inbox.scan_inbox(force=True)
+    assert second[0]["status"] == "imported"
+    new_id = second[0]["receipt_id"]
+    assert new_id and new_id != rid
+    listed = client.get("/api/receipts").get_json()
+    assert len(listed) == 1
+    assert listed[0]["id"] == new_id
+
+    # While that receipt still exists, a third share stays a duplicate.
+    _write(inbox_dir, "re-third.csv", csv)
+    third = receipt_inbox.scan_inbox(force=True)
+    assert third[0]["status"] == "duplicate"
+    assert third[0]["receipt_id"] == new_id
+    assert len(client.get("/api/receipts").get_json()) == 1

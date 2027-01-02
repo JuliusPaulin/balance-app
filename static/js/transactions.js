@@ -668,7 +668,11 @@ async function deleteTransaction(id) {
         danger: true,
     })) return;
     await api(`/api/transactions/${id}`, { method: "DELETE" });
+    closeTopOverlay();
     await loadTransactions();
+    if (typeof refreshReceiptsAttention === "function") {
+        await refreshReceiptsAttention();
+    }
     toast("Transaction deleted");
 }
 

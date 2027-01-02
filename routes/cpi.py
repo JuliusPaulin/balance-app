@@ -40,6 +40,7 @@ def cpi_summary():
         "as_of": data["as_of"],
         "personal_yoy": data["personal_yoy"],
         "personal_yoy_pct": data["personal_yoy_pct"],
+        "finland_as_of": data.get("finland_as_of"),
         "finland_yoy": data["finland_yoy"],
         "finland_yoy_pct": data["finland_yoy_pct"],
         "grocery_layer_active": data["grocery_layer_active"],

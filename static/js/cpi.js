@@ -32,6 +32,20 @@ function fmtCpiDay(iso) {
     });
 }
 
+function fmtCpiMonth(ym) {
+    if (!ym || ym.length < 7) return "";
+    return new Date(ym + "-01").toLocaleDateString("en-GB", {
+        month: "short", year: "numeric",
+    });
+}
+
+function finlandCpiLabel(data) {
+    if (data.finland_as_of && data.as_of && data.finland_as_of !== data.as_of) {
+        return `Finland · ${fmtCpiMonth(data.finland_as_of)}`;
+    }
+    return "Finland";
+}
+
 function openPersonalCpi() {
     const btn = document.querySelector('.nav-item[data-page="trends"]');
     if (btn) btn.click();
@@ -48,11 +62,8 @@ async function loadDashboardCpiCard() {
         const data = await api("/api/cpi/summary");
         const personal = fmtCpiPct(data.personal_yoy);
         const finland = fmtCpiPct(data.finland_yoy);
-        const asOf = data.as_of
-            ? new Date(data.as_of + "-01").toLocaleDateString("en-GB", {
-                month: "short", year: "numeric",
-            })
-            : "";
+        const asOf = fmtCpiMonth(data.as_of);
+        const finlandLabel = finlandCpiLabel(data);
         host.innerHTML = `
             <button type="button" class="cpi-dash-btn" onclick="openPersonalCpi()" aria-label="Open Personal CPI in Trends">
                 <div class="cpi-dash-top">
@@ -66,7 +77,7 @@ async function loadDashboardCpiCard() {
                     </div>
                     <div class="cpi-dash-sep" aria-hidden="true"></div>
                     <div class="cpi-dash-main">
-                        <span class="cpi-dash-label">Finland</span>
+                        <span class="cpi-dash-label">${escapeHtml(finlandLabel)}</span>
                         <span class="cpi-dash-value cpi-dash-muted">${finland}</span>
                     </div>
                 </div>
@@ -98,18 +109,17 @@ function renderPersonalCpiSection(data) {
 
     const personal = fmtCpiPct(data.personal_yoy);
     const finland = fmtCpiPct(data.finland_yoy);
-    const asOfLabel = data.as_of
-        ? new Date(data.as_of + "-01").toLocaleDateString("en-GB", {
-            month: "short", year: "numeric",
-        })
-        : "—";
+    const asOfLabel = fmtCpiMonth(data.as_of) || "—";
+    const finlandLabel = (data.finland_as_of && data.as_of && data.finland_as_of !== data.as_of)
+        ? `Finland CPI · ${fmtCpiMonth(data.finland_as_of)}`
+        : "Finland CPI";
     headline.innerHTML = `
         <div class="cpi-kpi">
             <div class="cpi-kpi-label">Personal CPI</div>
             <div class="cpi-kpi-value">${personal}</div>
         </div>
         <div class="cpi-kpi">
-            <div class="cpi-kpi-label">Finland CPI</div>
+            <div class="cpi-kpi-label">${escapeHtml(finlandLabel)}</div>
             <div class="cpi-kpi-value">${finland}</div>
         </div>
         <div class="cpi-kpi">

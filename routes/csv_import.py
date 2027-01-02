@@ -694,6 +694,8 @@ def undo_import_batch(batch_id):
             "DELETE FROM transactions WHERE import_batch_id = %s AND user_id = %s",
             (batch_id, uid),
         )
+        from services.receipt_match import release_dangling_links
+        release_dangling_links(conn, uid)
         conn.execute(
             "UPDATE import_batches SET status = 'undone' WHERE id = %s AND user_id = %s",
             (batch_id, uid),

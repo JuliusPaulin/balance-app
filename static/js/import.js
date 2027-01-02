@@ -1275,6 +1275,9 @@ async function undoImport(batchId, count) {
     })) return;
     const res = await api(`/api/import/batch/${batchId}/undo`, { method: "POST" });
     toast(`${res.removed} transaction${res.removed === 1 ? "" : "s"} removed`);
+    if (typeof refreshReceiptsAttention === "function") {
+        await refreshReceiptsAttention();
+    }
     loadImportHistory();
 }
 

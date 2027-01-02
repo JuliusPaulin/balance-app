@@ -4,6 +4,14 @@
 
 Receipts sidebar badge: counts existing unlinked receipts only, and clears immediately after delete, link or unlink (and after inbox imports).
 
+Personal CPI: Finland's comparison uses the latest Statistics Finland month on or before the card's month, labeled when StatFin has not published that month yet.
+
+Send to Balance: sharing the same file again after its receipt was deleted imports it again, instead of skipping it as a duplicate.
+
+Deleting a linked transaction (or undoing the import that created it) unlinks the receipt so it can be matched again. The transaction edit modal closes after delete, and the Receipts badge refreshes.
+
+Merchant-rule hit counts scan unique store names instead of every transaction once per rule, so Settings and start-up stay quick on a full history.
+
 ## 1.29.1
 
 iPhone inbox fixes: watch the Shortcuts iCloud Documents `Balance Inbox` (where Save File actually writes) as well as CloudDocs; PDF receipts no longer crash the packaged app (`kCGPDFMediaBox` + Flate text extraction); failed inbox files retry after an update or via **Retry failed**; Set up the Shortcut installs as **Send to Balance** (not `.signed`).

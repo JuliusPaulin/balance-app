@@ -5,6 +5,7 @@ from datetime import datetime
 from flask import Blueprint, request, jsonify
 from data.schema import db_conn
 from core import current_user_id, bump_data_version
+from services.receipt_match import release_dangling_links
 
 bp = Blueprint("transactions", __name__)
 
@@ -301,5 +302,6 @@ def delete_transaction(t_id):
         )
         if cursor.rowcount == 0:
             return jsonify({"error": "Transaction not found"}), 404
+        release_dangling_links(conn, uid)
     bump_data_version()
     return "", 204
