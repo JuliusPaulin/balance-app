@@ -22,21 +22,16 @@ no iOS app, no Apple Developer account.
 
 ## Shortcut setup (happy path)
 
-On the Mac where Balance runs:
+The in-app guide is three visual steps and one primary button:
 
-1. Settings → enable **Receive receipts from iPhone** → **Set up the Shortcut**.
-2. Balance runs `shortcuts sign --mode anyone` on the bundled recipe and opens
-   the signed file; click **Add Shortcut** in Shortcuts.
-3. On the iPhone, share a receipt and pick **Send to Balance**.
+1. Click **Set up the Shortcut** (Balance signs the bundled recipe with
+   `shortcuts sign --mode anyone` and opens it).
+2. Click **Add Shortcut** in Shortcuts.
+3. On the iPhone, share a receipt → **Send to Balance**.
 
-Needs the same Apple ID on both devices with iCloud Drive on. The shortcut
-syncs through Shortcuts iCloud sync. Signing uses your Mac’s iCloud login —
-still no Developer Program. If iOS blocks a signed-from-elsewhere import,
-enable **Allow Untrusted Shortcuts** under Settings → Shortcuts.
-
-If signing fails (no iCloud sign-in, missing `shortcuts` CLI, non-Mac), the
-guide expands **Set up manually** (build in Shortcuts, or download +
-`scripts/sign_shortcut.sh`).
+iCloud requirements, Untrusted Shortcuts, and “what Balance does” sit under
+**More info**. If signing fails (no iCloud sign-in, missing `shortcuts` CLI,
+non-Mac), the guide expands **Set up manually**.
 
 What we ship:
 

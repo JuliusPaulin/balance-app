@@ -342,8 +342,10 @@ function openIphoneInboxGuide() {
     if (!el) return;
     el.style.display = "flex";
     setIphoneSetupStatus("");
-    const manual = document.getElementById("iphone-guide-manual");
-    if (manual) manual.open = false;
+    for (const id of ["iphone-guide-manual", "iphone-guide-more"]) {
+        const fold = document.getElementById(id);
+        if (fold) fold.open = false;
+    }
     renderIphoneInboxSettings();
 }
 
