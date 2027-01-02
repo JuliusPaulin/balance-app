@@ -138,7 +138,54 @@ def _pdf_unescape(inner: str) -> str:
                  .replace(r"\\", "\\"))
 
 
-def _pdf_strings_from_content(content: str) -> list[str]:
+def _pdf_text_encoding(data: bytes) -> str:
+    """Best-effort font encoding for PDF literal strings.
+
+    K-Ruoka till PDFs declare ``/MacRomanEncoding`` on the embedded Menlo
+    subset. Decoding those string bytes as Latin-1 leaves C1 controls
+    (U+008A for ``ä``, U+009A for ``ö``, U+0080 for ``Ä``) in the OCR text
+    and breaks YHTEENSÄ / product names. WinAnsi is cp1252 for our range.
+    """
+    # Scan the catalog, not inflated font-file streams — Encoding lives on
+    # the font dictionary.
+    head = data[: min(len(data), 256_000)]
+    raw = head.decode("latin-1", errors="ignore")
+    if "/MacRomanEncoding" in raw:
+        return "mac_roman"
+    if "/WinAnsiEncoding" in raw:
+        return "cp1252"
+    return "latin-1"
+
+
+def _decode_pdf_literal(inner: str, encoding: str) -> str:
+    """Unescape a PDF ``(…)`` string and decode with the font encoding."""
+    raw = _pdf_unescape(inner)
+    if encoding == "latin-1":
+        return raw
+    try:
+        return raw.encode("latin-1", errors="ignore").decode(
+            encoding, errors="replace"
+        )
+    except LookupError:
+        return raw
+
+
+def fix_macroman_mojibake(text: str) -> str:
+    """Repair text that was PDF-MacRoman bytes decoded as Latin-1.
+
+    Cheap fix for rows already stored with U+0080–U+009F C1 controls where
+    Finnish letters belong. Correct Unicode (ä ö Ä) is left alone — those
+    code points sit outside the C1 range.
+    """
+    if not text or not any(0x80 <= ord(c) <= 0x9F for c in text):
+        return text
+    try:
+        return text.encode("latin-1").decode("mac_roman")
+    except (UnicodeEncodeError, UnicodeDecodeError, LookupError):
+        return text
+
+
+def _pdf_strings_from_content(content: str, encoding: str = "latin-1") -> list[str]:
     """Pull show-text operands (Tj / TJ / ') out of a PDF content stream."""
     import re
 
@@ -146,17 +193,17 @@ def _pdf_strings_from_content(content: str) -> list[str]:
     for m in re.finditer(r"\((?:\\.|[^\\)])*\)\s*Tj", content):
         raw = m.group(0)
         inner = raw[1:raw.rfind(")")]
-        s = _pdf_unescape(inner)
+        s = _decode_pdf_literal(inner, encoding)
         if s.strip():
             out.append(s)
     for m in re.finditer(r"\[(.*?)\]\s*TJ", content, re.S):
         for sm in re.finditer(r"\((?:\\.|[^\\)])*\)", m.group(1)):
-            s = _pdf_unescape(sm.group(0)[1:-1])
+            s = _decode_pdf_literal(sm.group(0)[1:-1], encoding)
             if s.strip():
                 out.append(s)
     for m in re.finditer(r"\((?:\\.|[^\\)])*\)\s*'", content):
         raw = m.group(0)
-        s = _pdf_unescape(raw[1:raw.rfind(")")])
+        s = _decode_pdf_literal(raw[1:raw.rfind(")")], encoding)
         if s.strip():
             out.append(s)
     return out
@@ -199,17 +246,24 @@ def _pdf_embedded_text(data: bytes) -> str:
     on the missing ``CGPDFMediaBox`` symbol. Inflating the streams first is
     what the packaged path needs for text PDFs, and it runs the same on Linux
     so tests can cover it without Quartz.
+
+    Literal string bytes are decoded with the document's font Encoding
+    (``/MacRomanEncoding`` / ``/WinAnsiEncoding``), not blindly as Latin-1.
     """
     import re
+
+    encoding = _pdf_text_encoding(data)
 
     # 1) Inflated content streams (Tj/TJ) — the real receipt path.
     pieces: list[str] = []
     for blob in _pdf_inflate_streams(data):
         try:
+            # Byte-preserving mirror so we can re-decode string operands
+            # with the font encoding afterwards.
             content = blob.decode("latin-1", errors="ignore")
         except Exception:
             continue
-        pieces.extend(_pdf_strings_from_content(content))
+        pieces.extend(_pdf_strings_from_content(content, encoding))
     text = "\n".join(pieces)
     if _pdf_text_quality_ok(text):
         return text
@@ -223,7 +277,7 @@ def _pdf_embedded_text(data: bytes) -> str:
     parts = re.findall(r"\((?:\\.|[^\\)])*\)", raw)
     out = []
     for part in parts:
-        inner = _pdf_unescape(part[1:-1])
+        inner = _decode_pdf_literal(part[1:-1], encoding)
         if inner.strip():
             out.append(inner)
     text = "\n".join(out)
@@ -236,6 +290,7 @@ __all__ = [
     "OcrUnavailable",
     "available_engines",
     "describe_engines",
+    "fix_macroman_mojibake",
     "ocr_image_bytes",
     "ocr_image_path",
     "ocr_pdf_bytes",

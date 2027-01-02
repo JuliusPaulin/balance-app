@@ -116,15 +116,54 @@ def _iso_date(y, m, d):
         return None
 
 
+# K-Ruoka till chrome: register + lane + time + calendar date on one line.
+# The HH.MM time must never win over the trailing d.m.yyyy.
+_TILL_HEADER = re.compile(
+    r"(?i)^\s*K\d{2,4}\b.*?\bM\d+/\d+"
+)
+_TILL_TIME_THEN_DATE = re.compile(
+    r"(?i)\bK\d{2,4}\b.*?\b\d{1,2}\.\d{2}\s+(\d{1,2})\.(\d{1,2})\.(\d{4})\b"
+)
+
+
+def _iso_from_groups(g) -> str | None:
+    if len(g[0]) == 4:
+        return _iso_date(g[0], g[1], g[2])
+    return _iso_date(g[2], g[1], g[0])
+
+
 def extract_date(text: str) -> str | None:
-    for pat in _DATE_PATTERNS:
+    """Pick a calendar date from OCR text.
+
+    Prefer an explicit ``d.m.yyyy`` on a K-till header (after the HH.MM time)
+    so ``12.34    3.4.2026`` yields 2026-04-03, never 2026-04-12. Fall back
+    to dotted/ISO/slash dates anywhere in the text before the looser
+    space-separated pattern, which can turn a garbled ``12 4 2026`` into a
+    false day-12 when the real dotted date was lost to OCR.
+    """
+    text = text or ""
+    for line in text.splitlines():
+        m = _TILL_TIME_THEN_DATE.search(line)
+        if m:
+            iso = _iso_date(m.group(3), m.group(2), m.group(1))
+            if iso:
+                return iso
+
+    # Prefer precise calendar forms over space-separated guesses.
+    for pat in _DATE_PATTERNS[:3]:
         m = pat.search(text)
         if not m:
             continue
-        g = m.groups()
-        if len(g[0]) == 4:
-            return _iso_date(g[0], g[1], g[2])
-        return _iso_date(g[2], g[1], g[0])
+        iso = _iso_from_groups(m.groups())
+        if iso:
+            return iso
+    for pat in _DATE_PATTERNS[3:]:
+        m = pat.search(text)
+        if not m:
+            continue
+        iso = _iso_from_groups(m.groups())
+        if iso:
+            return iso
     return None
 
 
@@ -234,6 +273,10 @@ def _is_qty_explainer_name(name: str) -> bool:
 def parse_receipt_heuristic(text: str) -> dict:
     """Deterministic parse of Finnish grocery OCR text."""
     text = (text or "").replace("\r\n", "\n").replace("\r", "\n")
+    # PDF Flate path used to Latin-1-decode MacRoman bytes — repair that
+    # before YHTEENSÄ / product-name rules see C1 controls.
+    from services.receipt_ocr import fix_macroman_mojibake
+    text = fix_macroman_mojibake(text)
     # Soft OCR fixes that help every downstream rule.
     text = _normalize_ocr_text(text)
     items = []
@@ -246,6 +289,11 @@ def parse_receipt_heuristic(text: str) -> dict:
         if not s:
             continue
         if _SKIP_LINE.match(s):
+            pending_name = None
+            continue
+        # Till chrome ("K001  M000000/0000*  12.34  3.4.2026") carries a
+        # time that looks like money — never a product line.
+        if _TILL_HEADER.match(s) and re.search(r"\d{1,2}\.\d{1,2}\.\d{4}", s):
             pending_name = None
             continue
         if _TOTAL_LABEL.search(s) and not re.search(_MONEY, s):

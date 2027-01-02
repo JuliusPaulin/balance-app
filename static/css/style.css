@@ -6174,7 +6174,67 @@ input[type=range].pl-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0
     font-variant-numeric: tabular-nums;
     font-weight: 550; color: var(--text-secondary);
 }
-.modal-receipt { max-width: 480px; width: min(480px, 92vw); }
+.modal-receipt {
+    max-width: 480px;
+    width: min(480px, 92vw);
+    max-height: min(640px, calc(100vh - 48px));
+    overflow-y: auto;
+}
+.modal-receipt-picker {
+    max-width: 520px;
+    width: min(520px, 92vw);
+    max-height: min(640px, calc(100vh - 48px));
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 22px 22px 18px;
+}
+.modal-receipt-picker .modal-title { margin-bottom: 10px; }
+.receipt-picker-header,
+.receipt-picker-footer { flex-shrink: 0; }
+.receipt-picker-header .receipt-detail-meta { margin-bottom: 12px; }
+.receipt-picker-header .form-input { margin-bottom: 10px; }
+.receipt-picker-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+.receipt-picker-filters .btn.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+.receipt-picker-filters .btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+.receipt-picker-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 8px;
+    border-radius: 10px;
+    background: var(--bg-grouped);
+}
+.receipt-picker-empty { margin: 8px 4px; }
+.receipt-picker-footer { margin-top: 14px; }
+.receipt-candidate.is-highlighted {
+    background: var(--accent-softer);
+    box-shadow: inset 0 0 0 1px var(--accent-ring);
+}
+@media (max-width: 768px) {
+    .modal.modal-receipt,
+    .modal.modal-receipt-picker {
+        width: min(92vw, 520px);
+        max-width: min(92vw, 520px);
+        max-height: min(640px, calc(100vh - 48px));
+    }
+    .modal.modal-receipt-picker { overflow: hidden; }
+    .modal-receipt-picker .receipt-picker-filters .btn {
+        flex: none;
+        min-height: 32px;
+    }
+}
 .receipt-detail-meta {
     display: flex; justify-content: space-between; gap: 12px;
     margin: 0 0 14px; color: var(--text-secondary);

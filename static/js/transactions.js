@@ -553,11 +553,13 @@ async function pickReceiptForTransaction(tid) {
             <span class="money">${r.total != null ? fmt2(r.total) : "—"}</span>
         </button>`).join("");
     const html = `<div class="modal-overlay" onclick="if(event.target===this)this.remove()">
-        <div class="modal modal-receipt">
-            <div class="modal-title">Link a receipt</div>
-            <p class="hint">Unlinked receipts only.</p>
-            <div class="receipt-match">${rows || `<p class="hint">No unlinked receipts.</p>`}</div>
-            <div class="modal-actions">
+        <div class="modal modal-receipt-picker">
+            <div class="receipt-picker-header">
+                <div class="modal-title">Link a receipt</div>
+                <p class="hint">Unlinked receipts only.</p>
+            </div>
+            <div class="receipt-picker-list">${rows || `<p class="hint receipt-picker-empty">No unlinked receipts.</p>`}</div>
+            <div class="modal-actions receipt-picker-footer">
                 <button class="btn btn-secondary" onclick="this.closest('.modal-overlay').remove()">Cancel</button>
             </div>
         </div>
