@@ -201,6 +201,7 @@ def test_api_summary_and_history(client):
     body = res.get_json()
     assert body["as_of"] == "2026-01"
     assert body["finland_yoy"] == 1.6
+    assert body["finland_as_of"] == "2026-01"
     assert "basis" in body
 
     hist = client.get("/api/cpi/history?as_of=2026-01&offline=1")
@@ -237,7 +238,45 @@ def test_as_of_is_last_completed_month_not_statfin_lag(client, monkeypatch):
             today=date_cls(2027, 1, 15), offline=True,
         )
     assert result["as_of"] == "2026-12"
+    assert result["finland_as_of"] == "2026-12"
     assert result["finland_yoy"] == 1.6
+
+
+def _drop_cached_month(conn, month: str) -> None:
+    row = conn.execute(
+        "SELECT payload FROM cpi_cache WHERE cache_key = %s",
+        (cpi_statfin.CACHE_KEY,),
+    ).fetchone()
+    payload = json.loads(row["payload"])
+    for months in (payload.get("series") or {}).values():
+        months.pop(month, None)
+    conn.execute(
+        "UPDATE cpi_cache SET payload = %s WHERE cache_key = %s",
+        (json.dumps(payload), cpi_statfin.CACHE_KEY),
+    )
+
+
+def test_finland_yoy_falls_back_when_statfin_lags_as_of(client):
+    """as_of stays the last completed month; Finland uses the latest print."""
+    with db_conn() as conn:
+        _seed_cache(conn)
+        _drop_cached_month(conn, "2026-12")
+        result = cpi_service.compute_personal_cpi(
+            conn, config.LOCAL_USER_ID,
+            today=date(2027, 1, 2), offline=True,
+        )
+    assert result["as_of"] == "2026-12"
+    assert result["finland_as_of"] == "2026-11"
+    assert result["finland_yoy"] == 1.6
+    assert result["official"]["error"] is None
+    # History stays honest: December has no official print.
+    dec = next(h for h in result["history"] if h["month"] == "2026-12")
+    assert dec["finland_yoy"] is None
+
+    summary = client.get("/api/cpi/summary?as_of=2026-12&offline=1").get_json()
+    assert summary["as_of"] == "2026-12"
+    assert summary["finland_as_of"] == "2026-11"
+    assert summary["finland_yoy"] == 1.6
 
 
 def test_schema_has_cpi_tables(client):
@@ -263,6 +302,7 @@ def test_personal_cpi_ai_tool(client, monkeypatch):
     from ai.tools import personal_cpi
     out = personal_cpi(as_of="2026-01")
     assert out["as_of"] == "2026-01"
+    assert out["finland_as_of"] == "2026-01"
     assert out["finland_yoy"] == 1.6
     assert out["finland_yoy_pct"]
     assert "basis" in out

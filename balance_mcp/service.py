@@ -1458,6 +1458,8 @@ def _undo_import(conn, payload) -> dict:
             [_uid(), batch_id, *chunk],
         )
         removed += cursor.rowcount
+    from services.receipt_match import release_dangling_links
+    release_dangling_links(conn, _uid())
     conn.execute(
         "UPDATE import_batches SET status = 'undone' WHERE id = %s AND user_id = %s",
         (batch_id, _uid()),

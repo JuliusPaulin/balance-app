@@ -421,6 +421,70 @@ def test_manual_link_unlink_and_transaction_view(client):
                or "Vaasan" in i["name"] for i in receipt["items"])
 
 
+def test_deleting_linked_transaction_unlinks_receipt(client):
+    """ON DELETE SET NULL must not leave match_status as Linked."""
+    groceries = cat_id(client, "Groceries")
+    tx = add_tx(client, "2026-02-15", "S-MARKET", groceries, 11.02)
+    text = (FIXTURES / "smarket_basics.txt").read_text(encoding="utf-8")
+    created = client.post("/api/receipts/upload", json={"text": text}).get_json()
+    rid = created["id"]
+    client.post(f"/api/receipts/{rid}/link", json={"transaction_id": tx["id"]})
+    assert client.delete(f"/api/transactions/{tx['id']}").status_code == 204
+
+    listed = next(r for r in client.get("/api/receipts").get_json() if r["id"] == rid)
+    assert listed["transaction_id"] is None
+    assert listed["match_status"] == "unmatched"
+    detail = client.get(f"/api/receipts/{rid}").get_json()
+    assert detail["match_status"] == "unmatched"
+    assert detail["transaction"] is None
+    assert _attention(client)["needs_choice"] == 1
+
+
+def test_undo_import_unlinks_receipt(client):
+    groceries = cat_id(client, "Groceries")
+    from data.schema import db_conn
+    with db_conn() as conn:
+        batch = conn.execute(
+            "INSERT INTO import_batches (user_id, filename, status) "
+            "VALUES (%s, %s, 'completed') RETURNING id",
+            (config.LOCAL_USER_ID, "undo-receipt.csv"),
+        ).fetchone()["id"]
+        tx_id = conn.execute(
+            "INSERT INTO transactions "
+            "(user_id, date, store, category_id, amount, type, import_batch_id) "
+            "VALUES (%s, %s, %s, %s, %s, 'expense', %s) RETURNING id",
+            (config.LOCAL_USER_ID, "2026-02-15", "S-MARKET", groceries, 11.02, batch),
+        ).fetchone()["id"]
+    text = (FIXTURES / "smarket_basics.txt").read_text(encoding="utf-8")
+    created = client.post("/api/receipts/upload", json={"text": text}).get_json()
+    rid = created["id"]
+    client.post(f"/api/receipts/{rid}/link", json={"transaction_id": tx_id})
+    res = client.post(f"/api/import/batch/{batch}/undo")
+    assert res.status_code == 200, res.get_json()
+    listed = next(r for r in client.get("/api/receipts").get_json() if r["id"] == rid)
+    assert listed["match_status"] == "unmatched"
+    assert listed["transaction_id"] is None
+    assert _attention(client)["needs_choice"] == 1
+
+
+def test_dangling_linked_receipt_is_repaired_on_read(client):
+    """Rows left Linked after the FK cleared transaction_id heal on list/badge."""
+    from data.schema import db_conn
+    text = (FIXTURES / "smarket_basics.txt").read_text(encoding="utf-8")
+    created = client.post("/api/receipts/upload", json={"text": text}).get_json()
+    rid = created["id"]
+    client.post(f"/api/receipts/{rid}/link", json={"transaction_id": None})
+    with db_conn() as conn:
+        conn.execute(
+            "UPDATE receipts SET match_status = 'manual', transaction_id = NULL "
+            "WHERE id = %s",
+            (rid,),
+        )
+    listed = next(r for r in client.get("/api/receipts").get_json() if r["id"] == rid)
+    assert listed["match_status"] == "unmatched"
+    assert _attention(client)["needs_choice"] == 1
+
+
 def test_upload_csv_file(client, tmp_path, monkeypatch):
     monkeypatch.setattr(config, "RECEIPTS_DIR", str(tmp_path / "receipts"))
     csv_bytes = (
@@ -557,3 +621,68 @@ def test_init_db_keeps_receipts_additive(tmp_path):
         assert receipts is not None
     finally:
         db.reset_pool(original)
+
+
+def _attention(client):
+    res = client.get("/api/receipts/attention")
+    assert res.status_code == 200
+    return res.get_json()
+
+
+def test_attention_counts_unlinked_receipts_only(client):
+    """Badge fodder: existing receipts that are not linked — not inbox-seen."""
+    assert _attention(client)["needs_choice"] == 0
+
+    text = (FIXTURES / "smarket_basics.txt").read_text(encoding="utf-8")
+    created = client.post("/api/receipts/upload", json={"text": text}).get_json()
+    rid = created["id"]
+    # Force unmatched so the badge must show it (auto-link would zero it).
+    client.post(f"/api/receipts/{rid}/link", json={"transaction_id": None})
+    assert _attention(client)["needs_choice"] == 1
+
+    groceries = cat_id(client, "Groceries")
+    tx = add_tx(client, created["receipt_date"] or "2026-02-15",
+                "S-MARKET", groceries, created["total"] or 11.02)
+    client.post(f"/api/receipts/{rid}/link", json={"transaction_id": tx["id"]})
+    assert _attention(client)["needs_choice"] == 0
+
+    client.post(f"/api/receipts/{rid}/link", json={"transaction_id": None})
+    assert _attention(client)["needs_choice"] == 1
+
+    assert client.delete(f"/api/receipts/{rid}").status_code == 200
+    assert client.get("/api/receipts").get_json() == []
+    assert _attention(client)["needs_choice"] == 0
+
+
+def test_attention_survives_orphan_inbox_seen_row(client):
+    """Deleting a receipt must clear the badge even if inbox_seen is left behind."""
+    from data.schema import db_conn
+    from core import current_user_id
+
+    text = (FIXTURES / "kmarket_pasta.txt").read_text(encoding="utf-8")
+    created = client.post("/api/receipts/upload", json={"text": text}).get_json()
+    rid = created["id"]
+    client.post(f"/api/receipts/{rid}/link", json={"transaction_id": None})
+    assert _attention(client)["needs_choice"] == 1
+
+    # Simulate an inbox import trail pointing at this receipt.
+    with db_conn() as conn:
+        conn.execute(
+            "INSERT INTO receipt_inbox_seen "
+            "(user_id, content_hash, source_filename, receipt_id, status, error, seen_at) "
+            "VALUES (%s, %s, %s, %s, 'imported', NULL, datetime('now'))",
+            (current_user_id(), "fakehash-attention", "k.pdf", rid),
+        )
+
+    assert client.delete(f"/api/receipts/{rid}").status_code == 200
+    # Orphan seen row may still say imported (receipt_id SET NULL) — badge
+    # must follow the receipts table, not that trail.
+    with db_conn() as conn:
+        seen = conn.execute(
+            "SELECT status, receipt_id FROM receipt_inbox_seen "
+            "WHERE content_hash = %s",
+            ("fakehash-attention",),
+        ).fetchone()
+    assert seen["status"] == "imported"
+    assert seen["receipt_id"] is None
+    assert _attention(client)["needs_choice"] == 0

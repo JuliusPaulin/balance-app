@@ -183,17 +183,32 @@ def merchant_rule_stats():
             WHERE user_id = %s AND store != ''
         """, (uid,)).fetchall()
 
+    # One pass over unique (store, type) pairs. Matching every rule against
+    # every transaction is the same answer and, with a few hundred rules on a
+    # few thousand rows, the reason this endpoint sat in the tens of seconds.
+    groups: dict[tuple[str, str], list] = {}
+    for r in rows:
+        key = ((r["store"] or "").strip().lower(), r["type"])
+        slot = groups.get(key)
+        if slot is None:
+            groups[key] = [1, r["date"], r["store"]]
+        else:
+            slot[0] += 1
+            if r["date"] > slot[1]:
+                slot[1] = r["date"]
+
     stats = []
     for rule in rules:
         hit_count = 0
         last_match = None
-        for r in rows:
-            if rule["category_type"] != r["type"]:
+        want_type = rule["category_type"]
+        for (_store_l, typ), (n, last, store) in groups.items():
+            if want_type != typ:
                 continue
-            if _matches_rule(r["store"], rule["pattern"], rule["match_type"]):
-                hit_count += 1
-                if last_match is None or r["date"] > last_match:
-                    last_match = r["date"]
+            if _matches_rule(store, rule["pattern"], rule["match_type"]):
+                hit_count += n
+                if last_match is None or last > last_match:
+                    last_match = last
         stats.append({
             "rule_id": rule["id"],
             "hit_count": hit_count,

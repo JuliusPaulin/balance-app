@@ -257,6 +257,21 @@ def official_yoy(series: dict, month: str, coicop: str = "SSS") -> float | None:
     return (float(entry["point"]) / float(prev["point"]) - 1.0) * 100.0
 
 
+def latest_official_month(series: dict, as_of: str, coicop: str = "SSS") -> str | None:
+    """Latest published month on or before ``as_of`` that has a YoY figure.
+
+    StatFin publishes with a lag: on 2 Jan the last completed calendar month
+    is December, while table 15b5 may still end in November. The Personal CPI
+    card stays on the calendar month; the Finland comparison uses this month
+    so it does not go blank while the official series is one print behind.
+    """
+    months = series.get(coicop) or {}
+    for month in sorted((m for m in months if m <= as_of), reverse=True):
+        if official_yoy(series, month, coicop) is not None:
+            return month
+    return None
+
+
 def point_figure(series: dict, coicop: str, month: str) -> float | None:
     entry = (series.get(coicop) or {}).get(month)
     if not entry or entry.get("point") is None:

@@ -181,7 +181,8 @@ tool returns; a hit on spaghetti or Rummo counts as pasta.
 
 16. Personal inflation / Personal CPI / "which groceries rose most?" — call \
 personal_cpi. Quote personal_yoy_pct beside finland_yoy_pct, and say the \
-basis. For grocery movers, use groceries_up / groceries_down; do not invent \
+basis. If finland_as_of differs from as_of, name that Finland month. For \
+grocery movers, use groceries_up / groceries_down; do not invent \
 product names. This is not category_breakdown and not search_receipt_items.
 
 Answer in two or three sentences — this is a side panel, not a report. The one \

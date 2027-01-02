@@ -128,3 +128,25 @@ def test_apply_counts_only_what_it_changed(client, login, make_user):
 def test_apply_to_a_missing_rule_is_a_404(client, login, make_user):
     make_user()
     assert client.post("/api/merchant-rules/999999/apply").status_code == 404
+
+
+def test_stats_count_hits_and_last_match_by_type(client, login, make_user):
+    """Hit counts follow match type and skip the other transaction type."""
+    make_user()
+    groceries = cat_id(client, "Groceries")
+    salary = cat_id(client, "Job", "income")
+    add_tx(client, "2026-01-10", "K-Market Kamppi", groceries, 12.0)
+    add_tx(client, "2026-02-03", "K-Market Kamppi", groceries, 8.5)
+    add_tx(client, "2026-02-04", "K-Market Kamppi", salary, 8.5, type_="income")
+    add_tx(client, "2026-01-20", "Lidl", groceries, 5.0)
+
+    exact = _rule(client, "K-Market Kamppi", groceries, "exact")
+    contains = _rule(client, "k-market", groceries, "contains")
+    stats = {
+        row["rule_id"]: row
+        for row in client.get("/api/merchant-rules/stats").get_json()
+    }
+    assert stats[exact["id"]]["hit_count"] == 2
+    assert stats[exact["id"]]["last_match"] == "2026-02-03"
+    assert stats[contains["id"]]["hit_count"] == 2
+    assert stats[contains["id"]]["last_match"] == "2026-02-03"

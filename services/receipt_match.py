@@ -114,3 +114,24 @@ def match_receipt(conn, user_id, receipt_date, total, day_window=None):
     tx_id, status = decide_match(candidates)
     return {"candidates": candidates, "transaction_id": tx_id,
             "match_status": status}
+
+
+def release_dangling_links(conn, user_id) -> int:
+    """Mark receipts unmatched when their transaction is gone.
+
+    ``receipts.transaction_id`` is ON DELETE SET NULL, but ``match_status``
+    stayed ``auto`` / ``manual``. The list then said Linked, the detail view
+    offered no candidates, and the sidebar badge ignored the row.
+    """
+    cursor = conn.execute(
+        """
+        UPDATE receipts
+           SET match_status = 'unmatched',
+               updated_at = datetime('now')
+         WHERE user_id = %s
+           AND transaction_id IS NULL
+           AND match_status IN ('auto', 'manual')
+        """,
+        (user_id,),
+    )
+    return int(cursor.rowcount or 0)

@@ -19,8 +19,9 @@ recipe actually hits on iPhone and Mac) **and** the CloudDocs path (manual
 drops / older assumptions). An env override (``BALANCE_INBOX_DIR``) stays a
 single root — tests use that.
 
-Idempotency is by content hash: the same bytes are never imported twice once
-they have succeeded. A prior **failed** attempt is not terminal — the same
+Idempotency is by content hash: the same bytes are never imported twice while
+the receipt they created still exists. Deleting that receipt lets the same
+file be imported again. A prior **failed** attempt is not terminal — the same
 file can be retried after a fix, on an app update, or via Retry failed.
 """
 
@@ -267,6 +268,29 @@ def _already_seen(conn, uid: int, digest: str):
     ).fetchone()
 
 
+def _living_receipt_id(conn, uid: int, digest: str, receipt_id) -> int | None:
+    """The receipt this hash still points at, if any.
+
+    ``receipt_inbox_seen.receipt_id`` is SET NULL when the receipt is deleted,
+    but the seen row stays ``imported``. A later share of the same bytes must
+    not be treated as a duplicate of a receipt that is gone. A manual upload
+    of the same file still counts: match on ``receipts.content_hash``.
+    """
+    if receipt_id is not None:
+        row = conn.execute(
+            "SELECT id FROM receipts WHERE id = %s AND user_id = %s",
+            (receipt_id, uid),
+        ).fetchone()
+        if row:
+            return int(row["id"])
+    row = conn.execute(
+        "SELECT id FROM receipts WHERE user_id = %s AND content_hash = %s "
+        "ORDER BY id DESC LIMIT 1",
+        (uid, digest),
+    ).fetchone()
+    return int(row["id"]) if row else None
+
+
 def _record_seen(conn, uid: int, digest: str, filename: str,
                  status: str, receipt_id=None, error: str | None = None):
     conn.execute(
@@ -327,8 +351,9 @@ def ingest_inbox_file(path: str, *, user_id: int | None = None,
     Returns a result dict: ``{status, filename, receipt?, error?}``.
 
     A content hash previously recorded as ``failed`` is retried when
-    ``allow_failed_retry`` is true (the default). Successful imports and
-    duplicates still short-circuit.
+    ``allow_failed_retry`` is true (the default). A successful import still
+    short-circuits while that receipt exists; after the receipt is deleted
+    the same bytes are imported again.
     """
     uid = user_id if user_id is not None else current_user_id()
     root = root or inbox_path()
@@ -361,16 +386,20 @@ def ingest_inbox_file(path: str, *, user_id: int | None = None,
     with db_conn() as conn:
         prior = _already_seen(conn, uid, digest)
         if prior and prior["status"] in ("imported", "duplicate"):
-            dest = _move(path, processed_path(root))
-            result.update(
-                status="duplicate",
-                content_hash=digest,
-                receipt_id=prior["receipt_id"],
-                moved_to=dest,
+            living_id = _living_receipt_id(
+                conn, uid, digest, prior["receipt_id"]
             )
-            _record_seen(conn, uid, digest, filename, "duplicate",
-                         receipt_id=prior["receipt_id"])
-            return result
+            if living_id is not None:
+                dest = _move(path, processed_path(root))
+                result.update(
+                    status="duplicate",
+                    content_hash=digest,
+                    receipt_id=living_id,
+                    moved_to=dest,
+                )
+                _record_seen(conn, uid, digest, filename, "duplicate",
+                             receipt_id=living_id)
+                return result
         if prior and prior["status"] == "failed" and not allow_failed_retry:
             dest = _move(path, failed_path(root))
             result.update(
@@ -541,19 +570,38 @@ def recent_events(limit: int = 20, user_id: int | None = None) -> list[dict]:
     return [dict(r) for r in rows]
 
 
-def attention_counts(user_id: int | None = None) -> dict:
-    """How many inbox-imported receipts still need a choice, plus recent imports."""
+def unlinked_receipt_count(user_id: int | None = None) -> int:
+    """Receipts that still exist and are not linked to a transaction.
+
+    This is what the Receipts sidebar badge shows. It is **not** scoped to
+    inbox ``seen`` rows: a manual upload that needs a pick, and an inbox
+    import that couldn't auto-link, both count. Deleting a receipt drops it
+    immediately because the row is gone — the old query joined
+    ``receipt_inbox_seen``, which left orphan ``imported`` rows whose
+    ``receipt_id`` was SET NULL and made the badge look stuck when the client
+    also forgot to refresh.
+    """
     uid = user_id if user_id is not None else current_user_id()
     with db_conn() as conn:
-        needs = conn.execute(
+        row = conn.execute(
             """
-            SELECT COUNT(*) AS n FROM receipts r
-            JOIN receipt_inbox_seen s ON s.receipt_id = r.id AND s.user_id = r.user_id
-            WHERE r.user_id = %s AND r.match_status IN ('ambiguous', 'unmatched')
-              AND s.status = 'imported'
+            SELECT COUNT(*) AS n FROM receipts
+            WHERE user_id = %s
+              AND match_status IN ('ambiguous', 'unmatched')
             """,
             (uid,),
-        ).fetchone()["n"]
+        ).fetchone()
+    return int(row["n"] or 0)
+
+
+def attention_counts(user_id: int | None = None) -> dict:
+    """Unlinked receipts (badge), recent inbox imports, and failed inbox rows."""
+    uid = user_id if user_id is not None else current_user_id()
+    with db_conn() as conn:
+        from services.receipt_match import release_dangling_links
+        release_dangling_links(conn, uid)
+    needs = unlinked_receipt_count(uid)
+    with db_conn() as conn:
         recent = conn.execute(
             """
             SELECT COUNT(*) AS n FROM receipt_inbox_seen
@@ -570,7 +618,7 @@ def attention_counts(user_id: int | None = None) -> dict:
             (uid,),
         ).fetchone()["n"]
     return {
-        "needs_choice": int(needs or 0),
+        "needs_choice": needs,
         "imported_today": int(recent or 0),
         "failed_count": int(failed or 0),
     }

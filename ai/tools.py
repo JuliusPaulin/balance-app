@@ -1239,6 +1239,8 @@ def personal_cpi(as_of=None):
     rose most?', anything about own-price change versus the national index.
     Quote personal_yoy_pct and finland_yoy_pct; name the basis string so the
     user knows whether receipts or category prices drove the figure.
+    finland_as_of is the official month behind finland_yoy — name it when it
+    differs from as_of (StatFin publishes with a lag).
     """
     params = {}
     if as_of:
@@ -1278,6 +1280,7 @@ def personal_cpi(as_of=None):
         "as_of": data.get("as_of"),
         "personal_yoy": data.get("personal_yoy"),
         "personal_yoy_pct": data.get("personal_yoy_pct"),
+        "finland_as_of": data.get("finland_as_of"),
         "finland_yoy": data.get("finland_yoy"),
         "finland_yoy_pct": data.get("finland_yoy_pct"),
         "grocery_layer_active": data.get("grocery_layer_active"),
@@ -1542,7 +1545,8 @@ TOOL_SCHEMAS = [
                        "contributors. Use for 'what's my personal inflation?', "
                        "'Personal CPI', 'which groceries rose most?', "
                        "'am I beating Finland's CPI?'. Quote personal_yoy_pct "
-                       "and finland_yoy_pct; always mention basis so the user "
+                       "and finland_yoy_pct; name finland_as_of when it differs "
+                       "from as_of; always mention basis so the user "
                        "knows if receipts were dense enough.",
         "input_schema": {
             "type": "object",
