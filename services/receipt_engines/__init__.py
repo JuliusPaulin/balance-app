@@ -8,9 +8,12 @@ Built-ins
 * ``tesseract`` — local Tesseract with ``fin+swe+eng`` (best quality so far)
 * ``vision`` — Apple Vision on macOS (zero install; always the Mac fallback)
 * ``rapidocr`` — optional ONNX RapidOCR if ``rapidocr-onnxruntime`` is installed
+* ``easyocr`` — optional EasyOCR (slow; last resort)
 
-``auto`` (the default) picks the first available engine in that order. Override
-with ``RECEIPT_OCR_ENGINE`` or ``ocr_image_path(..., engine=...)``.
+``auto`` (the default) picks the first available engine in that order. Every
+engine path also tries upright → rotated orientations when the first pass
+looks empty or sideways. Override with ``RECEIPT_OCR_ENGINE`` or
+``ocr_image_path(..., engine=...)``.
 """
 
 from __future__ import annotations

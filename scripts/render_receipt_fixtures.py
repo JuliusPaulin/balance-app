@@ -37,7 +37,8 @@ def _font(size: int):
     return ImageFont.load_default()
 
 
-def render_receipt(text: str, seed: int) -> Image.Image:
+def render_receipt(text: str, seed: int, *, dark: bool = False,
+                   rotate: int = 0) -> Image.Image:
     rng = random.Random(seed)
     # ~40 px glyphs → ~900–1100 px wide receipts after padding; comparable to a
     # close phone photo of a thermal slip, not a thumbnail.
@@ -55,8 +56,12 @@ def render_receipt(text: str, seed: int) -> Image.Image:
     width = max(widths) + pad_x * 2
     height = pad_y * 2 + line_h * len(lines)
 
-    paper = (246, 241, 230)
-    ink = (28, 26, 24)
+    if dark:
+        paper = (18, 18, 20)
+        ink = (230, 232, 235)
+    else:
+        paper = (246, 241, 230)
+        ink = (28, 26, 24)
     img = Image.new("RGB", (width, height), paper)
     draw = ImageDraw.Draw(img)
     y = pad_y
@@ -82,13 +87,29 @@ def render_receipt(text: str, seed: int) -> Image.Image:
     img = img.filter(ImageFilter.GaussianBlur(radius=0.2))
     angle = rng.uniform(-1.2, 1.2)
     img = img.rotate(angle, resample=Image.BICUBIC, expand=True, fillcolor=paper)
+    if rotate:
+        img = img.rotate(int(rotate), expand=True, fillcolor=paper)
     return img
 
 
 def main():
+    import json
+
+    index_path = FIXTURES / "index.json"
+    meta = {}
+    if index_path.is_file():
+        for entry in json.loads(index_path.read_text(encoding="utf-8")):
+            meta[entry["text"]] = entry
+
     for i, path in enumerate(sorted(FIXTURES.glob("*.txt"))):
         text = path.read_text(encoding="utf-8")
-        img = render_receipt(text, seed=1000 + i)
+        info = meta.get(path.name, {})
+        img = render_receipt(
+            text,
+            seed=1000 + i,
+            dark=info.get("style") == "dark",
+            rotate=int(info.get("rotate") or 0),
+        )
         out = path.with_suffix(".png")
         img.save(out, format="PNG")
         print(f"wrote {out.name} {img.size[0]}x{img.size[1]}")

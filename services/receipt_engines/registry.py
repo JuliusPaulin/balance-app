@@ -5,9 +5,11 @@ from __future__ import annotations
 import os
 from typing import Callable
 
+from . import easyocr_engine as _easyocr
 from . import rapidocr as _rapidocr
 from . import tesseract as _tesseract
 from . import vision as _vision
+from .orient import ocr_with_orientation
 
 
 class OcrUnavailable(RuntimeError):
@@ -41,11 +43,19 @@ _ENGINES: dict[str, dict] = {
         "license": "Apache-2.0",
         "install": "pip install rapidocr-onnxruntime",
     },
+    "easyocr": {
+        "fn": _easyocr.ocr_image_path,
+        "available": _easyocr.available,
+        "label": "EasyOCR",
+        "local": True,
+        "license": "Apache-2.0",
+        "install": "pip install easyocr",
+    },
 }
 
 # Quality-first order from the fixture bake-off. Vision stays as the Mac
-# fallback when Tesseract is not on PATH.
-_AUTO_ORDER = ("tesseract", "vision", "rapidocr")
+# fallback when Tesseract is not on PATH. EasyOCR is last — accurate but slow.
+_AUTO_ORDER = ("tesseract", "vision", "rapidocr", "easyocr")
 
 
 def available_engines() -> list[str]:
@@ -98,6 +108,9 @@ def resolve_engine(name: str | None = None) -> str:
 
 
 def ocr_image_path(path: str, engine: str | None = None) -> str:
-    """Run one engine (or ``auto``) on an image path → plain text."""
+    """Run one engine (or ``auto``) on an image path → plain text.
+
+    Tries upright first, then rotates when the text looks sideways or empty.
+    """
     name = resolve_engine(engine)
-    return _ENGINES[name]["fn"](path)
+    return ocr_with_orientation(path, _ENGINES[name]["fn"])

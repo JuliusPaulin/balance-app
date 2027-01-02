@@ -488,6 +488,12 @@ function openTransactionModal(t = null) {
                            placeholder="0,00" title="Amount — comma or dot, e.g. 12,50">
                 </div>
             </div>
+            ${t && t.original_amount != null ? `
+            <p class="hint tx-split-hint" id="modal-t-split" style="margin:0">
+                Split · your share ${fmt2(t.amount)} of ${fmt2(t.original_amount)}
+                ${Math.abs(Number(t.original_amount) - 2 * Number(t.amount)) < 0.02
+                    ? " (½)" : ""}
+            </p>` : ""}
             <div id="modal-t-receipt" class="tx-receipt-slot" hidden></div>
             <div class="modal-actions">
                 ${isEdit ? `<button class="btn btn-secondary" style="color:var(--red)" onclick="deleteTransaction(${t.id})">Delete</button><div style="flex:1"></div>` : ""}

@@ -25,7 +25,9 @@ def ocr_image_path(path: str) -> str:
     import pytesseract
     from PIL import Image, ImageFilter, ImageOps
 
-    im = Image.open(path).convert("L")
+    from .orient import prepare_image
+
+    im = prepare_image(Image.open(path)).convert("L")
     w, h = im.size
     scale = max(1200 / max(w, h), 1.0)
     if scale > 1.01:

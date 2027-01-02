@@ -109,6 +109,10 @@ CREATE TABLE IF NOT EXISTS transactions (
     store       TEXT NOT NULL DEFAULT '',
     category_id INTEGER NOT NULL REFERENCES categories(id),
     amount      REAL NOT NULL,
+    -- Full pre-split amount when ÷2 Split costs (or a category split) wrote
+    -- only the user's share into ``amount``. NULL means the row is not split
+    -- — receipt matching then compares against ``amount`` as usual.
+    original_amount REAL,
     type        TEXT NOT NULL CHECK (type IN ('expense', 'income')),
     -- Which import created this row, so an import can be taken back whole.
     -- NULL for anything typed in by hand, and for everything imported before
@@ -403,6 +407,10 @@ def _ensure_sqlite_columns():
             # would put an undo button on transactions it might not own.
             conn.execute("ALTER TABLE transactions ADD COLUMN import_batch_id INTEGER "
                          "REFERENCES import_batches(id) ON DELETE SET NULL")
+        if "original_amount" not in cols:
+            # Additive only — existing halved imports left no trail of the full
+            # amount, so there is nothing honest to backfill.
+            conn.execute("ALTER TABLE transactions ADD COLUMN original_amount REAL")
     _ensure_closed_accounts_zeroed()
 
 

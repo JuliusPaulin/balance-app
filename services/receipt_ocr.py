@@ -57,30 +57,88 @@ def ocr_image_path(path: str, engine: str | None = None) -> str:
 
 
 def ocr_pdf_bytes(data: bytes) -> str:
-    """Best-effort PDF text. Prefer embedded text; Vision page render is Mac-only."""
+    """Best-effort PDF text. Prefer embedded text; else rasterise + image OCR."""
     text = _pdf_embedded_text(data)
     if text.strip():
         return text
-    if not vision_available():
-        # Fall back: rasterising a PDF without Vision is out of scope; tell the
-        # user to photograph the page or install nothing extra — just refuse.
-        raise OcrUnavailable(
-            "This PDF has no selectable text, and image OCR for PDFs needs "
-            "macOS Vision. Photograph the receipt or export it as a CSV."
-        )
-    fd, path = tempfile.mkstemp(suffix=".pdf")
+    # Rasterise page 1 when we can (pdftoppm / pdf2image), then run the same
+    # image OCR chain. Vision remains the Mac-native path when poppler is away.
+    raster = _pdf_rasterize_first_page(data)
+    if raster is not None:
+        fd, path = tempfile.mkstemp(suffix=".png")
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(raster)
+            return ocr_image_path(path)
+        finally:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+    if vision_available():
+        fd, path = tempfile.mkstemp(suffix=".pdf")
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(data)
+            return _vision_ocr_pdf(path)
+        finally:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+    raise OcrUnavailable(
+        "This PDF has no selectable text, and no PDF rasteriser is available. "
+        "Photograph the receipt or export it as a CSV."
+    )
+
+
+def _pdf_rasterize_first_page(data: bytes) -> bytes | None:
+    """PNG bytes for page 1, or None when poppler/pdf2image is missing."""
+    try:
+        from pdf2image import convert_from_bytes
+        pages = convert_from_bytes(data, first_page=1, last_page=1, dpi=200)
+        if not pages:
+            return None
+        import io
+        buf = io.BytesIO()
+        pages[0].save(buf, format="PNG")
+        return buf.getvalue()
+    except Exception:
+        pass
+    # pdftoppm CLI fallback
+    import subprocess
+    fd, pdf_path = tempfile.mkstemp(suffix=".pdf")
+    out_prefix = pdf_path + "_page"
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
-        return _vision_ocr_pdf(path)
+        subprocess.run(
+            ["pdftoppm", "-png", "-r", "200", "-f", "1", "-l", "1",
+             pdf_path, out_prefix],
+            check=False, capture_output=True,
+        )
+        cand = out_prefix + "-1.png"
+        if os.path.isfile(cand):
+            with open(cand, "rb") as fh:
+                return fh.read()
+    except Exception:
+        return None
     finally:
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
+        for p in (pdf_path, out_prefix + "-1.png"):
+            try:
+                os.unlink(p)
+            except OSError:
+                pass
+    return None
 
 
 def _pdf_embedded_text(data: bytes) -> str:
+    """Pull literal strings from a simple PDF. Refuse binary/compressed junk.
+
+    Real bank PDFs often store text in Flate streams — the naive ``(…)`` scrape
+    then returns mojibake that looks non-empty and blocks the image-OCR
+    fallback. Require a minimum of letters + a money or total keyword.
+    """
     import re
 
     try:
@@ -96,7 +154,14 @@ def _pdf_embedded_text(data: bytes) -> str:
                       .replace(r"\\", "\\"))
         if inner.strip():
             out.append(inner)
-    return "\n".join(out)
+    text = "\n".join(out)
+    letters = sum(1 for c in text if c.isalpha())
+    if letters < 40:
+        return ""
+    if not re.search(r"\d+[.,]\d{2}", text) and not re.search(
+            r"(?i)yhteens|summa|total|€|eur", text):
+        return ""
+    return text
 
 
 __all__ = [

@@ -1,0 +1,7 @@
+Order Summary
+194310 - Gas Spring boot cargo 22,57
+Unit Price: 22,57
+Toimitus 7,17
+Vat Amount: 7,20
+Subtotal: 30,12
+Total 37,32

@@ -52,6 +52,7 @@ hiddenimports += ['core', 'config', 'ai', 'data', 'services', 'routes'] + [
         'exchange_rates', 'receipt_ocr', 'receipt_parse', 'receipt_match',
         'receipt_engines', 'receipt_engines.registry', 'receipt_engines.vision',
         'receipt_engines.tesseract', 'receipt_engines.rapidocr',
+        'receipt_engines.easyocr_engine', 'receipt_engines.orient',
         'portfolio', 'portfolio_catalog', 'portfolio_market', 'portfolio_math',
         'updates', 'update_session',
     )

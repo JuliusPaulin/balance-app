@@ -1,0 +1,12 @@
+{
+  "merchant": "Lidl",
+  "receipt_date": "2026-12-29",
+  "total": 121.97,
+  "items": [
+    {"name": "Milbona Raastettu Mozzar", "total_price": 2.25},
+    {"name": "Solevita luomu omenamehu", "total_price": 7.77},
+    {"name": "Pohjolan Kevytmaito", "total_price": 2.78},
+    {"name": "Paprika punainen", "total_price": 4.76},
+    {"name": "Pullopantti", "total_price": 0.4}
+  ]
+}

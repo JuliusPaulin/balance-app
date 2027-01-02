@@ -5,7 +5,8 @@ Kamppi`` vs ``K MARKET 1234 HELSINKI``), so they are never used. A candidate
 must:
 
 * be an expense
-* match the receipt total to the cent (absolute amounts)
+* match the receipt total to the cent against ``original_amount`` when the
+  row is a ÷2 / category split (else against ``amount``)
 * fall within ``day_window`` calendar days of the receipt date
 
 Exactly one candidate → auto link. Several or none → the UI asks the user.
@@ -47,7 +48,8 @@ def find_candidates(conn, user_id, receipt_date, total,
 
     rows = conn.execute(
         """
-        SELECT t.id, t.date, t.store, t.amount, t.type, c.name AS category
+        SELECT t.id, t.date, t.store, t.amount, t.original_amount, t.type,
+               c.name AS category
         FROM transactions t
         JOIN categories c ON c.id = t.category_id
         WHERE t.user_id = %s AND t.type = 'expense'
@@ -73,13 +75,23 @@ def find_candidates(conn, user_id, receipt_date, total,
     for row in rows:
         if exclude_linked and row["id"] in linked:
             continue
-        if _cents(row["amount"]) != target:
+        # ÷2 split costs: the bank/import row holds the user's share, while the
+        # receipt still shows the full till total. Match against the original
+        # (pre-split) amount when we have it.
+        match_amount = row["original_amount"]
+        if match_amount is None:
+            match_amount = row["amount"]
+        if _cents(match_amount) != target:
             continue
         out.append({
             "id": row["id"],
             "date": row["date"],
             "store": row["store"],
             "amount": float(row["amount"]),
+            "original_amount": (
+                float(row["original_amount"])
+                if row["original_amount"] is not None else None
+            ),
             "category": row["category"],
         })
     return out

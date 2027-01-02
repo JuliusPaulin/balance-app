@@ -1202,7 +1202,7 @@ def search_receipt_items(q=None, period=None, month=None,
 
     data = _call_api("/api/receipts/items", params)
     items = data.get("items") or []
-    return {
+    out = {
         "period": window["label"],
         "q": q,
         "terms": data.get("terms") or [],
@@ -1217,10 +1217,19 @@ def search_receipt_items(q=None, period=None, month=None,
                 "total_price_eur": it.get("total_price_eur") or _eur(it.get("total_price")),
                 "merchant": it.get("merchant"),
                 "receipt_date": it.get("receipt_date"),
+                "share_note": it.get("share_note"),
             }
             for it in items[: min(int(limit or 50), MAX_ROWS)]
         ],
     }
+    # ÷2 split receipts: totals already reflect the user's share — say so.
+    if data.get("counted_at_share"):
+        out["counted_at_share"] = True
+        out["share_note"] = (
+            data.get("share_note")
+            or "Amounts are your share of split transactions (typically ½)."
+        )
+    return out
 
 
 def propose_memory_note(note=None):
@@ -1447,7 +1456,10 @@ TOOL_SCHEMAS = [
                        "food word in q; the tool expands common groups "
                        "(pasta → spaghetti, penne, Barilla, Rummo…). "
                        "Categories like Groceries are category_breakdown; this "
-                       "tool is for the receipt lines themselves.",
+                       "tool is for the receipt lines themselves. When a receipt "
+                       "is linked to a ÷2-split transaction, amounts are already "
+                       "your share (typically ½) — quote total_eur and mention "
+                       "share_note when present.",
         "input_schema": {
             "type": "object",
             "properties": {

@@ -511,7 +511,8 @@ def search_items():
             f"""
             SELECT i.id, i.name, i.quantity, i.unit_price, i.total_price,
                    r.id AS receipt_id, r.merchant, r.receipt_date,
-                   r.transaction_id, t.store AS transaction_store
+                   r.transaction_id, t.store AS transaction_store,
+                   t.amount AS tx_amount, t.original_amount AS tx_original_amount
             FROM receipt_items i
             JOIN receipts r ON r.id = i.receipt_id
             LEFT JOIN transactions t ON t.id = r.transaction_id
@@ -521,25 +522,42 @@ def search_items():
             """,
             (*params, limit),
         ).fetchall()
-        total = conn.execute(
-            f"""
-            SELECT COALESCE(SUM(i.total_price), 0) AS s, COUNT(*) AS n
-            FROM receipt_items i
-            JOIN receipts r ON r.id = i.receipt_id
-            LEFT JOIN transactions t ON t.id = r.transaction_id
-            WHERE {where}
-            """,
-            params,
-        ).fetchone()
 
-    items = [dict(r) for r in rows]
-    sum_total = float(total["s"] or 0)
+    # Split transactions (÷2): count line items at the user's share by default.
+    items = []
+    sum_total = 0.0
+    any_share = False
+    for r in rows:
+        it = dict(r)
+        share = 1.0
+        note = None
+        orig = it.pop("tx_original_amount", None)
+        amt = it.pop("tx_amount", None)
+        if orig is not None and amt is not None and float(orig) > 0:
+            share = float(amt) / float(orig)
+            if abs(share - 1.0) > 0.01:
+                any_share = True
+                note = ("your share (½)" if abs(share - 0.5) < 0.02
+                        else f"your share ({share:.0%})")
+                it["total_price"] = round(float(it["total_price"]) * share, 2)
+                if it.get("unit_price") is not None:
+                    it["unit_price"] = round(float(it["unit_price"]) * share, 2)
+        it["share_of_receipt"] = share
+        it["share_note"] = note
+        sum_total += float(it["total_price"] or 0)
+        items.append(it)
+
     return jsonify({
         "q": q,
         "terms": terms,
-        "count": int(total["n"] or 0),
-        "total": sum_total,
+        "count": len(items),
+        "total": round(sum_total, 2),
         "total_eur": _eur(sum_total),
+        "counted_at_share": any_share,
+        "share_note": (
+            "Line items on split transactions are counted at your share."
+            if any_share else None
+        ),
         "items": [
             {
                 **it,

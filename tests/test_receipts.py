@@ -75,7 +75,9 @@ def test_reconstruct_lines_keeps_price_on_item_row():
 def test_ocr_engine_registry_lists_and_resolves():
     from services import receipt_ocr
     engines = receipt_ocr.describe_engines()
-    assert {e["id"] for e in engines} >= {"tesseract", "vision", "rapidocr"}
+    assert {e["id"] for e in engines} >= {
+        "tesseract", "vision", "rapidocr", "easyocr",
+    }
     # On Linux CI / this agent, tesseract should resolve via auto when installed.
     available = receipt_ocr.available_engines()
     if available:
@@ -85,6 +87,20 @@ def test_ocr_engine_registry_lists_and_resolves():
             str(FIXTURES / "smarket_basics.png"), engine="tesseract"
         )
         assert "SUMMA" in text or "11" in text
+
+
+def test_parse_year_ocr_slip_and_vat_letter_prices():
+    got = receipt_parse.parse_receipt_heuristic(
+        (FIXTURES / "prisma_rotated.txt").read_text(encoding="utf-8")
+    )
+    assert got["receipt_date"] == "2026-12-24"
+    lidl = receipt_parse.parse_receipt_heuristic(
+        (FIXTURES / "lidl_plus_vat.txt").read_text(encoding="utf-8")
+    )
+    assert abs(lidl["total"] - 121.97) <= 0.02
+    assert len(lidl["items"]) >= 5
+    assert not any("säästö" in i["name"].lower() for i in lidl["items"])
+    assert any("pantti" in i["name"].lower() for i in lidl["items"])
 
 
 def test_photo_like_png_fixtures_are_readable_size():
@@ -124,6 +140,80 @@ def test_match_auto_unique(client):
     assert result["match_status"] == "auto"
     assert result["transaction_id"] is not None
     assert len(result["candidates"]) == 1
+
+
+def test_match_split_uses_original_amount(client):
+    """÷2 Split costs stores the share in amount; receipts still show the till total."""
+    groceries = cat_id(client, "Groceries")
+    res = client.post("/api/transactions", json={
+        "date": "2026-12-29",
+        "store": "LIDL ESPOO",
+        "category_id": groceries,
+        "amount": 60.99,
+        "original_amount": 121.97,
+        "type": "expense",
+    })
+    assert res.status_code == 201, res.get_json()
+    tx = res.get_json()
+    assert tx["original_amount"] == 121.97
+    assert "Split" in (
+        f"Split · your share {tx['amount']} of {tx['original_amount']}"
+    )
+
+    from data.schema import db_conn
+    with db_conn() as conn:
+        # Half alone must not match the full receipt total.
+        half = receipt_match.match_receipt(
+            conn, config.LOCAL_USER_ID, "2026-12-29", 60.99
+        )
+        full = receipt_match.match_receipt(
+            conn, config.LOCAL_USER_ID, "2026-12-29", 121.97
+        )
+    assert half["match_status"] == "unmatched"
+    assert full["match_status"] == "auto"
+    assert full["transaction_id"] == tx["id"]
+
+
+def test_import_confirm_stores_original_amount(client):
+    groceries = cat_id(client, "Groceries")
+    # Stage one expense via the CSV upload path's staging table directly.
+    from data.schema import db_conn
+    with db_conn() as conn:
+        batch = conn.execute(
+            "INSERT INTO import_batches (user_id, filename, status) "
+            "VALUES (%s, %s, 'pending') RETURNING id",
+            (config.LOCAL_USER_ID, "split.csv"),
+        ).fetchone()["id"]
+        staging = conn.execute(
+            """INSERT INTO import_staging
+                   (user_id, date, store, suggested_category, amount, type,
+                    confirmed, import_batch_id)
+               VALUES (%s, %s, %s, %s, %s, 'expense', 0, %s) RETURNING id""",
+            (config.LOCAL_USER_ID, "2026-03-01", "K-Market", "Groceries",
+             20.00, batch),
+        ).fetchone()["id"]
+
+    res = client.post("/api/import/confirm", json={
+        "batch_id": batch,
+        "items": [{
+            "id": staging,
+            "category_id": groceries,
+            "type": "expense",
+            "store": "K-Market",
+            "date": "2026-03-01",
+            "amount": 10.00,
+            "original_amount": 20.00,
+        }],
+    })
+    assert res.status_code == 200, res.get_json()
+    with db_conn() as conn:
+        row = conn.execute(
+            "SELECT amount, original_amount FROM transactions "
+            "WHERE import_batch_id = %s",
+            (batch,),
+        ).fetchone()
+    assert abs(row["amount"] - 10.00) < 0.01
+    assert abs(row["original_amount"] - 20.00) < 0.01
 
 
 def test_match_ambiguous_and_none(client):
@@ -241,6 +331,38 @@ def test_search_receipt_items_and_ai_tool(client, monkeypatch):
     names = " ".join(i["name"].lower() for i in result["items"])
     assert "barilla" in names or "spaghetti" in names
     assert "rummo" in names or "penne" in names or "pirkka" in names
+
+
+def test_receipt_items_count_at_split_share(client):
+    groceries = cat_id(client, "Groceries")
+    tx = client.post("/api/transactions", json={
+        "date": "2026-03-01",
+        "store": "K MARKET",
+        "category_id": groceries,
+        "amount": 5.94,
+        "original_amount": 11.88,
+        "type": "expense",
+    }).get_json()
+    text = (FIXTURES / "kmarket_pasta.txt").read_text(encoding="utf-8")
+    up = client.post("/api/receipts/upload", json={
+        "text": text, "prefer_ai": False,
+    }).get_json()
+    assert up["match_status"] == "auto"
+    assert up["transaction_id"] == tx["id"]
+
+    res = client.get("/api/receipts/items?q=barilla|spaghetti|pasta")
+    data = res.get_json()
+    assert data["counted_at_share"] is True
+    assert data["share_note"]
+    # Full Barilla on the receipt is 1,89; at ½ share → 0,95.
+    barilla = next(i for i in data["items"] if "barilla" in i["name"].lower())
+    assert abs(barilla["total_price"] - 0.95) <= 0.02
+    assert "share" in (barilla.get("share_note") or "").lower()
+
+    from ai.tools import search_receipt_items
+    tool = search_receipt_items(q="barilla", period="all_time")
+    assert tool.get("counted_at_share") is True
+    assert tool.get("share_note")
 
 
 def test_photo_like_png_fixtures_exist():

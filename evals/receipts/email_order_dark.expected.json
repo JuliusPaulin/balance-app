@@ -1,0 +1,9 @@
+{
+  "merchant": null,
+  "receipt_date": null,
+  "total": 37.32,
+  "items": [
+    {"name": "Gas Spring boot cargo", "total_price": 22.57},
+    {"name": "Toimitus", "total_price": 7.17}
+  ]
+}

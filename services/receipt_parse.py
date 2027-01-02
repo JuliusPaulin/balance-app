@@ -20,15 +20,31 @@ import re
 from datetime import date
 
 
-_MONEY = r"(\d{1,4}(?:[.,]\d{2}))"
+# Do not treat fragments of a calendar date (24.12.2026 → "12.20") as money.
+_MONEY = r"((?<![\d.])\d{1,4}[.,]\d{2})(?![\d.])"
 _TOTAL_LABEL = re.compile(
     r"(?i)\b(yhteens[aäãá]|yht\.?|summa|total|loppusumma)\b"
 )
+# Payment / VAT / promo / email chrome — never product lines.
 _SKIP_LINE = re.compile(
     r"(?i)^(yhteens[aäãá]|yht\.?|summa|total|loppusumma|kortti|card|visa|"
     r"mastercard|käteis|käteinen|debit|credit|alv|vat|veroton|vero|"
-    r"säästit|bonus|kiitos|thank|huom|www\.|puh\.|tel\.|iban|bic|"
-    r"y-tunnus|kuvaus|kpl\s+a-hinta|-------|\*+|=+|bonuskortti)"
+    r"säästit|säästö|saasto|bonus|kiitos|thank|huom|www\.|puh\.|tel\.|"
+    r"iban|bic|y-tunnus|kuvaus|kpl\s+a-hinta|-------|\*+|=+|bonuskortti|"
+    r"osto(\s+eur)?|korttimaksu|hyväksytty|lidl\s*plus|plussa|"
+    r"unit\s*price|subtotal|vat\s*amount|order\s*summary|"
+    r"shipping\s*address|toimitusosoite|alv%\s*vero|kanta-asiakas|"
+    r"korttitapahtuma)"
+)
+# Standalone qty / weight explainers after a priced line ("3 x 2,59 EUR",
+# "4 KPL 4,55 €/KPL", "0,216 KG 19,86 €/KG").
+_QTY_ONLY = re.compile(
+    rf"^(?:(?P<qty>\d+(?:[.,]\d+)?)\s*(?:kpl|kg|g|l|ltr|litraa)?\s*"
+    rf"(?:[x×*]{{1,2}})\s*(?P<unit>{_MONEY})"
+    rf"(?:\s*(?:EUR|€)?(?:/kg|/kpl)?)?"
+    rf"|(?P<qty2>\d+)\s*kpl\s+(?P<unit2>{_MONEY})\s*(?:€|EUR)?(?:/kpl)?"
+    rf"|(?P<wqty>\d+[.,]\d+)\s*kg\s+(?P<wunit>{_MONEY})\s*(?:€|EUR)?(?:/kg)?)\s*$",
+    re.I,
 )
 _DATE_PATTERNS = (
     re.compile(r"\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b"),
@@ -47,6 +63,7 @@ _MERCHANT_HINTS = (
     ("alepa", "Alepa"),
     ("sale ", "Sale"),
     ("lidl", "Lidl"),
+    ("alko", "Alko"),
 )
 def parse_money(value) -> float | None:
     """Finnish/EU amount → float. Accepts ``1,99``, ``1.99``, ``12,50``."""
@@ -76,9 +93,24 @@ def parse_money(value) -> float | None:
     return -val if neg else val
 
 
+def _fix_ocr_year(year: int) -> int:
+    """Repair a common OCR slip: 2026 → 2006 (middle digit read as 0).
+
+    Receipts in this app are current; a year in 2000–2009 that becomes a
+    near-present year by flipping the third digit is almost always that slip.
+    """
+    if 2000 <= year <= 2009:
+        fixed = 2020 + (year % 10)
+        today = date.today()
+        if today.year - 1 <= fixed <= today.year + 1:
+            return fixed
+    return year
+
+
 def _iso_date(y, m, d):
     try:
-        return date(int(y), int(m), int(d)).isoformat()
+        y = _fix_ocr_year(int(y))
+        return date(y, int(m), int(d)).isoformat()
     except ValueError:
         return None
 
@@ -148,20 +180,38 @@ _QTY_UNIT = re.compile(
     rf"(?:\s+(?P<total>{_MONEY}))?\s*$",
     re.I,
 )
-_LINE_TOTAL = re.compile(rf"(?P<total>{_MONEY})\s*$")
-_UNIT_AND_TOTAL = re.compile(rf"(?P<unit>{_MONEY})\s+(?P<total>{_MONEY})\s*$")
+# Lidl prints a VAT class letter after the price: "Mozzarella 2,25 B".
+# Phone OCR often leaves glyph crumbs after the amount ("34.99 I J s |" /
+# "19.99 1 |").
+_TRAIL = r"(?:\s*[A-D])?(?:\s*[|IlJjSsNnKk,.:€\d]*)*"
+_LINE_TOTAL = re.compile(rf"(?P<total>{_MONEY}){_TRAIL}$")
+_UNIT_AND_TOTAL = re.compile(
+    rf"(?P<unit>{_MONEY})\s+(?P<total>{_MONEY}){_TRAIL}$"
+)
 _NAME_ONLY = re.compile(r"^[A-Za-zÅÄÖåäö0-9][\wÅÄÖåäö /&.'%\-]{1,80}$")
+# Email / web order noise that still looks like "Name 22,57".
+_SKIP_NAME = re.compile(
+    r"(?i)^(unit\s*price|subtotal|vat(\s*amount)?|shipping|toimitusmaksu|"
+    r"order\s*total|grand\s*total|säästöt\s*yhteensä)$"
+)
 
 
 def _clean_name(name: str) -> str:
-    name = re.sub(r"\s+", " ", (name or "").strip(" -–\t"))
+    name = re.sub(r"\s+", " ", (name or "").strip(" -–\t|"))
     name = re.sub(r"\s+\d+[.,]\d+\s*[x×*]\s*$", "", name, flags=re.I).strip()
+    # Alko / warehouse product codes glued on: "00537&BEEFEATER…" / "900537 & GIN"
+    name = re.sub(r"^\d{3,}[&\s]*", "", name)
+    name = re.sub(r"^[&\s\-–]+", "", name)
+    name = re.sub(r"[:€]+\s*$", "", name).strip()
+    # Trailing OCR crumbs after a clean name.
+    name = re.sub(r"\s+[|IlJjSsN,]{1,4}$", "", name).strip()
     return name[:120]
 
 
 def _is_totalish_name(name: str) -> bool:
     return bool(re.search(
-        r"(?i)yhteens|yht\.?|summa|total|alv|visa|mastercard|debit|loppusumma",
+        r"(?i)yhteens|yht\.?|summa|total|alv|visa|mastercard|debit|loppusumma|"
+        r"osto|kortti|säästö|saasto|unit\s*price|subtotal|vat",
         name or "",
     ))
 
@@ -186,11 +236,29 @@ def parse_receipt_heuristic(text: str) -> dict:
         if _TOTAL_LABEL.search(s) and not re.search(_MONEY, s):
             pending_name = None
             continue
+        # Negative promo / discount lines ("Lidl Plus -säästösi -0,23",
+        # "PLUSSA-ETU 3,20-").
+        if re.search(
+                r"(?i)säästö|saasto|alennus|discount|lidl\s*plus|plussa-etu",
+                s) and (
+                re.search(r"-\s*\d+[.,]\d{2}", s)
+                or re.search(rf"{_MONEY}\s*-$", s)):
+            pending_name = None
+            continue
+        # Bare qty/weight explainer after a priced row — not its own item.
+        if _QTY_ONLY.match(s):
+            pending_name = None
+            continue
+        # ALV percentage table rows: "25.50%" / "B 13,5% 14,51 107,46 121,97"
+        if re.search(r"\d+[.,]\d+\s*%", s) and not re.search(
+                r"[A-Za-zÅÄÖåäö]{3,}", re.sub(r"(?i)alv|vat|brutto|netto|vero", "", s)):
+            pending_name = None
+            continue
 
         # Bare total carrying a name from the previous line (weight/qty split).
-        if pending_name and re.fullmatch(rf"{_MONEY}", s):
+        if pending_name and re.fullmatch(rf"{_MONEY}\s*[A-D]?", s):
             total = parse_money(s)
-            if total is not None:
+            if total is not None and total > 0:
                 items.append({
                     "name": _clean_name(pending_name),
                     "quantity": 1.0,
@@ -211,7 +279,9 @@ def parse_receipt_heuristic(text: str) -> dict:
             if not name:
                 name = _clean_name(pending_name) if pending_name else ""
             pending_name = None
-            if name and total is not None and not _is_totalish_name(name):
+            if (name and total is not None and total > 0
+                    and not _is_totalish_name(name)
+                    and not _SKIP_NAME.match(name)):
                 items.append({
                     "name": name,
                     "quantity": quantity,
@@ -226,7 +296,9 @@ def parse_receipt_heuristic(text: str) -> dict:
             total = parse_money(um.group("total"))
             unit_price = parse_money(um.group("unit"))
             pending_name = None
-            if name and total is not None and not _is_totalish_name(name):
+            if (name and total is not None and total > 0
+                    and not _is_totalish_name(name)
+                    and not _SKIP_NAME.match(name)):
                 items.append({
                     "name": name,
                     "quantity": 1.0,
@@ -236,13 +308,36 @@ def parse_receipt_heuristic(text: str) -> dict:
             continue
 
         tm = _LINE_TOTAL.search(s)
-        if tm and not re.fullmatch(rf"{_MONEY}", s):
+        if tm and not re.fullmatch(rf"{_MONEY}\s*[A-D]?", s):
             total = parse_money(tm.group("total"))
             name = _clean_name(s[: tm.start()])
             pending_name = None
-            if (name and total is not None
+            if (name and total is not None and total > 0
                     and not _is_totalish_name(name)
+                    and not _SKIP_NAME.match(name)
                     and not re.fullmatch(r"[\d./:\-]+", name)):
+                items.append({
+                    "name": name,
+                    "quantity": 1.0,
+                    "unit_price": total,
+                    "total_price": total,
+                })
+            continue
+
+        # Last money token on the line — phone OCR often leaves junk after
+        # the price that breaks a strict end-anchor (backslashes, barcodes).
+        money_hits = list(re.finditer(_MONEY, s))
+        if money_hits and not re.fullmatch(rf"{_MONEY}\s*[A-D]?", s):
+            last = money_hits[-1]
+            total = parse_money(last.group(1))
+            name = _clean_name(s[: last.start()])
+            # Ignore pure date/time prefixes and payment chrome.
+            pending_name = None
+            if (name and total is not None and total > 0
+                    and not _is_totalish_name(name)
+                    and not _SKIP_NAME.match(name)
+                    and not re.fullmatch(r"[\d./:\-]+", name)
+                    and re.search(r"[A-Za-zÅÄÖåäö]{2,}", name)):
                 items.append({
                     "name": name,
                     "quantity": 1.0,
@@ -258,15 +353,14 @@ def parse_receipt_heuristic(text: str) -> dict:
         pending_name = None
 
     labeled_total = extract_total(text)
-    item_sum = round(sum(i["total_price"] for i in items), 2) if items else None
-
-    # Drop a trailing item that is clearly the total line mis-parsed.
+    # Drop items that are clearly the labeled total repeated as a product.
     if items and labeled_total is not None:
-        last = items[-1]
-        if (abs(last["total_price"] - labeled_total) <= 0.02
-                and _is_totalish_name(last["name"])):
-            items = items[:-1]
-            item_sum = round(sum(i["total_price"] for i in items), 2) if items else None
+        items = [
+            i for i in items
+            if not (abs(i["total_price"] - labeled_total) <= 0.02
+                    and _is_totalish_name(i["name"]))
+        ]
+    item_sum = round(sum(i["total_price"] for i in items), 2) if items else None
 
     total = _reconcile_total(labeled_total, item_sum, items)
 
@@ -294,31 +388,28 @@ def _normalize_ocr_text(text: str) -> str:
         if 1 <= a <= 31 and 1 <= b <= 12:
             return m.group(0)
         return f"{m.group(1)},{m.group(2)}"
-    text = re.sub(r"\b(\d{1,4})[ ](\d{2})\b(?!\s*\d{4})", _join_money, text)
+    # Join "1 59" → "1,59", but never "23 29,95" (qty/code before a real price)
+    # or a day/month pair ahead of a year.
+    text = re.sub(
+        r"(?<![/\d])\b(\d{1,4})[ ](\d{2})\b(?!\s*\d{4})(?![.,]\d)",
+        _join_money,
+        text,
+    )
     return text
 
 
 def _reconcile_total(labeled, item_sum, items):
-    """Prefer a labeled total; fall back to the items when they clearly agree.
+    """Prefer an explicit YHTEENSÄ / SUMMA total over a reconstructed sum.
 
-    If the label is missing but the items sum, use that. If both exist and
-    disagree by more than a cent, keep the label — unless the label equals a
-    single item price (Vision grabbed a line total as SUMMA's neighbour) and
-    the items sum to something else coherent.
+    Lidl and similar layouts print the real total on YHTEENSÄ and also repeat
+    it on OSTO / VAT brutto lines. When the item list is incomplete (discount
+    lines skipped, weight explainers ignored), the sum can be wildly wrong —
+    never let that override a labeled total. The only time we prefer the sum
+    is when the label is missing entirely.
     """
-    if labeled is None:
-        return item_sum
-    if item_sum is None:
+    if labeled is not None:
         return labeled
-    if abs(labeled - item_sum) <= 0.05:
-        return labeled
-    item_prices = [i["total_price"] for i in items]
-    if (len(items) >= 2
-            and any(abs(labeled - p) <= 0.02 for p in item_prices)
-            and not any(abs(item_sum - p) <= 0.02 for p in item_prices)):
-        # Labeled "total" is just a repeated line price; trust the sum.
-        return item_sum
-    return labeled
+    return item_sum
 
 
 def parse_receipt_csv(text: str) -> dict:

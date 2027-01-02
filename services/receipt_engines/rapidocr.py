@@ -27,7 +27,24 @@ def ocr_image_path(path: str) -> str:
         raise RuntimeError(
             "RapidOCR is not installed. pip install rapidocr-onnxruntime"
         )
-    result, _ = _get_reader()(path)
+    import os
+    import tempfile
+
+    from PIL import Image
+
+    from .orient import prepare_image
+
+    prepared = prepare_image(Image.open(path))
+    fd, tmp = tempfile.mkstemp(suffix=".png")
+    os.close(fd)
+    try:
+        prepared.save(tmp, format="PNG")
+        result, _ = _get_reader()(tmp)
+    finally:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
     if not result:
         return ""
     rows = []

@@ -1095,12 +1095,14 @@ function confirmSplit(itemId, totalAmount) {
     // stamped the table's full amount/category onto `orig` (_editedAmount,
     // _selectedCatId) — those must NOT leak into the parts, or every part
     // renders and confirms with the original's full amount and category.
+    const fullAmount = effAmount(orig);
     const splitItems = parts.map((p, i) => ({
         ...orig,
         id: `split_${itemId}_${i}`,
         _isSplit: true,
         _stagingId: orig.id,
         _splitCategoryId: p.category_id,
+        _splitOriginalAmount: fullAmount,
         _editedAmount: undefined,
         _selectedCatId: undefined,
         amount: p.amount,
@@ -1130,6 +1132,14 @@ async function confirmAllImports() {
             date: effDate(item),
             amount: effAmount(item),
         };
+        // ÷2 Split costs: remember the full pre-halve amount so a receipt for
+        // the till total still auto-links. Category splits pass the parent
+        // total the same way when the modal kept it.
+        if (item._preHalveAmount != null) {
+            entry.original_amount = item._preHalveAmount;
+        } else if (item._isSplit && item._splitOriginalAmount != null) {
+            entry.original_amount = item._splitOriginalAmount;
+        }
         if (item._isSplit) entry.staging_id = item._stagingId;
         else entry.id = item.id;
         return entry;

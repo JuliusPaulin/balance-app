@@ -1,0 +1,8 @@
+{
+  "merchant": "Prisma",
+  "receipt_date": "2026-12-24",
+  "total": 29.95,
+  "items": [
+    {"name": "OneBlade 360 Face", "total_price": 29.95}
+  ]
+}
