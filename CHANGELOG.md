@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-Receipts: a new sidebar page to add one grocery receipt at a time (photo, PDF or CSV). On macOS, Apple Vision OCR stays on-device; Balance AI (or a Finnish grocery heuristic when the model is off) turns the text into line items. Receipts match bank charges by amount and date (±3 days), auto-link when exactly one fits, and can be linked or unlinked by hand. Opening a transaction shows its receipt lines. Balance AI can answer product questions like "how much on pasta?" via `search_receipt_items`. Synthetic Finnish fixtures and `scripts/eval_receipts.py --ocr` score Vision OCR and parse accuracy.
+## 1.27.0
+
+Receipts: a new sidebar page to add one grocery receipt at a time (photo, PDF or CSV). On macOS, Apple Vision OCR stays on-device; Balance AI (or a Finnish grocery heuristic when the model is off) turns the text into line items. Receipts match bank charges by amount and date (±3 days), auto-link when exactly one fits, and can be linked or unlinked by hand. Opening a transaction shows its receipt lines. Balance AI can answer product questions like "how much on pasta?".
 
 ## 1.26.0
 
