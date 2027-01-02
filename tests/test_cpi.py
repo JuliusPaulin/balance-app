@@ -218,3 +218,20 @@ def test_schema_has_cpi_tables(client):
         }
     assert "cpi_cache" in tables
     assert "cpi_category_map" in tables
+
+
+def test_personal_cpi_ai_tool(client, monkeypatch):
+    with db_conn() as conn:
+        _seed_cache(conn)
+
+    # Never hit the live PxWeb API from this unit test.
+    def _no_network(*args, **kwargs):
+        raise cpi_statfin.StatFinError("network disabled in test")
+
+    monkeypatch.setattr(cpi_statfin, "fetch_cpi", _no_network)
+    from ai.tools import personal_cpi
+    out = personal_cpi(as_of="2026-01")
+    assert out["as_of"] == "2026-01"
+    assert out["finland_yoy"] == 1.6
+    assert out["finland_yoy_pct"]
+    assert "basis" in out

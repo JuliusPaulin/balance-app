@@ -7,7 +7,6 @@ import json
 from datetime import date
 from pathlib import Path
 
-from data import db
 from services.cpi_math import (
     PricePoint,
     combine_layer_links,
@@ -15,7 +14,6 @@ from services.cpi_math import (
     grocery_sufficient,
     index_levels_for_months,
     last_completed_month,
-    laspeyres_link,
     month_add,
     month_range_ending,
     top_contributors,
@@ -24,7 +22,6 @@ from services.cpi_math import (
 from services.cpi_products import (
     count_overlap_pairs,
     observations_from_rows,
-    unit_price_from_item,
 )
 from services import cpi_statfin
 
@@ -188,6 +185,7 @@ def compute_personal_cpi(
 ) -> dict:
     """Full Personal CPI payload for the Dashboard card and Trends section."""
     today = today or date.today()
+    requested_as_of = as_of
     as_of = as_of or last_completed_month(today)
     n = max(int(months), 13)  # need ≥13 for YoY on the window start
     window = month_range_ending(as_of, n)
@@ -208,6 +206,22 @@ def compute_personal_cpi(
         cache = {}
         official = {}
         official_error = str(exc)
+
+    # When the caller did not pin as_of, prefer the latest completed month that
+    # actually has an official headline observation (StatFin publishes with a lag).
+    if not requested_as_of:
+        sss = official.get("SSS") or {}
+        candidates = sorted(
+            (m for m, e in sss.items() if e and e.get("point") is not None
+             and m <= last_completed_month(today)),
+            reverse=True,
+        )
+        if candidates and as_of not in sss:
+            as_of = candidates[0]
+            window = month_range_ending(as_of, n)
+            y, m = int(as_of[:4]), int(as_of[5:7])
+            date_from = f"{window[0]}-01"
+            date_to = f"{as_of}-{calendar.monthrange(y, m)[1]:02d}"
 
     finland_yoy = cpi_statfin.official_yoy(official, as_of, "SSS") if official else None
 
@@ -393,13 +407,16 @@ def compute_personal_cpi(
 
 def seed_cpi_cache_from_fixture(conn, fixture_path: str | Path) -> None:
     """Test helper: load a recorded/synthetic PxWeb body into ``cpi_cache``."""
+    from datetime import datetime, timezone
+
     payload = json.loads(Path(fixture_path).read_text(encoding="utf-8"))
     series = cpi_statfin.parse_jsonstat2(payload)
     data = {
         "source": "Synthetic fixture",
         "table": "StatFin/khi/15b5.px",
         "base": "2025=100",
-        "fetched_at": "2026-03-01T00:00:00Z",
+        # Stamp "now" so TTL treats the fixture as fresh and tests stay offline.
+        "fetched_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "series": series,
     }
     cpi_statfin._write_cache(conn, data)

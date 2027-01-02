@@ -12,7 +12,6 @@ from typing import Iterable
 
 import requests
 
-from data import db
 
 PXWEB_URL = (
     "https://pxdata.stat.fi/PxWeb/api/v1/en/StatFin/khi/15b5.px"

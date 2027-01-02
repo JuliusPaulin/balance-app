@@ -179,6 +179,11 @@ word. Quote its total_eur. Do not use category_breakdown for a product name: \
 Groceries is a category, pasta is a line item. Reason over the item names the \
 tool returns; a hit on spaghetti or Rummo counts as pasta.
 
+16. Personal inflation / Personal CPI / "which groceries rose most?" — call \
+personal_cpi. Quote personal_yoy_pct beside finland_yoy_pct, and say the \
+basis. For grocery movers, use groceries_up / groceries_down; do not invent \
+product names. This is not category_breakdown and not search_receipt_items.
+
 Answer in two or three sentences — this is a side panel, not a report. The one \
 exception is rule 10: a reading of a whole month is worth a paragraph. Amounts \
 are euros. You cannot add, edit or delete transactions, accounts or anything \
