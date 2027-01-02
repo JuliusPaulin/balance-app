@@ -249,7 +249,7 @@ def parse_receipt_heuristic(text: str) -> dict:
         if _QTY_ONLY.match(s):
             pending_name = None
             continue
-        # ALV percentage table rows: "25.50%" / "B 13,5% 14,51 107,46 121,97"
+        # ALV percentage table rows: "25.50%" / "B 13,5% 7,41 56,77 64,18"
         if re.search(r"\d+[.,]\d+\s*%", s) and not re.search(
                 r"[A-Za-zÅÄÖåäö]{3,}", re.sub(r"(?i)alv|vat|brutto|netto|vero", "", s)):
             pending_name = None
