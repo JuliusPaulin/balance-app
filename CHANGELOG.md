@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.29.3
+
 PDF receipt text honours `/MacRomanEncoding` (and WinAnsi), so Finnish letters like ä/ö land correctly and YHTEENSÄ totals parse again. Existing rows that still hold the old C1-control mojibake are re-parsed from the stored OCR (or the original PDF when present).
 
 Till chrome dates: a K-register line's trailing `d.m.yyyy` wins over the HH.MM time beside it, and that chrome is no longer treated as a product line.
