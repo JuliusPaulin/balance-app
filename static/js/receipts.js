@@ -258,27 +258,273 @@ async function deleteReceipt(rid) {
     toast("Receipt deleted");
 }
 
-async function pickReceiptLink(rid) {
-    // Simple chooser: recent expenses near the receipt total.
-    const receipt = await api(`/api/receipts/${rid}`);
-    const data = await api("/api/transactions?type=expense&sort=date&dir=desc&page=1&per_page=40");
-    const rows = (data.items || []).map(t => `
-        <button type="button" class="receipt-candidate" onclick="linkReceipt(${rid}, ${t.id}); this.closest('.modal-overlay').remove()">
+const RECEIPT_PICKER_DAY_WINDOW = 14;
+let receiptPicker = null;
+
+function closeReceiptLinkPicker() {
+    const overlay = document.getElementById("receipt-link-picker");
+    if (overlay) overlay.remove();
+    receiptPicker = null;
+}
+
+function receiptPickerNorm(s) {
+    return String(s || "")
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s]/gu, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+}
+
+function receiptPickerStoreScore(merchant, store) {
+    const a = receiptPickerNorm(merchant);
+    const b = receiptPickerNorm(store);
+    if (!a || !b) return 0;
+    if (a === b) return 3;
+    if (a.includes(b) || b.includes(a)) return 2;
+    const ta = new Set(a.split(" "));
+    const tb = b.split(" ");
+    const hit = tb.filter(tok => ta.has(tok)).length;
+    return hit / Math.max(ta.size, tb.length, 1);
+}
+
+function receiptPickerDaysApart(isoA, isoB) {
+    if (!isoA || !isoB) return Infinity;
+    const a = Date.parse(isoA + "T00:00:00");
+    const b = Date.parse(isoB + "T00:00:00");
+    if (Number.isNaN(a) || Number.isNaN(b)) return Infinity;
+    return Math.abs(Math.round((a - b) / 86400000));
+}
+
+function receiptPickerShiftDate(iso, days) {
+    const d = new Date(iso + "T00:00:00");
+    if (Number.isNaN(d.getTime())) return null;
+    d.setDate(d.getDate() + days);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+}
+
+function receiptPickerCents(amount) {
+    const n = Number(amount);
+    if (!Number.isFinite(n)) return null;
+    return Math.round(n * 100);
+}
+
+function receiptPickerTxAmount(t) {
+    return t.original_amount != null ? t.original_amount : t.amount;
+}
+
+async function fetchReceiptPickerExpenses() {
+    const items = [];
+    const perPage = 200;
+    for (let page = 1; page <= 50; page++) {
+        const data = await api(
+            `/api/transactions?type=expense&sort=date&dir=desc&page=${page}&per_page=${perPage}`
+        );
+        const batch = data.items || [];
+        items.push(...batch);
+        const total = data.total ?? items.length;
+        if (!batch.length || items.length >= total || batch.length < perPage) break;
+    }
+    return items;
+}
+
+function receiptPickerVisibleRows() {
+    if (!receiptPicker) return [];
+    const { receipt, expenses, query, dateWindow, sameAmount } = receiptPicker;
+    const q = (query || "").trim();
+    const qNorm = receiptPickerNorm(q);
+    const qAmount = q ? parseAmountInput(q) : null;
+    const qCents = qAmount != null ? receiptPickerCents(qAmount) : null;
+    const receiptCents = receipt.total != null ? receiptPickerCents(receipt.total) : null;
+    const from = dateWindow && receipt.receipt_date
+        ? receiptPickerShiftDate(receipt.receipt_date, -RECEIPT_PICKER_DAY_WINDOW)
+        : null;
+    const to = dateWindow && receipt.receipt_date
+        ? receiptPickerShiftDate(receipt.receipt_date, RECEIPT_PICKER_DAY_WINDOW)
+        : null;
+
+    const rows = expenses.filter(t => {
+        if (from && to && (t.date < from || t.date > to)) return false;
+        if (sameAmount && receiptCents != null) {
+            const cents = receiptPickerCents(receiptPickerTxAmount(t));
+            if (cents !== receiptCents) return false;
+        }
+        if (!q) return true;
+        const store = receiptPickerNorm(t.store);
+        const dateFi = t.date ? isoToFi(t.date) : "";
+        const amountText = fmt2(t.amount);
+        const origText = t.original_amount != null ? fmt2(t.original_amount) : "";
+        if (qNorm && store.includes(qNorm)) return true;
+        if (t.date && (t.date.includes(q) || dateFi.includes(q))) return true;
+        if (amountText.toLowerCase().includes(q.toLowerCase())) return true;
+        if (origText && origText.toLowerCase().includes(q.toLowerCase())) return true;
+        if (qCents != null) {
+            if (receiptPickerCents(t.amount) === qCents) return true;
+            if (t.original_amount != null && receiptPickerCents(t.original_amount) === qCents) return true;
+        }
+        return false;
+    });
+
+    rows.sort((a, b) => {
+        const da = receiptPickerDaysApart(receipt.receipt_date, a.date);
+        const db = receiptPickerDaysApart(receipt.receipt_date, b.date);
+        if (da !== db) return da - db;
+        const sa = receiptPickerStoreScore(receipt.merchant, a.store);
+        const sb = receiptPickerStoreScore(receipt.merchant, b.store);
+        if (sa !== sb) return sb - sa;
+        return (b.date || "").localeCompare(a.date || "") || (b.id - a.id);
+    });
+    return rows;
+}
+
+function renderReceiptPickerList() {
+    if (!receiptPicker) return;
+    const list = document.getElementById("receipt-picker-list");
+    if (!list) return;
+    const rows = receiptPickerVisibleRows();
+    receiptPicker.rows = rows;
+    if (receiptPicker.highlight >= rows.length) receiptPicker.highlight = Math.max(0, rows.length - 1);
+    if (!rows.length) {
+        const empty = receiptPicker.expenses.length
+            ? "No transactions match these filters."
+            : "No expenses yet.";
+        list.innerHTML = `<p class="hint receipt-picker-empty">${empty}</p>`;
+        return;
+    }
+    list.innerHTML = rows.map((t, i) => `
+        <button type="button" class="receipt-candidate${i === receiptPicker.highlight ? " is-highlighted" : ""}"
+            data-tid="${t.id}" data-index="${i}"
+            onclick="chooseReceiptPickerRow(${receiptPicker.receipt.id}, ${t.id})">
             <span>${escapeHtml(t.store)}</span>
             <span>${isoToFi(t.date)}</span>
             <span class="money">${fmt2(t.amount)}</span>
         </button>`).join("");
-    const html = `<div class="modal-overlay" onclick="if(event.target===this)this.remove()">
-        <div class="modal modal-receipt">
-            <div class="modal-title">Link to a transaction</div>
-            <p class="hint">Receipt total ${receipt.total != null ? fmt2(receipt.total) : "—"} · ${receipt.receipt_date ? isoToFi(receipt.receipt_date) : "no date"}</p>
-            <div class="receipt-match">${rows || `<p class="hint">No expenses yet.</p>`}</div>
-            <div class="modal-actions">
-                <button class="btn btn-secondary" onclick="this.closest('.modal-overlay').remove()">Cancel</button>
+    const active = list.querySelector(".receipt-candidate.is-highlighted");
+    if (active) active.scrollIntoView({ block: "nearest" });
+}
+
+function setReceiptPickerHighlight(index) {
+    if (!receiptPicker || !receiptPicker.rows.length) return;
+    const next = Math.max(0, Math.min(index, receiptPicker.rows.length - 1));
+    receiptPicker.highlight = next;
+    const list = document.getElementById("receipt-picker-list");
+    if (!list) return;
+    list.querySelectorAll(".receipt-candidate").forEach((el, i) => {
+        el.classList.toggle("is-highlighted", i === next);
+    });
+    const active = list.querySelector(".receipt-candidate.is-highlighted");
+    if (active) active.scrollIntoView({ block: "nearest" });
+}
+
+function onReceiptPickerQuery(value) {
+    if (!receiptPicker) return;
+    receiptPicker.query = value;
+    receiptPicker.highlight = 0;
+    renderReceiptPickerList();
+}
+
+function toggleReceiptPickerDateWindow() {
+    if (!receiptPicker || !receiptPicker.receipt.receipt_date) return;
+    receiptPicker.dateWindow = !receiptPicker.dateWindow;
+    receiptPicker.highlight = 0;
+    const btn = document.getElementById("receipt-picker-date-window");
+    if (btn) {
+        btn.classList.toggle("active", receiptPicker.dateWindow);
+        btn.setAttribute("aria-pressed", receiptPicker.dateWindow ? "true" : "false");
+    }
+    renderReceiptPickerList();
+}
+
+function toggleReceiptPickerSameAmount() {
+    if (!receiptPicker || receiptPicker.receipt.total == null) return;
+    receiptPicker.sameAmount = !receiptPicker.sameAmount;
+    receiptPicker.highlight = 0;
+    const btn = document.getElementById("receipt-picker-same-amount");
+    if (btn) {
+        btn.classList.toggle("active", receiptPicker.sameAmount);
+        btn.setAttribute("aria-pressed", receiptPicker.sameAmount ? "true" : "false");
+    }
+    renderReceiptPickerList();
+}
+
+function onReceiptPickerKey(e) {
+    if (!receiptPicker) return;
+    if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setReceiptPickerHighlight(receiptPicker.highlight + 1);
+    } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setReceiptPickerHighlight(receiptPicker.highlight - 1);
+    } else if (e.key === "Enter") {
+        const row = receiptPicker.rows[receiptPicker.highlight];
+        if (!row) return;
+        e.preventDefault();
+        chooseReceiptPickerRow(receiptPicker.receipt.id, row.id);
+    }
+}
+
+async function chooseReceiptPickerRow(rid, tid) {
+    closeReceiptLinkPicker();
+    await linkReceipt(rid, tid);
+}
+
+async function pickReceiptLink(rid) {
+    const receipt = await api(`/api/receipts/${rid}`);
+    const expenses = await fetchReceiptPickerExpenses();
+    closeReceiptLinkPicker();
+    receiptPicker = {
+        receipt,
+        expenses,
+        query: "",
+        dateWindow: !!receipt.receipt_date,
+        sameAmount: false,
+        highlight: 0,
+        rows: [],
+    };
+
+    const merchant = escapeHtml(receipt.merchant || "Receipt");
+    const dateLabel = receipt.receipt_date ? isoToFi(receipt.receipt_date) : "No date";
+    const totalLabel = receipt.total != null ? fmt2(receipt.total) : "—";
+    const dateDisabled = receipt.receipt_date ? "" : " disabled";
+    const amountDisabled = receipt.total != null ? "" : " disabled";
+    const datePressed = receipt.receipt_date ? "true" : "false";
+
+    const html = `<div class="modal-overlay" id="receipt-link-picker" data-close="closeReceiptLinkPicker"
+            onclick="if(event.target===this)closeReceiptLinkPicker()">
+        <div class="modal modal-receipt-picker" role="dialog" aria-modal="true" aria-labelledby="receipt-picker-title"
+             onkeydown="onReceiptPickerKey(event)">
+            <div class="receipt-picker-header">
+                <div class="modal-title" id="receipt-picker-title">Link to a transaction</div>
+                <div class="receipt-detail-meta">
+                    <span>${merchant}</span>
+                    <span>${dateLabel}</span>
+                    <span class="money">${totalLabel}</span>
+                </div>
+                <input type="search" class="form-input" id="receipt-picker-search"
+                    placeholder="Search store, amount, or date"
+                    autocomplete="off" spellcheck="false"
+                    oninput="onReceiptPickerQuery(this.value)">
+                <div class="receipt-picker-filters">
+                    <button type="button" class="btn btn-secondary btn-sm${receipt.receipt_date ? " active" : ""}"
+                        id="receipt-picker-date-window" aria-pressed="${datePressed}"${dateDisabled}
+                        onclick="toggleReceiptPickerDateWindow()">±${RECEIPT_PICKER_DAY_WINDOW} days</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="receipt-picker-same-amount"
+                        aria-pressed="false"${amountDisabled}
+                        onclick="toggleReceiptPickerSameAmount()">Same amount</button>
+                </div>
+            </div>
+            <div class="receipt-picker-list" id="receipt-picker-list"></div>
+            <div class="modal-actions receipt-picker-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeReceiptLinkPicker()">Cancel</button>
             </div>
         </div>
     </div>`;
     document.body.insertAdjacentHTML("beforeend", html);
+    renderReceiptPickerList();
+    const search = document.getElementById("receipt-picker-search");
+    if (search) search.focus();
 }
 
 document.addEventListener("DOMContentLoaded", initReceiptUpload);

@@ -37,6 +37,7 @@ def list_receipts():
     uid = current_user_id()
     with db_conn() as conn:
         receipt_match.release_dangling_links(conn, uid)
+        receipt_ingest.repair_macroman_receipts(conn, uid)
         rows = conn.execute(
             "SELECT * FROM receipts WHERE user_id = %s "
             "ORDER BY COALESCE(receipt_date, created_at) DESC, id DESC",
@@ -65,6 +66,7 @@ def get_receipt(rid):
     uid = current_user_id()
     with db_conn() as conn:
         receipt_match.release_dangling_links(conn, uid)
+        receipt_ingest.repair_macroman_receipts(conn, uid)
         row = conn.execute(
             "SELECT * FROM receipts WHERE id = %s AND user_id = %s",
             (rid, uid),

@@ -7,6 +7,8 @@ phone and one dropped on the Receipts page land the same way.
 
 from __future__ import annotations
 
+import os
+
 from core import bump_data_version, current_user_id
 from data.schema import db_conn
 from services import receipt_match, receipt_ocr, receipt_parse, receipt_store
@@ -226,6 +228,86 @@ def ingest_receipt_bytes(raw: bytes, filename: str, *, prefer_ai: bool = True,
         data["candidates"] = match["candidates"]
         data["ocr_text"] = text
         return data
+
+
+def repair_macroman_receipts(conn, user_id) -> int:
+    """Re-parse receipts whose OCR still holds MacRoman-as-Latin-1 C1 bytes.
+
+    Cheap: no PDF re-read required when ``ocr_text`` is intact. Updates
+    merchant / date / total / items / ocr_text. Leaves an existing link
+    alone; re-runs matching only for unmatched / ambiguous rows so a fixed
+    total can still find its charge.
+    """
+    rows = conn.execute(
+        "SELECT id, ocr_text, match_status, transaction_id, source_path, "
+        "source_type, source_filename "
+        "FROM receipts WHERE user_id = %s",
+        (user_id,),
+    ).fetchall()
+    fixed = 0
+    for row in rows:
+        text = row["ocr_text"] or ""
+        items = conn.execute(
+            "SELECT name FROM receipt_items WHERE receipt_id = %s",
+            (row["id"],),
+        ).fetchall()
+        dirty = any(0x80 <= ord(c) <= 0x9F for c in text) or any(
+            0x80 <= ord(c) <= 0x9F for it in items for c in (it["name"] or "")
+        )
+        if not dirty:
+            continue
+
+        # Prefer a fresh PDF extract when the original is still on disk —
+        # that path now honours /MacRomanEncoding.
+        new_text = None
+        if row["source_type"] == "pdf" and row["source_path"]:
+            full = receipt_store.absolute_path(row["source_path"])
+            if full and os.path.isfile(full):
+                try:
+                    with open(full, "rb") as fh:
+                        new_text = receipt_ocr.ocr_pdf_bytes(fh.read())
+                except Exception:
+                    new_text = None
+        if not new_text:
+            new_text = receipt_ocr.fix_macroman_mojibake(text)
+        if new_text == text and not any(
+                0x80 <= ord(c) <= 0x9F for it in items for c in (it["name"] or "")
+        ):
+            continue
+
+        parsed = receipt_parse.parse_receipt_text(new_text, prefer_ai=False)
+        new_items = item_rows(parsed.get("items"))
+        conn.execute(
+            "UPDATE receipts SET merchant = %s, receipt_date = %s, total = %s, "
+            "ocr_text = %s, updated_at = datetime('now') WHERE id = %s",
+            (parsed.get("merchant"), parsed.get("receipt_date"),
+             parsed.get("total"), new_text, row["id"]),
+        )
+        conn.execute(
+            "DELETE FROM receipt_items WHERE receipt_id = %s", (row["id"],)
+        )
+        for item in new_items:
+            conn.execute(
+                "INSERT INTO receipt_items "
+                "(receipt_id, name, quantity, unit_price, total_price, sort_order) "
+                "VALUES (%s,%s,%s,%s,%s,%s)",
+                (row["id"], item["name"], item["quantity"], item["unit_price"],
+                 item["total_price"], item["sort_order"]),
+            )
+        if row["match_status"] in ("unmatched", "ambiguous") and row[
+                "transaction_id"] is None:
+            match = receipt_match.match_receipt(
+                conn, user_id, parsed.get("receipt_date"), parsed.get("total")
+            )
+            conn.execute(
+                "UPDATE receipts SET transaction_id = %s, match_status = %s "
+                "WHERE id = %s",
+                (match["transaction_id"], match["match_status"], row["id"]),
+            )
+        fixed += 1
+    if fixed:
+        bump_data_version()
+    return fixed
 
 
 def ingest_receipt_text(text: str, *, filename: str = "pasted.txt",
