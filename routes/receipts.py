@@ -44,6 +44,21 @@ def list_receipts():
         return jsonify([_serialize_receipt(conn, r) for r in rows])
 
 
+@bp.route("/api/receipts/attention")
+def receipts_attention():
+    """Sidebar badge fodder: how many existing receipts still need a link.
+
+    Independent of the iPhone inbox opt-in — delete / link / unlink / import
+    all change this number, and the UI refreshes it after each of those.
+    """
+    counts = receipt_inbox.attention_counts()
+    return jsonify({
+        "needs_choice": counts["needs_choice"],
+        "imported_today": counts["imported_today"],
+        "failed_count": counts["failed_count"],
+    })
+
+
 @bp.route("/api/receipts/<int:rid>", methods=["GET"])
 def get_receipt(rid):
     uid = current_user_id()

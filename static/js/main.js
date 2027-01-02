@@ -49,6 +49,7 @@ async function init() {
     window.addEventListener("hashchange", handleHashRoute);
     startUpdateNotice();
     // Badge for inbox receipts that need a choice — quiet, no overlay.
+    refreshReceiptsAttention().catch(() => {});
     loadIphoneInboxSettings().catch(() => {});
 }
 

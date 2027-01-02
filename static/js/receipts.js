@@ -83,6 +83,7 @@ async function uploadReceiptFile(file) {
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new ApiError(data.error || "Upload failed", res.status, data);
         await loadReceipts();
+        await refreshReceiptsAttention();
         openReceiptDetail(data.id, data);
         if (data.match_status === "auto") toast("Receipt added and linked");
         else if (data.match_status === "ambiguous") toast("Receipt added — pick the matching charge");
@@ -226,6 +227,7 @@ async function linkReceipt(rid, tid) {
     });
     closeTopOverlay();
     await loadReceipts();
+    await refreshReceiptsAttention();
     openReceiptDetail(rid);
     toast("Linked");
 }
@@ -237,6 +239,7 @@ async function unlinkReceipt(rid) {
     });
     closeTopOverlay();
     await loadReceipts();
+    await refreshReceiptsAttention();
     openReceiptDetail(rid);
     toast("Unlinked");
 }
@@ -251,6 +254,7 @@ async function deleteReceipt(rid) {
     await api(`/api/receipts/${rid}`, { method: "DELETE" });
     closeTopOverlay();
     await loadReceipts();
+    await refreshReceiptsAttention();
     toast("Receipt deleted");
 }
 
@@ -313,9 +317,30 @@ async function loadReceiptOriginalsSettings() {
 // ── iPhone inbox (iCloud Drive) ─────────────────────────────────────
 
 let iphoneInboxState = null;
+let receiptsAttention = { needs_choice: 0 };
 let iphoneInboxPollTimer = null;
 let iphoneInboxLoadGen = 0;
 const IPHONE_INBOX_POLL_MS = 10000;
+
+async function refreshReceiptsAttention() {
+    // Live unlinked-receipt count — what the sidebar badge shows.
+    try {
+        const data = await api("/api/receipts/attention");
+        receiptsAttention = {
+            needs_choice: data?.needs_choice || 0,
+            imported_today: data?.imported_today || 0,
+            failed_count: data?.failed_count || 0,
+        };
+        if (iphoneInboxState) {
+            iphoneInboxState.needs_choice = receiptsAttention.needs_choice;
+            iphoneInboxState.imported_today = receiptsAttention.imported_today;
+            iphoneInboxState.failed_count = receiptsAttention.failed_count;
+        }
+    } catch (_) {
+        receiptsAttention = { needs_choice: 0 };
+    }
+    updateReceiptsInboxBadge();
+}
 
 async function loadIphoneInboxSettings() {
     const gen = ++iphoneInboxLoadGen;
@@ -324,6 +349,11 @@ async function loadIphoneInboxSettings() {
         // A newer load or a save landed while this GET was in flight — drop it.
         if (gen !== iphoneInboxLoadGen) return;
         iphoneInboxState = data;
+        receiptsAttention = {
+            needs_choice: data?.needs_choice || 0,
+            imported_today: data?.imported_today || 0,
+            failed_count: data?.failed_count || 0,
+        };
     } catch (e) {
         if (gen !== iphoneInboxLoadGen) return;
         iphoneInboxState = null;
@@ -438,6 +468,11 @@ async function scanIphoneInbox() {
             method: "POST", body: "{}",
         });
         iphoneInboxState = data;
+        receiptsAttention = {
+            needs_choice: data?.needs_choice || 0,
+            imported_today: data?.imported_today || 0,
+            failed_count: data?.failed_count || 0,
+        };
         renderIphoneInboxSettings();
         updateReceiptsInboxBadge();
         const n = (data.results || []).filter(r => r.status === "imported").length;
@@ -460,6 +495,11 @@ async function retryFailedIphoneInbox() {
             method: "POST", body: "{}",
         });
         iphoneInboxState = data;
+        receiptsAttention = {
+            needs_choice: data?.needs_choice || 0,
+            imported_today: data?.imported_today || 0,
+            failed_count: data?.failed_count || 0,
+        };
         renderIphoneInboxSettings();
         updateReceiptsInboxBadge();
         const results = data.results || [];
@@ -639,8 +679,11 @@ function renderIphoneShortcutQr(url) {
 function updateReceiptsInboxBadge() {
     const badge = document.getElementById("receipts-inbox-badge");
     if (!badge) return;
-    const n = (iphoneInboxState?.needs_choice || 0)
-        + (iphoneInboxState?.enabled ? (iphoneInboxState?.pending_files || 0) : 0);
+    // Only existing receipts that are not linked. Pending inbox files are not
+    // receipts yet; counting them left a badge up after Julius deleted the row.
+    const n = receiptsAttention?.needs_choice
+        ?? iphoneInboxState?.needs_choice
+        ?? 0;
     if (n > 0) {
         badge.hidden = false;
         badge.textContent = String(n);
@@ -656,12 +699,18 @@ function scheduleIphoneInboxPoll() {
     iphoneInboxPollTimer = setInterval(async () => {
         if (document.visibilityState !== "visible") return;
         try {
-            const prevChoice = iphoneInboxState?.needs_choice || 0;
+            const prevChoice = receiptsAttention?.needs_choice
+                || iphoneInboxState?.needs_choice || 0;
             const prevImported = iphoneInboxState?.imported_today || 0;
             iphoneInboxState = await api("/api/receipts/inbox");
+            receiptsAttention = {
+                needs_choice: iphoneInboxState?.needs_choice || 0,
+                imported_today: iphoneInboxState?.imported_today || 0,
+                failed_count: iphoneInboxState?.failed_count || 0,
+            };
             renderIphoneInboxSettings();
             updateReceiptsInboxBadge();
-            const choice = iphoneInboxState?.needs_choice || 0;
+            const choice = receiptsAttention.needs_choice || 0;
             const imported = iphoneInboxState?.imported_today || 0;
             if (imported > prevImported) {
                 toast("New receipt from iPhone");

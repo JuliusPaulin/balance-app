@@ -62,6 +62,7 @@ def test_new_file_ingested_when_enabled(client, inbox_dir):
     receipt_inbox.stop_watcher()
     path = _write(inbox_dir, "shop.csv", csv)
 
+    before = client.get("/api/receipts/attention").get_json()["needs_choice"]
     results = receipt_inbox.scan_inbox(force=True)
     assert len(results) == 1
     assert results[0]["status"] == "imported"
@@ -71,6 +72,16 @@ def test_new_file_ingested_when_enabled(client, inbox_dir):
 
     listed = client.get("/api/receipts").get_json()
     assert any(r["id"] == results[0]["receipt_id"] for r in listed)
+
+    # No matching bank row → unmatched → sidebar badge must rise.
+    after = client.get("/api/receipts/attention").get_json()["needs_choice"]
+    assert after == before + 1
+    assert client.get("/api/receipts/inbox").get_json()["needs_choice"] == after
+
+    assert client.delete(
+        f"/api/receipts/{results[0]['receipt_id']}"
+    ).status_code == 200
+    assert client.get("/api/receipts/attention").get_json()["needs_choice"] == before
 
 
 def test_duplicate_content_not_imported_twice(client, inbox_dir):

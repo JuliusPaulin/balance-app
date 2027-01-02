@@ -541,19 +541,35 @@ def recent_events(limit: int = 20, user_id: int | None = None) -> list[dict]:
     return [dict(r) for r in rows]
 
 
-def attention_counts(user_id: int | None = None) -> dict:
-    """How many inbox-imported receipts still need a choice, plus recent imports."""
+def unlinked_receipt_count(user_id: int | None = None) -> int:
+    """Receipts that still exist and are not linked to a transaction.
+
+    This is what the Receipts sidebar badge shows. It is **not** scoped to
+    inbox ``seen`` rows: a manual upload that needs a pick, and an inbox
+    import that couldn't auto-link, both count. Deleting a receipt drops it
+    immediately because the row is gone — the old query joined
+    ``receipt_inbox_seen``, which left orphan ``imported`` rows whose
+    ``receipt_id`` was SET NULL and made the badge look stuck when the client
+    also forgot to refresh.
+    """
     uid = user_id if user_id is not None else current_user_id()
     with db_conn() as conn:
-        needs = conn.execute(
+        row = conn.execute(
             """
-            SELECT COUNT(*) AS n FROM receipts r
-            JOIN receipt_inbox_seen s ON s.receipt_id = r.id AND s.user_id = r.user_id
-            WHERE r.user_id = %s AND r.match_status IN ('ambiguous', 'unmatched')
-              AND s.status = 'imported'
+            SELECT COUNT(*) AS n FROM receipts
+            WHERE user_id = %s
+              AND match_status IN ('ambiguous', 'unmatched')
             """,
             (uid,),
-        ).fetchone()["n"]
+        ).fetchone()
+    return int(row["n"] or 0)
+
+
+def attention_counts(user_id: int | None = None) -> dict:
+    """Unlinked receipts (badge), recent inbox imports, and failed inbox rows."""
+    uid = user_id if user_id is not None else current_user_id()
+    needs = unlinked_receipt_count(uid)
+    with db_conn() as conn:
         recent = conn.execute(
             """
             SELECT COUNT(*) AS n FROM receipt_inbox_seen
@@ -570,7 +586,7 @@ def attention_counts(user_id: int | None = None) -> dict:
             (uid,),
         ).fetchone()["n"]
     return {
-        "needs_choice": int(needs or 0),
+        "needs_choice": needs,
         "imported_today": int(recent or 0),
         "failed_count": int(failed or 0),
     }

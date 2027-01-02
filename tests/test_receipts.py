@@ -557,3 +557,68 @@ def test_init_db_keeps_receipts_additive(tmp_path):
         assert receipts is not None
     finally:
         db.reset_pool(original)
+
+
+def _attention(client):
+    res = client.get("/api/receipts/attention")
+    assert res.status_code == 200
+    return res.get_json()
+
+
+def test_attention_counts_unlinked_receipts_only(client):
+    """Badge fodder: existing receipts that are not linked — not inbox-seen."""
+    assert _attention(client)["needs_choice"] == 0
+
+    text = (FIXTURES / "smarket_basics.txt").read_text(encoding="utf-8")
+    created = client.post("/api/receipts/upload", json={"text": text}).get_json()
+    rid = created["id"]
+    # Force unmatched so the badge must show it (auto-link would zero it).
+    client.post(f"/api/receipts/{rid}/link", json={"transaction_id": None})
+    assert _attention(client)["needs_choice"] == 1
+
+    groceries = cat_id(client, "Groceries")
+    tx = add_tx(client, created["receipt_date"] or "2026-02-15",
+                "S-MARKET", groceries, created["total"] or 11.02)
+    client.post(f"/api/receipts/{rid}/link", json={"transaction_id": tx["id"]})
+    assert _attention(client)["needs_choice"] == 0
+
+    client.post(f"/api/receipts/{rid}/link", json={"transaction_id": None})
+    assert _attention(client)["needs_choice"] == 1
+
+    assert client.delete(f"/api/receipts/{rid}").status_code == 200
+    assert client.get("/api/receipts").get_json() == []
+    assert _attention(client)["needs_choice"] == 0
+
+
+def test_attention_survives_orphan_inbox_seen_row(client):
+    """Deleting a receipt must clear the badge even if inbox_seen is left behind."""
+    from data.schema import db_conn
+    from core import current_user_id
+
+    text = (FIXTURES / "kmarket_pasta.txt").read_text(encoding="utf-8")
+    created = client.post("/api/receipts/upload", json={"text": text}).get_json()
+    rid = created["id"]
+    client.post(f"/api/receipts/{rid}/link", json={"transaction_id": None})
+    assert _attention(client)["needs_choice"] == 1
+
+    # Simulate an inbox import trail pointing at this receipt.
+    with db_conn() as conn:
+        conn.execute(
+            "INSERT INTO receipt_inbox_seen "
+            "(user_id, content_hash, source_filename, receipt_id, status, error, seen_at) "
+            "VALUES (%s, %s, %s, %s, 'imported', NULL, datetime('now'))",
+            (current_user_id(), "fakehash-attention", "k.pdf", rid),
+        )
+
+    assert client.delete(f"/api/receipts/{rid}").status_code == 200
+    # Orphan seen row may still say imported (receipt_id SET NULL) — badge
+    # must follow the receipts table, not that trail.
+    with db_conn() as conn:
+        seen = conn.execute(
+            "SELECT status, receipt_id FROM receipt_inbox_seen "
+            "WHERE content_hash = %s",
+            ("fakehash-attention",),
+        ).fetchone()
+    assert seen["status"] == "imported"
+    assert seen["receipt_id"] is None
+    assert _attention(client)["needs_choice"] == 0
