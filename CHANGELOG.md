@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Receipts from iPhone: an opt-in setting watches a Balance Inbox folder in iCloud Drive. An iOS Shortcut (build on the Mac, or sign the shipped recipe — no Developer account) saves share-sheet photos and PDFs there; Balance OCR-matches them on this Mac, skips duplicates and half-synced placeholders, and badges Receipts when a charge needs a pick. AirDrop / Open With Balance feed the same pipeline. Manual import on the Receipts page is unchanged.
+Receipts from iPhone: an opt-in setting watches a Balance Inbox folder in iCloud Drive. One-click **Set up the Shortcut** signs the bundled recipe on the Mac (`shortcuts sign`) and opens Shortcuts’ Add Shortcut sheet; it syncs to the iPhone over iCloud. Manual build / sign steps stay as a collapsed fallback. Share-sheet photos and PDFs land in the inbox; Balance OCR-matches them on this Mac, skips duplicates and half-synced placeholders, and badges Receipts when a charge needs a pick. AirDrop / Open With Balance feed the same pipeline. Manual import on the Receipts page is unchanged.
 
 ## 1.27.0
 

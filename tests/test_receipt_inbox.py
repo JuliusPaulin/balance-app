@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import time
+from types import SimpleNamespace
 
 import pytest
 
 import config
-from services import receipt_inbox
+from services import receipt_inbox, receipt_shortcut
 
 
 @pytest.fixture
@@ -199,3 +201,146 @@ def test_shortcut_asset_served(client):
         assert res.headers["Content-Disposition"].endswith(
             "Send to Balance.shortcut"
         ) or "Send to Balance" in res.headers.get("Content-Disposition", "")
+
+
+def _fake_completed(code=0, stderr="", stdout=""):
+    return SimpleNamespace(returncode=code, stderr=stderr, stdout=stdout)
+
+
+def test_sign_and_open_happy_path(tmp_path):
+    unsigned = tmp_path / "Send to Balance.shortcut"
+    unsigned.write_bytes(b"unsigned-recipe")
+    signed = tmp_path / "Send to Balance.signed.shortcut"
+    opened = []
+
+    def run(cmd, **kwargs):
+        assert cmd[0] == "shortcuts"
+        assert "--mode" in cmd and "anyone" in cmd
+        assert str(unsigned) in cmd
+        # Mimic the CLI writing the signed file.
+        signed.write_bytes(b"signed")
+        return _fake_completed(0)
+
+    result = receipt_shortcut.sign_and_open(
+        platform="darwin",
+        which=lambda name: "/usr/bin/shortcuts" if name == "shortcuts" else None,
+        run=run,
+        open_path=opened.append,
+        unsigned_path=str(unsigned),
+        output_path=str(signed),
+    )
+    assert result["ok"] is True
+    assert result["signed_path"] == str(signed)
+    assert opened == [str(signed)]
+
+
+def test_sign_and_open_cli_missing():
+    result = receipt_shortcut.sign_and_open(
+        platform="darwin",
+        which=lambda name: None,
+        run=lambda *a, **k: (_ for _ in ()).throw(AssertionError("should not run")),
+        open_path=lambda p: None,
+        unsigned_path="/tmp/does-not-matter.shortcut",
+    )
+    assert result["ok"] is False
+    assert result["error"] == "cli_missing"
+
+
+def test_sign_and_open_icloud_required(tmp_path):
+    unsigned = tmp_path / "in.shortcut"
+    unsigned.write_bytes(b"x")
+    signed = tmp_path / "out.shortcut"
+
+    def run(cmd, **kwargs):
+        return _fake_completed(1, stderr="Error: Not signed in to iCloud")
+
+    result = receipt_shortcut.sign_and_open(
+        platform="darwin",
+        which=lambda name: "/usr/bin/shortcuts",
+        run=run,
+        open_path=lambda p: None,
+        unsigned_path=str(unsigned),
+        output_path=str(signed),
+    )
+    assert result["ok"] is False
+    assert result["error"] == "icloud_required"
+
+
+def test_sign_and_open_macos_only():
+    result = receipt_shortcut.sign_and_open(
+        platform="linux",
+        which=lambda name: "/usr/bin/shortcuts",
+        run=lambda *a, **k: _fake_completed(0),
+        open_path=lambda p: None,
+        unsigned_path="/tmp/x.shortcut",
+    )
+    assert result["ok"] is False
+    assert result["error"] == "macos_only"
+
+
+def test_setup_shortcut_api_mocked(client, tmp_path, monkeypatch):
+    unsigned = tmp_path / "Send to Balance.shortcut"
+    unsigned.write_bytes(b"recipe")
+    signed = tmp_path / "Send to Balance.signed.shortcut"
+    opened = []
+    real_sign_and_open = receipt_shortcut.sign_and_open
+
+    def run(cmd, **kwargs):
+        signed.write_bytes(b"signed")
+        return _fake_completed(0)
+
+    monkeypatch.setattr(
+        receipt_shortcut,
+        "sign_and_open",
+        lambda **kwargs: real_sign_and_open(
+            platform="darwin",
+            which=lambda name: "/usr/bin/shortcuts",
+            run=run,
+            open_path=opened.append,
+            unsigned_path=str(unsigned),
+            output_path=str(signed),
+        ),
+    )
+    res = client.post("/api/receipts/inbox/setup-shortcut", json={})
+    assert res.status_code == 200
+    data = res.get_json()
+    assert data["ok"] is True
+    assert data["signed_path"] == str(signed)
+    assert opened == [str(signed)]
+
+
+def test_setup_shortcut_api_failure_expands_manual(client, monkeypatch):
+    monkeypatch.setattr(
+        receipt_shortcut,
+        "sign_and_open",
+        lambda: {
+            "ok": False,
+            "error": "cli_missing",
+            "message": "The shortcuts command is missing.",
+        },
+    )
+    res = client.post("/api/receipts/inbox/setup-shortcut", json={})
+    assert res.status_code == 422
+    data = res.get_json()
+    assert data["ok"] is False
+    assert data["error"] == "cli_missing"
+
+
+def test_sign_and_open_timeout(tmp_path):
+    unsigned = tmp_path / "in.shortcut"
+    unsigned.write_bytes(b"x")
+    signed = tmp_path / "out.shortcut"
+
+    def run(cmd, **kwargs):
+        raise subprocess.TimeoutExpired(cmd=cmd, timeout=120)
+
+    result = receipt_shortcut.sign_and_open(
+        platform="darwin",
+        which=lambda name: "/usr/bin/shortcuts",
+        run=run,
+        open_path=lambda p: None,
+        unsigned_path=str(unsigned),
+        output_path=str(signed),
+    )
+    assert result["ok"] is False
+    assert result["error"] == "sign_failed"

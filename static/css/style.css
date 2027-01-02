@@ -6300,7 +6300,36 @@ input[type=range].pl-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0
 }
 .iphone-guide-actions {
     display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px;
+    align-items: center;
 }
+.iphone-guide-status {
+    margin: 8px 0 0;
+}
+.iphone-guide-status.is-error { color: var(--danger, #e0445b); }
+.iphone-guide-status.is-ok { color: var(--text-secondary); }
+.iphone-guide-manual {
+    margin: 18px 0 8px;
+    padding: 10px 14px 12px;
+    border-radius: 12px;
+    background: var(--grouped-bg, var(--bg-grouped));
+    border: 0.5px solid var(--separator);
+}
+.iphone-guide-manual > summary {
+    cursor: pointer;
+    font-weight: 600;
+    font-size: var(--text-body);
+    list-style: none;
+}
+.iphone-guide-manual > summary::-webkit-details-marker { display: none; }
+.iphone-guide-manual > summary::before {
+    content: "▸";
+    display: inline-block;
+    width: 1em;
+    color: var(--text-tertiary);
+}
+.iphone-guide-manual[open] > summary::before { content: "▾"; }
+.iphone-guide-manual[open] > summary { margin-bottom: 8px; }
+.iphone-guide-manual h3:first-of-type { margin-top: 12px; }
 .iphone-guide-link-row {
     display: flex; gap: 8px; align-items: center; margin: 8px 0 12px;
 }

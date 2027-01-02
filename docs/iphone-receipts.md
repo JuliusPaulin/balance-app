@@ -20,25 +20,34 @@ no iOS app, no Apple Developer account.
 6. Bonus: Balance.app registers for images and PDFs so AirDrop / Open With feed
    the same pipeline.
 
-## Shortcut distribution
+## Shortcut setup (happy path)
 
-Unsigned `.shortcut` files will not import on modern iOS. Signing uses
-`shortcuts sign` on a Mac with an iCloud login — still no Developer Program.
+On the Mac where Balance runs:
+
+1. Settings → enable **Receive receipts from iPhone** → **Set up the Shortcut**.
+2. Balance runs `shortcuts sign --mode anyone` on the bundled recipe and opens
+   the signed file; click **Add Shortcut** in Shortcuts.
+3. On the iPhone, share a receipt and pick **Send to Balance**.
+
+Needs the same Apple ID on both devices with iCloud Drive on. The shortcut
+syncs through Shortcuts iCloud sync. Signing uses your Mac’s iCloud login —
+still no Developer Program. If iOS blocks a signed-from-elsewhere import,
+enable **Allow Untrusted Shortcuts** under Settings → Shortcuts.
+
+If signing fails (no iCloud sign-in, missing `shortcuts` CLI, non-Mac), the
+guide expands **Set up manually** (build in Shortcuts, or download +
+`scripts/sign_shortcut.sh`).
 
 What we ship:
 
 - `shortcuts/Send to Balance.shortcut` — unsigned recipe
-- `scripts/sign_shortcut.sh` — signs it for AirDrop / iCloud share
-- In-app guide with Mac build steps (the reliable default) and a field for an
-  iCloud share link so Balance can show a QR once you have one
+- `scripts/sign_shortcut.sh` — CLI signing for the manual path
+- In-app one-click sign-and-open (`POST /api/receipts/inbox/setup-shortcut`)
 
 What we cannot ship from Linux CI: a pre-signed file or a live iCloud share URL.
-Those require Julius’s Apple ID once.
 
 ## Limits
 
 - iCloud Drive must be on for the same Apple ID on both devices.
 - Balance only sees new files while it is open (plus a scan at launch).
 - Half-synced placeholders (`.icloud`) are skipped until the download finishes.
-- Untrusted Shortcuts may need enabling on the phone for a signed-from-elsewhere
-  import; a Shortcut built on your own Mac and synced via iCloud usually does not.

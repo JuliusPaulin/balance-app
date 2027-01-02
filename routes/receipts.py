@@ -16,7 +16,14 @@ from flask import Blueprint, jsonify, request, send_file
 import config
 from core import bump_data_version, current_user_id
 from data.schema import db_conn
-from services import receipt_inbox, receipt_ingest, receipt_match, receipt_ocr, receipt_parse
+from services import (
+    receipt_inbox,
+    receipt_ingest,
+    receipt_match,
+    receipt_ocr,
+    receipt_parse,
+    receipt_shortcut,
+)
 
 bp = Blueprint("receipts", __name__)
 
@@ -337,8 +344,8 @@ def receipt_inbox_reveal():
 
 @bp.route("/api/receipts/inbox/shortcut")
 def receipt_inbox_shortcut_file():
-    """Serve the unsigned Send to Balance.shortcut for signing on a Mac."""
-    path = _shortcut_asset_path()
+    """Serve the unsigned Send to Balance.shortcut (manual / fallback path)."""
+    path = receipt_shortcut.unsigned_recipe_path()
     if not path or not os.path.isfile(path):
         return jsonify({
             "error": "Shortcut file is not in this build. "
@@ -352,23 +359,19 @@ def receipt_inbox_shortcut_file():
     )
 
 
-def _shortcut_asset_path():
-    here = os.path.dirname(os.path.abspath(__file__))
-    candidates = [
-        os.path.join(getattr(config, "_MEIPASS", "") or "", "shortcuts",
-                     "Send to Balance.shortcut"),
-        os.path.join(os.path.dirname(here), "shortcuts",
-                     "Send to Balance.shortcut"),
-    ]
-    # PyInstaller puts datas under sys._MEIPASS.
-    meipass = getattr(sys, "_MEIPASS", None)
-    if meipass:
-        candidates.insert(0, os.path.join(meipass, "shortcuts",
-                                          "Send to Balance.shortcut"))
-    for path in candidates:
-        if path and os.path.isfile(path):
-            return path
-    return None
+@bp.route("/api/receipts/inbox/setup-shortcut", methods=["POST"])
+def receipt_inbox_setup_shortcut():
+    """Sign the bundled recipe with the local shortcuts CLI and open it.
+
+    Happy path on Julius's Mac: one click → Shortcuts Add Shortcut sheet →
+    iCloud sync to the phone. Failure codes expand the manual steps in the UI.
+    """
+    result = receipt_shortcut.sign_and_open()
+    if not result.get("ok"):
+        # 422: client-actionable setup problem, not a server bug.
+        status = 503 if result.get("error") == "macos_only" else 422
+        return jsonify(result), status
+    return jsonify(result)
 
 
 @bp.route("/api/receipts/items")

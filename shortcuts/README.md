@@ -15,20 +15,19 @@ iCloud (`shortcuts sign`), not a paid developer membership.
 
 ## Install
 
-**Recommended:** build it by hand in Shortcuts on the Mac (same Apple ID as the
-phone). Balance → Settings → Receipts from iPhone → Set up the Shortcut walks
-through the steps. The shortcut syncs to the iPhone when Shortcuts iCloud sync
+**Recommended:** Balance → Settings → Receipts from iPhone → **Set up the
+Shortcut**. That signs the bundled recipe on this Mac and opens Shortcuts so
+you can click Add Shortcut. It syncs to the iPhone when Shortcuts iCloud sync
 is on.
 
-**Or sign the shipped file on a Mac:**
+**Manual:** build it by hand in Shortcuts (steps in the in-app guide), or:
 
 ```sh
 ./scripts/sign_shortcut.sh
 ```
 
 Then AirDrop `Send to Balance.signed.shortcut` to the iPhone, or in Shortcuts
-use Share → Copy iCloud Link and paste that link into Balance’s setup guide for
-a QR code.
+use Share → Copy iCloud Link.
 
 If iOS blocks the import, enable **Allow Untrusted Shortcuts** under
 Settings → Shortcuts.

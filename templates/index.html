@@ -1367,55 +1367,60 @@
         </div>
         <div class="iphone-guide-body">
             <div class="iphone-guide-flow" aria-hidden="true">
-                <div class="iphone-guide-step-card"><span>1</span><p>Share a receipt</p></div>
+                <div class="iphone-guide-step-card"><span>1</span><p>Set up here</p></div>
                 <div class="iphone-guide-arrow">→</div>
-                <div class="iphone-guide-step-card"><span>2</span><p>iCloud Inbox</p></div>
+                <div class="iphone-guide-step-card"><span>2</span><p>Add Shortcut</p></div>
                 <div class="iphone-guide-arrow">→</div>
-                <div class="iphone-guide-step-card"><span>3</span><p>Balance on Mac</p></div>
+                <div class="iphone-guide-step-card"><span>3</span><p>Share on iPhone</p></div>
             </div>
 
-            <h3>Before you start</h3>
-            <ul class="iphone-guide-list">
-                <li>iCloud Drive must be on for the same Apple ID on this Mac and your iPhone (Settings → [your name] → iCloud → iCloud Drive).</li>
-                <li>Balance has created a folder named <strong>Balance Inbox</strong> in iCloud Drive. Use <em>Show Balance Inbox</em> if you want to check.</li>
-                <li>Nothing leaves your devices. There is no Balance server.</li>
-            </ul>
-
-            <h3>Easiest: build the Shortcut on this Mac</h3>
-            <p class="hint">It syncs to your iPhone when Shortcuts iCloud sync is on. About a minute.</p>
+            <h3>Three steps</h3>
             <ol class="iphone-guide-list numbered">
-                <li>Open the <strong>Shortcuts</strong> app on this Mac.</li>
-                <li>New Shortcut → name it <strong>Send to Balance</strong>.</li>
-                <li>Shortcut Details → turn on <strong>Use with Share Sheet</strong>. Accept Images, PDFs and Files.</li>
-                <li>Add <strong>Repeat with Each</strong> over <em>Shortcut Input</em>.</li>
-                <li>Inside the loop, add <strong>Save File</strong>: turn <em>Ask Where to Save</em> off, Service = iCloud Drive, Destination Path = <code>/Balance Inbox/</code>, Overwrite off. File = <em>Repeat Item</em>.</li>
-                <li>Optional: add a Notification “Saved to Balance Inbox”.</li>
-                <li>On the iPhone, confirm the shortcut appears. Share a photo → <strong>Send to Balance</strong>.</li>
+                <li>Click <strong>Set up the Shortcut</strong> below. Balance signs the recipe on this Mac and opens it in Shortcuts.</li>
+                <li>In the Shortcuts sheet, click <strong>Add Shortcut</strong>.</li>
+                <li>On the iPhone, share a receipt photo or PDF and pick <strong>Send to Balance</strong>.</li>
             </ol>
-
-            <h3>Or: sign the shipped file (still no Developer account)</h3>
-            <p class="hint">iOS refuses unsigned <code>.shortcut</code> files. Signing uses your Apple ID’s iCloud login on a Mac — not a paid developer membership.</p>
-            <ol class="iphone-guide-list numbered">
-                <li>On this Mac, run <code>./scripts/sign_shortcut.sh</code> (or download the unsigned file below and sign it).</li>
-                <li>AirDrop the signed file to your iPhone and open it, <em>or</em> in Shortcuts use Share → Copy iCloud Link.</li>
-                <li>If iOS asks, allow <strong>Untrusted Shortcuts</strong> under Settings → Shortcuts.</li>
-                <li>Paste the iCloud link below so Balance can show a QR for next time.</li>
-            </ol>
+            <p class="hint">Same Apple ID on Mac and iPhone, with iCloud Drive on. The shortcut syncs through Shortcuts iCloud sync — nothing goes to a Balance server.</p>
             <div class="iphone-guide-actions">
-                <a class="btn btn-secondary btn-sm" href="/api/receipts/inbox/shortcut">Download unsigned Shortcut</a>
+                <button type="button" class="btn btn-primary" id="iphone-setup-shortcut-btn" onclick="setupIphoneShortcut()">Set up the Shortcut</button>
                 <button type="button" class="btn btn-secondary btn-sm" onclick="revealIphoneInbox()">Show Balance Inbox</button>
             </div>
+            <p class="hint iphone-guide-status" id="iphone-setup-shortcut-status" role="status" aria-live="polite" hidden></p>
 
-            <h3>QR / iCloud link</h3>
-            <p class="hint" id="iphone-guide-qr-hint">After you have an iCloud share link, paste it here. Balance shows a QR you can open on the phone. Until then, build the Shortcut on the Mac as above — that is the reliable path without a share link.</p>
-            <div class="iphone-guide-link-row">
-                <input class="form-input" id="iphone-shortcut-url" type="url" placeholder="https://www.icloud.com/shortcuts/…" autocomplete="off">
-                <button type="button" class="btn btn-secondary" onclick="saveIphoneShortcutUrl()">Save</button>
-            </div>
-            <div class="iphone-guide-qr-wrap" id="iphone-guide-qr-wrap" hidden>
-                <div id="iphone-guide-qr" class="iphone-guide-qr"></div>
-                <a id="iphone-guide-open-link" class="btn btn-primary btn-sm" href="#" target="_blank" rel="noopener">Open on iPhone</a>
-            </div>
+            <details class="iphone-guide-manual" id="iphone-guide-manual">
+                <summary>Set up manually</summary>
+                <p class="hint">Use this if signing fails, the shortcuts CLI is missing, or this Mac is not signed into iCloud.</p>
+                <h3>Build it in Shortcuts</h3>
+                <ol class="iphone-guide-list numbered">
+                    <li>Open the <strong>Shortcuts</strong> app on this Mac.</li>
+                    <li>New Shortcut → name it <strong>Send to Balance</strong>.</li>
+                    <li>Shortcut Details → turn on <strong>Use with Share Sheet</strong>. Accept Images, PDFs and Files.</li>
+                    <li>Add <strong>Repeat with Each</strong> over <em>Shortcut Input</em>.</li>
+                    <li>Inside the loop, add <strong>Save File</strong>: turn <em>Ask Where to Save</em> off, Service = iCloud Drive, Destination Path = <code>/Balance Inbox/</code>, Overwrite off. File = <em>Repeat Item</em>.</li>
+                    <li>Optional: add a Notification “Saved to Balance Inbox”.</li>
+                    <li>On the iPhone, confirm the shortcut appears. Share a photo → <strong>Send to Balance</strong>.</li>
+                </ol>
+                <h3>Or sign the file yourself</h3>
+                <p class="hint">Still no Developer account — only an iCloud login on a Mac. If iOS blocks the import, enable <strong>Allow Untrusted Shortcuts</strong> under Settings → Shortcuts.</p>
+                <ol class="iphone-guide-list numbered">
+                    <li>Run <code>./scripts/sign_shortcut.sh</code>, or download the unsigned file below and sign it.</li>
+                    <li>AirDrop the signed file to your iPhone and open it, <em>or</em> in Shortcuts use Share → Copy iCloud Link.</li>
+                    <li>Optional: paste that iCloud link below for a QR next time.</li>
+                </ol>
+                <div class="iphone-guide-actions">
+                    <a class="btn btn-secondary btn-sm" href="/api/receipts/inbox/shortcut">Download unsigned Shortcut</a>
+                </div>
+                <h3>QR / iCloud link</h3>
+                <p class="hint" id="iphone-guide-qr-hint">Paste an iCloud Shortcuts share link to show a QR.</p>
+                <div class="iphone-guide-link-row">
+                    <input class="form-input" id="iphone-shortcut-url" type="url" placeholder="https://www.icloud.com/shortcuts/…" autocomplete="off">
+                    <button type="button" class="btn btn-secondary" onclick="saveIphoneShortcutUrl()">Save</button>
+                </div>
+                <div class="iphone-guide-qr-wrap" id="iphone-guide-qr-wrap" hidden>
+                    <div id="iphone-guide-qr" class="iphone-guide-qr"></div>
+                    <a id="iphone-guide-open-link" class="btn btn-primary btn-sm" href="#" target="_blank" rel="noopener">Open on iPhone</a>
+                </div>
+            </details>
 
             <h3>What Balance does</h3>
             <ul class="iphone-guide-list">

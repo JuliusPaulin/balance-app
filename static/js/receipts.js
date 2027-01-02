@@ -341,12 +341,62 @@ function openIphoneInboxGuide() {
     const el = document.getElementById("iphone-inbox-guide");
     if (!el) return;
     el.style.display = "flex";
+    setIphoneSetupStatus("");
+    const manual = document.getElementById("iphone-guide-manual");
+    if (manual) manual.open = false;
     renderIphoneInboxSettings();
 }
 
 function closeIphoneInboxGuide() {
     const el = document.getElementById("iphone-inbox-guide");
     if (el) el.style.display = "none";
+}
+
+function setIphoneSetupStatus(message, { error = false } = {}) {
+    const status = document.getElementById("iphone-setup-shortcut-status");
+    if (!status) return;
+    if (!message) {
+        status.hidden = true;
+        status.textContent = "";
+        status.classList.remove("is-error", "is-ok");
+        return;
+    }
+    status.hidden = false;
+    status.textContent = message;
+    status.classList.toggle("is-error", !!error);
+    status.classList.toggle("is-ok", !error);
+}
+
+function expandIphoneManualSetup() {
+    const manual = document.getElementById("iphone-guide-manual");
+    if (manual) {
+        manual.open = true;
+        try { manual.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (_) {}
+    }
+}
+
+async function setupIphoneShortcut() {
+    const btn = document.getElementById("iphone-setup-shortcut-btn");
+    if (btn) btn.disabled = true;
+    setIphoneSetupStatus("Signing the Shortcut on this Mac…");
+    try {
+        const data = await api("/api/receipts/inbox/setup-shortcut", {
+            method: "POST",
+            body: {},
+        });
+        setIphoneSetupStatus(
+            data.message
+            || "Shortcuts should ask you to Add Shortcut. Then share a receipt on the iPhone."
+        );
+        toast("Add Shortcut in the Shortcuts sheet");
+    } catch (e) {
+        const msg = e.message || "Could not set up the Shortcut";
+        setIphoneSetupStatus(msg, { error: true });
+        expandIphoneManualSetup();
+        toast(msg);
+    } finally {
+        if (btn) btn.disabled = false;
+    }
 }
 
 function renderIphoneShortcutQr(url) {
