@@ -1232,6 +1232,66 @@ def search_receipt_items(q=None, period=None, month=None,
     return out
 
 
+def personal_cpi(as_of=None):
+    """Personal inflation vs Finland's official CPI.
+
+    Use for 'what's my personal inflation?', 'Personal CPI', 'which groceries
+    rose most?', anything about own-price change versus the national index.
+    Quote personal_yoy_pct and finland_yoy_pct; name the basis string so the
+    user knows whether receipts or category prices drove the figure.
+    """
+    params = {}
+    if as_of:
+        params["as_of"] = as_of
+    data = _call_api("/api/cpi/history", params)
+    products = data.get("products") or []
+    top_up = [
+        {
+            "name": p.get("label") or p.get("key"),
+            "change_pct": p.get("change_pct"),
+            "first_price": p.get("first_price"),
+            "last_price": p.get("last_price"),
+            "first_month": p.get("first_month"),
+            "last_month": p.get("last_month"),
+        }
+        for p in products
+        if (p.get("change_pct") or 0) > 0
+    ][:8]
+    top_down = [
+        {
+            "name": p.get("label") or p.get("key"),
+            "change_pct": p.get("change_pct"),
+            "first_price": p.get("first_price"),
+            "last_price": p.get("last_price"),
+        }
+        for p in products
+        if (p.get("change_pct") or 0) < 0
+    ][:5]
+    contributors = []
+    for c in (data.get("contributors") or [])[:8]:
+        contributors.append({
+            "key": c.get("key"),
+            "direction": c.get("direction"),
+            "contribution_pct_pts": c.get("contribution_pct_pts"),
+        })
+    return {
+        "as_of": data.get("as_of"),
+        "personal_yoy": data.get("personal_yoy"),
+        "personal_yoy_pct": data.get("personal_yoy_pct"),
+        "finland_yoy": data.get("finland_yoy"),
+        "finland_yoy_pct": data.get("finland_yoy_pct"),
+        "grocery_layer_active": data.get("grocery_layer_active"),
+        "basis": data.get("basis"),
+        "grocery_yoy": data.get("grocery_yoy"),
+        "category_yoy": data.get("category_yoy"),
+        "contributors": contributors,
+        "groceries_up": top_up,
+        "groceries_down": top_down,
+        "method": data.get("method"),
+        "official": data.get("official"),
+    }
+
+
 def propose_memory_note(note=None):
     """Draft a standing note for the user to Save. Never writes to disk.
 
@@ -1475,6 +1535,26 @@ TOOL_SCHEMAS = [
             "required": ["q"],
         },
     },
+    {
+        "name": "personal_cpi",
+        "description": "Your Personal CPI (own inflation) versus Finland's "
+                       "official CPI, with grocery movers and category "
+                       "contributors. Use for 'what's my personal inflation?', "
+                       "'Personal CPI', 'which groceries rose most?', "
+                       "'am I beating Finland's CPI?'. Quote personal_yoy_pct "
+                       "and finland_yoy_pct; always mention basis so the user "
+                       "knows if receipts were dense enough.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "as_of": {
+                    "type": "string",
+                    "description": "Optional YYYY-MM. Defaults to the last "
+                                   "completed calendar month.",
+                },
+            },
+        },
+    },
 ]
 
 TOOLS = {
@@ -1490,6 +1570,7 @@ TOOLS = {
     "propose_plan_changes": propose_plan_changes,
     "propose_memory_note": propose_memory_note,
     "search_receipt_items": search_receipt_items,
+    "personal_cpi": personal_cpi,
 }
 
 

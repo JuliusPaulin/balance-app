@@ -381,6 +381,23 @@ CREATE TABLE IF NOT EXISTS receipt_inbox_seen (
 
 CREATE INDEX IF NOT EXISTS idx_receipt_inbox_seen_user_seen
     ON receipt_inbox_seen(user_id, seen_at);
+
+-- Personal CPI: Statistics Finland CPI cache + editable category→COICOP map.
+-- Additive — older builds ignore these tables.
+CREATE TABLE IF NOT EXISTS cpi_cache (
+    cache_key    TEXT PRIMARY KEY,
+    payload      TEXT NOT NULL,
+    refreshed_at TEXT NOT NULL DEFAULT {_NOW_SQLITE},
+    status       TEXT NOT NULL DEFAULT 'ok'
+);
+
+CREATE TABLE IF NOT EXISTS cpi_category_map (
+    user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    category_name TEXT NOT NULL,
+    coicop        TEXT NOT NULL,
+    label         TEXT,
+    PRIMARY KEY (user_id, category_name)
+);
 """
 
 

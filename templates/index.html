@@ -368,6 +368,14 @@
                 <div class="chart-container"><canvas id="chart-trends"></canvas></div>
             </div>
 
+            <!-- Personal CPI (opens Trends detail) -->
+            <div class="card full-width" id="cpi-dashboard-card">
+                <div class="cpi-dash-btn cpi-dash-static">
+                    <div class="card-title" style="margin:0">Personal CPI</div>
+                    <div class="cpi-dash-basis">Loading…</div>
+                </div>
+            </div>
+
             <!-- Spending Heatmap (full year) -->
             <div class="card full-width">
                 <div class="flex items-center" style="justify-content:space-between;margin-bottom:14px">
@@ -760,6 +768,27 @@
         </div>
         </div><!-- /trends-view-spending -->
 
+        <!-- Personal CPI: own inflation vs Finland, always on Trends -->
+        <div class="card full-width" id="personal-cpi-section" style="margin-top:16px">
+            <div class="flex items-center" style="justify-content:space-between;margin-bottom:6px;gap:12px;flex-wrap:wrap">
+                <div class="card-title" style="margin:0">Personal CPI</div>
+                <div class="sub-card-note" id="cpi-trends-basis"></div>
+            </div>
+            <div class="cpi-kpi-row" id="cpi-trends-headline"></div>
+            <div class="chart-container" style="height:260px;margin:12px 0 18px">
+                <canvas id="chart-cpi-history"></canvas>
+            </div>
+            <div class="cpi-split">
+                <div>
+                    <div class="cpi-subhead">Biggest contributors</div>
+                    <div id="cpi-trends-contributors"></div>
+                </div>
+                <div>
+                    <div class="cpi-subhead">Product price history</div>
+                    <div id="cpi-trends-products"></div>
+                </div>
+            </div>
+        </div>
 
     </div>
 
@@ -1652,6 +1681,7 @@
 <script src="/static/js/planning.js"></script>
 <script src="/static/js/portfolio.js"></script>
 <script src="/static/js/trends.js"></script>
+<script src="/static/js/cpi.js"></script>
 <script src="/static/js/subscriptions.js"></script>
 <script src="/static/js/settings.js"></script>
 <script src="/static/js/chat.js"></script>
