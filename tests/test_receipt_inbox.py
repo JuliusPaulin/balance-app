@@ -56,6 +56,8 @@ def test_new_file_ingested_when_enabled(client, inbox_dir):
         b"Milk,1,1.50,1.50,2026-03-01,Test Market,1.50\n"
     )
     receipt_inbox.set_enabled(True)
+    # Explicit scan only — the background watcher would race this test.
+    receipt_inbox.stop_watcher()
     path = _write(inbox_dir, "shop.csv", csv)
 
     results = receipt_inbox.scan_inbox(force=True)
@@ -75,6 +77,7 @@ def test_duplicate_content_not_imported_twice(client, inbox_dir):
         b"Bread,1,2.00,2.00,2026-03-02,Bakery,2.00\n"
     )
     receipt_inbox.set_enabled(True)
+    receipt_inbox.stop_watcher()
     _write(inbox_dir, "a.csv", csv)
     first = receipt_inbox.scan_inbox(force=True)
     assert first[0]["status"] == "imported"
@@ -91,6 +94,7 @@ def test_duplicate_content_not_imported_twice(client, inbox_dir):
 
 def test_icloud_placeholder_skipped(inbox_dir):
     receipt_inbox.set_enabled(True)
+    receipt_inbox.stop_watcher()
     # Real iCloud placeholder shape: .Name.png.icloud
     path = _write(inbox_dir, ".receipt.jpg.icloud", b"placeholder")
     results = receipt_inbox.scan_inbox(force=True)
@@ -102,6 +106,7 @@ def test_icloud_placeholder_skipped(inbox_dir):
 
 def test_partial_file_skipped_until_stable(inbox_dir, monkeypatch):
     receipt_inbox.set_enabled(True)
+    receipt_inbox.stop_watcher()
     path = inbox_dir / "growing.csv"
     path.write_bytes(b"name,total_price\nA,1\n")
 
@@ -117,6 +122,7 @@ def test_partial_file_skipped_until_stable(inbox_dir, monkeypatch):
 
 def test_unreadable_file_goes_to_failed(inbox_dir):
     receipt_inbox.set_enabled(True)
+    receipt_inbox.stop_watcher()
     # Unsupported extension → failed/
     path = _write(inbox_dir, "notes.docx", b"PK\x03\x04not-a-receipt")
     results = receipt_inbox.scan_inbox(force=True)

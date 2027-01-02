@@ -110,13 +110,11 @@ def set_enabled(enabled: bool, user_id: int | None = None) -> dict:
             "enabled = EXCLUDED.enabled",
             (uid, flag),
         )
-    root = None
     if enabled:
         try:
-            root = ensure_inbox()
+            ensure_inbox()
         except OSError as exc:
             log.warning("could not create Balance Inbox: %s", exc)
-            root = inbox_path()
     # Start/stop the watcher to match.
     if enabled:
         start_watcher()
@@ -199,15 +197,19 @@ def _unique_dest(folder: str, filename: str) -> str:
 def _move(path: str, folder: str) -> str:
     os.makedirs(folder, exist_ok=True)
     dest = _unique_dest(folder, os.path.basename(path))
+    if not os.path.exists(path):
+        # Another scan (or the watcher) already moved it.
+        return dest
     try:
         shutil.move(path, dest)
     except OSError:
         # Cross-device / iCloud fuss: copy then remove.
-        shutil.copy2(path, dest)
-        try:
-            os.remove(path)
-        except OSError:
-            pass
+        if os.path.exists(path):
+            shutil.copy2(path, dest)
+            try:
+                os.remove(path)
+            except OSError:
+                pass
     return dest
 
 
