@@ -9,7 +9,7 @@ from ``merchant_rules``; ``bank_import`` borrows the staging helpers from
 ``csv_import``.
 """
 
-from routes import (bank_import, categories, chat, csv_import, dashboard, planning,
+from routes import (bank_import, categories, chat, cpi, csv_import, dashboard, planning,
                     portfolio, merchant_rules, net_worth, notes, receipts,
                     subscriptions, system, transactions)
 
@@ -28,6 +28,7 @@ ALL = [
     chat.bp,
     portfolio.bp,
     receipts.bp,
+    cpi.bp,
 ]
 
 

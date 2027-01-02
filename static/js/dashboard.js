@@ -81,6 +81,7 @@ async function loadDashboard() {
     renderSummaryTable(monthly);
     renderIncomeBars(incomeBreakdown);
     await loadHeatmap();
+    if (typeof loadDashboardCpiCard === "function") await loadDashboardCpiCard();
 }
 
 // The monthly rows inside the Monthly Overview card's period.

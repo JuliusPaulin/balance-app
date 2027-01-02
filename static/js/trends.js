@@ -107,6 +107,7 @@ async function loadTrends() {
     }
     syncTrendsPicker();
     await loadTrendsData();
+    if (typeof loadPersonalCpiSection === "function") await loadPersonalCpiSection();
 }
 
 // ── Categories overview (All spending only) ───────────────────────────
