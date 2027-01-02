@@ -19,6 +19,13 @@ no iOS app, no Apple Developer account.
 5. The same bytes are never imported twice (SHA-256 content hash).
 6. Bonus: Balance.app registers for images and PDFs so AirDrop / Open With feed
    the same pipeline.
+7. Balance also keeps a **content-addressed copy** of every original under the
+   local data folder (`…/Balance/receipts/<sha256>.<ext>`, beside
+   `expenses.db`). The inbox `processed/` copy is only a trail of what arrived;
+   the durable original for “open this receipt later” is the one under
+   Application Support. Deleting a receipt removes that blob when nothing else
+   points at it. Settings → Receipt originals shows the path and how much space
+   it uses.
 
 ## Shortcut setup (happy path)
 

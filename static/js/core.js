@@ -311,6 +311,7 @@ document.querySelectorAll(".nav-item[data-page]").forEach(btn => {
                 loadUpdatesSettings();
                 loadCategories();
                 loadIphoneInboxSettings();
+                loadReceiptOriginalsSettings();
                 break;
         }
 
