@@ -48,6 +48,8 @@ async function init() {
     handleHashRoute();
     window.addEventListener("hashchange", handleHashRoute);
     startUpdateNotice();
+    // Badge for inbox receipts that need a choice — quiet, no overlay.
+    loadIphoneInboxSettings().catch(() => {});
 }
 
 // Pages that moved: Categories is a section of Settings. Old #categories and

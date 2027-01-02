@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Receipts from iPhone: an opt-in setting watches a Balance Inbox folder in iCloud Drive. One-click **Set up the Shortcut** signs the bundled recipe on the Mac (`shortcuts sign`) and opens Shortcuts’ Add Shortcut sheet; it syncs to the iPhone over iCloud. Manual build / sign steps stay as a collapsed fallback. Share-sheet photos and PDFs land in the inbox; Balance OCR-matches them on this Mac, skips duplicates and half-synced placeholders, and badges Receipts when a charge needs a pick. AirDrop / Open With Balance feed the same pipeline. Manual import on the Receipts page is unchanged.
+
 ## 1.27.0
 
 Receipts: a new sidebar page to add one grocery receipt at a time (photo, PDF or CSV). On macOS, Apple Vision OCR stays on-device; Balance AI (or a Finnish grocery heuristic when the model is off) turns the text into line items. Receipts match bank charges by amount and date (±3 days), auto-link when exactly one fits, and can be linked or unlinked by hand. Opening a transaction shows its receipt lines. Balance AI can answer product questions like "how much on pasta?".

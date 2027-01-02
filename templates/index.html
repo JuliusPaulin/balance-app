@@ -68,6 +68,7 @@
         <button class="nav-item" data-page="receipts">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 2v20l3-2 3 2 3-2 3 2 3-2 3 2V2l-3 2-3-2-3 2-3-2-3 2-3-2z"/><path d="M8 10h8M8 14h5"/></svg>
             Receipts
+            <span class="nav-badge" id="receipts-inbox-badge" hidden>0</span>
         </button>
         <button class="nav-item" data-page="trends">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
@@ -1217,6 +1218,25 @@
                 </div>
                 <p class="hint">Use a three-letter code, such as EUR, SEK, USD or GBP. Foreign amounts use ECB daily rates; weekends and holidays use the last published rate. Only dates and currencies are sent to Frankfurter.</p>
             </div>
+            <div class="card" id="iphone-inbox-card" aria-labelledby="iphone-inbox-title">
+                <div class="card-title" id="iphone-inbox-title">Receipts from iPhone</div>
+                <p class="hint">One tap from the share sheet saves a photo or PDF into iCloud Drive. Balance reads it on this Mac — no server, no Apple Developer account.</p>
+                <div class="updates-preferences" aria-label="iPhone receipt inbox">
+                    <label class="updates-preference" for="iphone-inbox-enabled">
+                        <span class="updates-preference-copy">
+                            <span class="updates-preference-title">Receive receipts from iPhone</span>
+                            <span class="updates-preference-hint" id="iphone-inbox-hint">Off by default. Manual import on the Receipts page stays as it is.</span>
+                        </span>
+                        <input class="updates-toggle" id="iphone-inbox-enabled" type="checkbox" onchange="saveIphoneInboxEnabled(this)">
+                    </label>
+                </div>
+                <div class="iphone-inbox-actions" id="iphone-inbox-actions" hidden>
+                    <button type="button" class="btn btn-primary btn-sm" onclick="openIphoneInboxGuide()">Set up the Shortcut</button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="revealIphoneInbox()">Show Balance Inbox</button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="scanIphoneInbox()">Scan now</button>
+                </div>
+                <p class="hint" id="iphone-inbox-path" hidden></p>
+            </div>
             <div class="card updates-card" aria-labelledby="updates-title">
                 <div class="updates-card-head">
                     <div>
@@ -1338,6 +1358,226 @@
 
 </main>
 
+<!-- iPhone inbox setup guide — visual three-step; extras stay collapsed -->
+<div id="iphone-inbox-guide" class="modal-overlay" style="display:none" data-close="closeIphoneInboxGuide" onclick="if(event.target===this)closeIphoneInboxGuide()">
+    <div class="iphone-guide-sheet" role="dialog" aria-modal="true" aria-labelledby="iphone-guide-title">
+        <div class="iphone-guide-head">
+            <h2 id="iphone-guide-title">Send receipts from your iPhone</h2>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="closeIphoneInboxGuide()" aria-label="Close">Close</button>
+        </div>
+        <div class="iphone-guide-body">
+            <div class="iphone-guide-steps" aria-label="Three steps">
+                <article class="iphone-guide-visual-card">
+                    <div class="iphone-guide-visual" aria-hidden="true">
+                        <div class="ig-mock ig-mock-balance">
+                            <div class="ig-mock-window">
+                                <div class="ig-mock-titlebar"><span></span><span></span><span></span></div>
+                                <div class="ig-mock-body">
+                                    <div class="ig-mock-row"><span class="ig-mock-dot"></span><span class="ig-mock-line"></span></div>
+                                    <div class="ig-mock-cta">Set up the Shortcut</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="iphone-guide-visual-meta">
+                        <span class="iphone-guide-visual-num">1</span>
+                        <p>Click the green button below</p>
+                    </div>
+                </article>
+                <div class="iphone-guide-steps-arrow" aria-hidden="true">→</div>
+                <article class="iphone-guide-visual-card">
+                    <div class="iphone-guide-visual" aria-hidden="true">
+                        <div class="ig-mock ig-mock-add">
+                            <div class="ig-mock-sheet">
+                                <div class="ig-mock-sheet-icon">↗</div>
+                                <div class="ig-mock-sheet-title">Send to Balance</div>
+                                <div class="ig-mock-sheet-sub">Shortcut</div>
+                                <div class="ig-mock-sheet-btn">Add Shortcut</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="iphone-guide-visual-meta">
+                        <span class="iphone-guide-visual-num">2</span>
+                        <p>Add Shortcut in Shortcuts</p>
+                    </div>
+                </article>
+                <div class="iphone-guide-steps-arrow" aria-hidden="true">→</div>
+                <article class="iphone-guide-visual-card">
+                    <div class="iphone-guide-visual" aria-hidden="true">
+                        <div class="ig-mock ig-mock-share">
+                            <div class="ig-mock-phone ig-mock-phone-receipt">
+                                <div class="ig-mock-phone-notch"></div>
+                                <div class="ig-mock-receipt-preview">
+                                    <div class="ig-mock-receipt-bar"></div>
+                                    <div class="ig-mock-receipt-bar short"></div>
+                                    <div class="ig-mock-receipt-bar"></div>
+                                    <div class="ig-mock-receipt-total"></div>
+                                </div>
+                                <div class="ig-mock-toolbar">
+                                    <span class="ig-mock-tool"></span>
+                                    <span class="ig-mock-share-hit is-pulse" title="Share">
+                                        <svg class="ig-share-icon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M12 4v11"/>
+                                            <path d="M8 8l4-4 4 4"/>
+                                            <path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>
+                                        </svg>
+                                    </span>
+                                    <span class="ig-mock-tool"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="iphone-guide-visual-meta">
+                        <span class="iphone-guide-visual-num">3</span>
+                        <p>Share a receipt → Send to Balance</p>
+                    </div>
+                </article>
+            </div>
+
+            <div class="iphone-guide-primary">
+                <button type="button" class="btn btn-primary btn-lg" id="iphone-setup-shortcut-btn" onclick="setupIphoneShortcut()">Set up the Shortcut</button>
+                <p class="hint iphone-guide-status" id="iphone-setup-shortcut-status" role="status" aria-live="polite" hidden></p>
+            </div>
+
+            <section class="iphone-how" id="iphone-how" aria-label="How it works">
+                <h3 class="iphone-how-heading">How it works</h3>
+                <div class="iphone-how-stage">
+                    <button type="button" class="iphone-how-nav prev" onclick="iphoneHowStep(-1)" aria-label="Previous">‹</button>
+                    <div class="iphone-how-viewport" id="iphone-how-viewport">
+                        <figure class="iphone-how-slide is-active" data-how="0">
+                            <div class="iphone-how-art" aria-hidden="true">
+                                <div class="ig-mock-phone ig-how-phone">
+                                    <div class="ig-mock-phone-notch"></div>
+                                    <div class="ig-how-photo">
+                                        <div class="ig-how-photo-lines">
+                                            <span></span><span class="short"></span><span></span><span class="mid"></span>
+                                        </div>
+                                        <div class="ig-how-photo-total"></div>
+                                    </div>
+                                    <div class="ig-mock-toolbar">
+                                        <span class="ig-mock-tool"></span>
+                                        <span class="ig-mock-share-hit is-pulse">
+                                            <svg class="ig-share-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M8 8l4-4 4 4"/><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>
+                                        </span>
+                                        <span class="ig-mock-tool"></span>
+                                    </div>
+                                </div>
+                            </div>
+                            <figcaption>Open a receipt, tap Share</figcaption>
+                        </figure>
+                        <figure class="iphone-how-slide" data-how="1" hidden>
+                            <div class="iphone-how-art" aria-hidden="true">
+                                <div class="ig-mock-phone ig-how-phone">
+                                    <div class="ig-mock-phone-notch"></div>
+                                    <div class="ig-how-sheet-lift">
+                                        <div class="ig-mock-share-row">Copy</div>
+                                        <div class="ig-mock-share-row">Messages</div>
+                                        <div class="ig-mock-share-row">Mail</div>
+                                        <div class="ig-mock-share-row is-highlight">Send to Balance</div>
+                                        <div class="ig-mock-share-row">Save Image</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <figcaption>Pick Send to Balance</figcaption>
+                        </figure>
+                        <figure class="iphone-how-slide" data-how="2" hidden>
+                            <div class="iphone-how-art" aria-hidden="true">
+                                <div class="ig-mock-phone ig-how-phone">
+                                    <div class="ig-mock-phone-notch"></div>
+                                    <div class="ig-how-saved">
+                                        <div class="ig-how-check">✓</div>
+                                        <div class="ig-how-saved-title">Saved to Balance Inbox</div>
+                                        <div class="ig-how-saved-sub">iCloud Drive</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <figcaption>Saved to Balance Inbox</figcaption>
+                        </figure>
+                        <figure class="iphone-how-slide" data-how="3" hidden>
+                            <div class="iphone-how-art" aria-hidden="true">
+                                <div class="ig-mock-window ig-how-mac">
+                                    <div class="ig-mock-titlebar"><span></span><span></span><span></span></div>
+                                    <div class="ig-how-mac-body">
+                                        <div class="ig-how-nav">
+                                            <span class="ig-how-nav-item">Dashboard</span>
+                                            <span class="ig-how-nav-item is-active">Receipts<span class="ig-how-badge">1</span></span>
+                                            <span class="ig-how-nav-item">Trends</span>
+                                        </div>
+                                        <div class="ig-how-mac-main">
+                                            <div class="ig-how-tx">
+                                                <span class="ig-how-tx-store"></span>
+                                                <span class="ig-how-tx-amt"></span>
+                                            </div>
+                                            <div class="ig-how-items">
+                                                <span></span><span></span><span class="short"></span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <figcaption>Balance matches it on your Mac</figcaption>
+                        </figure>
+                    </div>
+                    <button type="button" class="iphone-how-nav next" onclick="iphoneHowStep(1)" aria-label="Next">›</button>
+                </div>
+                <div class="iphone-how-dots" id="iphone-how-dots" role="tablist" aria-label="How it works steps">
+                    <button type="button" class="iphone-how-dot is-active" role="tab" aria-selected="true" onclick="iphoneHowGo(0)" aria-label="Step 1"></button>
+                    <button type="button" class="iphone-how-dot" role="tab" aria-selected="false" onclick="iphoneHowGo(1)" aria-label="Step 2"></button>
+                    <button type="button" class="iphone-how-dot" role="tab" aria-selected="false" onclick="iphoneHowGo(2)" aria-label="Step 3"></button>
+                    <button type="button" class="iphone-how-dot" role="tab" aria-selected="false" onclick="iphoneHowGo(3)" aria-label="Step 4"></button>
+                </div>
+            </section>
+
+            <div class="iphone-guide-toggles">
+                <details class="iphone-guide-fold" id="iphone-guide-more">
+                    <summary>More info</summary>
+                    <ul class="iphone-guide-list">
+                        <li>Same Apple ID on Mac and iPhone, with iCloud Drive on. Nothing goes to a Balance server.</li>
+                        <li>While this is on, Balance watches <strong>Balance Inbox</strong> and scans it when it opens.</li>
+                        <li>Each file is OCR’d, matched to a bank charge (amount + date ±3 days), then moved to <code>processed/</code> or <code>failed/</code>.</li>
+                        <li>Duplicates are skipped (content hash). Half-synced <code>.icloud</code> placeholders wait until they finish.</li>
+                        <li>If iOS blocks an import, enable <strong>Allow Untrusted Shortcuts</strong> under Settings → Shortcuts.</li>
+                        <li>Manual import on the Receipts page still works. Turning this off stops watching; it does not delete the folder.</li>
+                    </ul>
+                    <div class="iphone-guide-actions">
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="revealIphoneInbox()">Show Balance Inbox</button>
+                    </div>
+                </details>
+
+                <details class="iphone-guide-fold" id="iphone-guide-manual">
+                    <summary>Set up manually</summary>
+                    <p class="hint">If signing fails, the shortcuts CLI is missing, or this Mac is not signed into iCloud.</p>
+                    <h3>Build it in Shortcuts</h3>
+                    <ol class="iphone-guide-list numbered">
+                        <li>Open <strong>Shortcuts</strong> on this Mac → New → name it <strong>Send to Balance</strong>.</li>
+                        <li>Details → <strong>Use with Share Sheet</strong> (Images, PDFs, Files).</li>
+                        <li><strong>Repeat with Each</strong> over Shortcut Input → inside, <strong>Save File</strong> to iCloud Drive path <code>/Balance Inbox/</code> (Ask Where off).</li>
+                        <li>On the iPhone, share a photo → <strong>Send to Balance</strong>.</li>
+                    </ol>
+                    <h3>Or sign the file yourself</h3>
+                    <ol class="iphone-guide-list numbered">
+                        <li>Run <code>./scripts/sign_shortcut.sh</code>, or download the unsigned file below.</li>
+                        <li>AirDrop the signed file, or Share → Copy iCloud Link.</li>
+                        <li>Optional: paste that link below for a QR.</li>
+                    </ol>
+                    <div class="iphone-guide-actions">
+                        <a class="btn btn-secondary btn-sm" href="/api/receipts/inbox/shortcut">Download unsigned Shortcut</a>
+                    </div>
+                    <h3>QR / iCloud link</h3>
+                    <div class="iphone-guide-link-row">
+                        <input class="form-input" id="iphone-shortcut-url" type="url" placeholder="https://www.icloud.com/shortcuts/…" autocomplete="off">
+                        <button type="button" class="btn btn-secondary" onclick="saveIphoneShortcutUrl()">Save</button>
+                    </div>
+                    <div class="iphone-guide-qr-wrap" id="iphone-guide-qr-wrap" hidden>
+                        <div id="iphone-guide-qr" class="iphone-guide-qr"></div>
+                        <a id="iphone-guide-open-link" class="btn btn-primary btn-sm" href="#" target="_blank" rel="noopener">Open on iPhone</a>
+                    </div>
+                </details>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- App Guide Modal -->
 <div id="guide-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:1000;align-items:center;justify-content:center" data-close="closeGuide" onclick="if(event.target===this)closeGuide()">
     <div style="background:var(--bg);color:var(--text-primary);border-radius:20px;width:min(640px,92vw);max-height:85vh;display:flex;flex-direction:column;box-shadow:0 24px 64px rgba(0,0,0,0.22);overflow:hidden">
@@ -1396,6 +1636,7 @@
 <script src="/static/js/merchant-rules.js"></script>
 <script src="/static/js/transactions.js"></script>
 <script src="/static/js/import.js"></script>
+<script src="/static/js/qrcode.min.js"></script>
 <script src="/static/js/receipts.js"></script>
 <script src="/static/js/period.js"></script>
 <script src="/static/js/dashboard.js"></script>

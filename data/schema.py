@@ -357,6 +357,28 @@ CREATE INDEX IF NOT EXISTS idx_receipts_user_date ON receipts(user_id, receipt_d
 CREATE INDEX IF NOT EXISTS idx_receipts_transaction ON receipts(transaction_id);
 CREATE INDEX IF NOT EXISTS idx_receipt_items_receipt ON receipt_items(receipt_id);
 CREATE INDEX IF NOT EXISTS idx_receipt_items_name ON receipt_items(name);
+
+-- iPhone → iCloud Drive inbox. Opt-in; content-hash makes re-sends idempotent.
+CREATE TABLE IF NOT EXISTS receipt_inbox_preferences (
+    user_id      INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    enabled      INTEGER NOT NULL DEFAULT 0,
+    shortcut_url TEXT
+);
+
+CREATE TABLE IF NOT EXISTS receipt_inbox_seen (
+    user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    content_hash    TEXT NOT NULL,
+    source_filename TEXT,
+    receipt_id      INTEGER REFERENCES receipts(id) ON DELETE SET NULL,
+    status          TEXT NOT NULL
+                    CHECK (status IN ('imported','duplicate','failed')),
+    error           TEXT,
+    seen_at         TEXT NOT NULL DEFAULT {_NOW_SQLITE},
+    PRIMARY KEY (user_id, content_hash)
+);
+
+CREATE INDEX IF NOT EXISTS idx_receipt_inbox_seen_user_seen
+    ON receipt_inbox_seen(user_id, seen_at);
 """
 
 

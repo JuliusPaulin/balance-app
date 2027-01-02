@@ -1,129 +1,35 @@
-"""Receipts: upload, OCR, parse, match to transactions, line-item search."""
+"""Receipts: upload, OCR, parse, match to transactions, line-item search.
+
+Also the iCloud Drive inbox (opt-in): preferences, status, forced scan, and
+Open-with / AirDrop ingest of images and PDFs.
+"""
 
 from __future__ import annotations
 
 import os
 import re
-import uuid
-from datetime import datetime, timezone
+import subprocess
+import sys
 
 from flask import Blueprint, jsonify, request, send_file
 
 import config
 from core import bump_data_version, current_user_id
 from data.schema import db_conn
-from services import receipt_match, receipt_ocr, receipt_parse
+from services import (
+    receipt_inbox,
+    receipt_ingest,
+    receipt_match,
+    receipt_ocr,
+    receipt_parse,
+    receipt_shortcut,
+)
 
 bp = Blueprint("receipts", __name__)
 
-_IMAGE_EXT = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".gif"}
-_PDF_EXT = {".pdf"}
-_CSV_EXT = {".csv", ".txt"}
-
-
-def _receipts_dir():
-    path = config.RECEIPTS_DIR
-    os.makedirs(path, exist_ok=True)
-    return path
-
-
-def _safe_ext(filename: str) -> str:
-    ext = os.path.splitext(filename or "")[1].lower()
-    if ext in _IMAGE_EXT | _PDF_EXT | _CSV_EXT:
-        return ext
-    return ""
-
-
-def _store_file(data: bytes, filename: str) -> tuple[str, str]:
-    """Write bytes under RECEIPTS_DIR; return (relative_name, source_type)."""
-    ext = _safe_ext(filename) or ".bin"
-    if ext in _IMAGE_EXT:
-        source_type = "image"
-    elif ext in _PDF_EXT:
-        source_type = "pdf"
-    else:
-        source_type = "csv"
-    name = f"{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:8]}{ext}"
-    path = os.path.join(_receipts_dir(), name)
-    with open(path, "wb") as fh:
-        fh.write(data)
-    return name, source_type
-
-
-def _item_rows(parsed_items):
-    rows = []
-    for i, item in enumerate(parsed_items or []):
-        total = receipt_parse.parse_money(item.get("total_price"))
-        if total is None:
-            continue
-        name = (item.get("name") or "").strip()
-        if not name:
-            continue
-        rows.append({
-            "name": name[:120],
-            "quantity": receipt_parse.parse_money(item.get("quantity")),
-            "unit_price": receipt_parse.parse_money(item.get("unit_price")),
-            "total_price": total,
-            "sort_order": i,
-        })
-    return rows
-
-
-def _serialize_receipt(conn, row):
-    items = conn.execute(
-        "SELECT id, name, quantity, unit_price, total_price, sort_order "
-        "FROM receipt_items WHERE receipt_id = %s ORDER BY sort_order, id",
-        (row["id"],),
-    ).fetchall()
-    tx = None
-    if row["transaction_id"]:
-        tx = conn.execute(
-            "SELECT t.id, t.date, t.store, t.amount, c.name AS category "
-            "FROM transactions t JOIN categories c ON c.id = t.category_id "
-            "WHERE t.id = %s",
-            (row["transaction_id"],),
-        ).fetchone()
-    return {
-        "id": row["id"],
-        "merchant": row["merchant"],
-        "receipt_date": row["receipt_date"],
-        "total": row["total"],
-        "currency": row["currency"],
-        "source_filename": row["source_filename"],
-        "source_type": row["source_type"],
-        "has_file": bool(row["source_path"]),
-        "transaction_id": row["transaction_id"],
-        "match_status": row["match_status"],
-        "created_at": row["created_at"],
-        "items": [dict(i) for i in items],
-        "transaction": dict(tx) if tx else None,
-    }
-
-
-def _insert_receipt(conn, uid, *, merchant, receipt_date, total, currency,
-                    ocr_text, source_filename, source_path, source_type,
-                    items, transaction_id, match_status):
-    row = conn.execute(
-        """
-        INSERT INTO receipts (
-            user_id, merchant, receipt_date, total, currency, ocr_text,
-            source_filename, source_path, source_type, transaction_id, match_status
-        ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-        RETURNING id
-        """,
-        (uid, merchant, receipt_date, total, currency or "EUR", ocr_text,
-         source_filename, source_path, source_type, transaction_id, match_status),
-    ).fetchone()
-    rid = row["id"]
-    for item in items:
-        conn.execute(
-            "INSERT INTO receipt_items "
-            "(receipt_id, name, quantity, unit_price, total_price, sort_order) "
-            "VALUES (%s,%s,%s,%s,%s,%s)",
-            (rid, item["name"], item["quantity"], item["unit_price"],
-             item["total_price"], item["sort_order"]),
-        )
-    return rid
+# Thin aliases so the rest of this module (and older call sites) keep working.
+_serialize_receipt = receipt_ingest.serialize_receipt
+_item_rows = receipt_ingest.item_rows
 
 
 @bp.route("/api/receipts", methods=["GET"])
@@ -179,129 +85,31 @@ def ocr_status():
 @bp.route("/api/receipts/upload", methods=["POST"])
 def upload_receipt():
     """Upload one receipt photo/PDF/CSV. Parses and attempts an auto-match."""
-    uid = current_user_id()
-
-    # Text-only path (eval / paste / no Vision).
     if request.is_json:
         body = request.get_json(silent=True) or {}
         prefer_ai = body.get("prefer_ai", True) is not False
-        text = (body.get("text") or "").strip()
-        if not text:
-            return jsonify({"error": "No receipt text"}), 400
-        parsed = receipt_parse.parse_receipt_text(text, prefer_ai=prefer_ai)
-        items = _item_rows(parsed.get("items"))
-        with db_conn() as conn:
-            match = receipt_match.match_receipt(
-                conn, uid, parsed.get("receipt_date"), parsed.get("total")
+        try:
+            data = receipt_ingest.ingest_receipt_text(
+                body.get("text") or "",
+                filename=body.get("filename") or "pasted.txt",
+                prefer_ai=prefer_ai,
             )
-            rid = _insert_receipt(
-                conn, uid,
-                merchant=parsed.get("merchant"),
-                receipt_date=parsed.get("receipt_date"),
-                total=parsed.get("total"),
-                currency=parsed.get("currency") or "EUR",
-                ocr_text=text,
-                source_filename=body.get("filename") or "pasted.txt",
-                source_path=None,
-                source_type="text",
-                items=items,
-                transaction_id=match["transaction_id"],
-                match_status=match["match_status"],
-            )
-            bump_data_version()
-            row = conn.execute(
-                "SELECT * FROM receipts WHERE id = %s", (rid,)
-            ).fetchone()
-            data = _serialize_receipt(conn, row)
-            data["parser"] = parsed.get("parser")
-            data["candidates"] = match["candidates"]
-            data["ocr_text"] = text
-            return jsonify(data), 201
+        except receipt_ingest.ReceiptIngestError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify(data), 201
 
     prefer_ai = request.form.get("prefer_ai", "1") != "0"
     f = request.files.get("file")
     if f is None or not f.filename:
         return jsonify({"error": "Choose a receipt file"}), 400
-
     raw = f.read()
-    if not raw:
-        return jsonify({"error": "Empty file"}), 400
-    if len(raw) > 25 * 1024 * 1024:
-        return jsonify({"error": "File too large (25 MB max)"}), 400
-
-    filename = f.filename
-    ext = _safe_ext(filename)
-    if not ext:
-        return jsonify({
-            "error": "Use a photo (jpg, png, heic), a PDF, or a receipt CSV"
-        }), 400
-
-    # HEIC only where NSImage/Vision can open it.
-    if ext in {".heic", ".heif"} and not receipt_ocr.vision_available():
-        return jsonify({
-            "error": "HEIC photos need macOS. Convert to JPEG or PNG, "
-                     "or upload a CSV."
-        }), 400
-
     try:
-        if ext in _CSV_EXT:
-            text = raw.decode("utf-8-sig", errors="replace")
-            # A real receipt CSV uses columns; plain OCR dumps use the heuristic.
-            if "," in text.splitlines()[0] if text.splitlines() else False:
-                parsed = receipt_parse.parse_receipt_csv(text)
-            else:
-                parsed = receipt_parse.parse_receipt_text(
-                    text, prefer_ai=prefer_ai
-                )
-            source_type = "csv"
-            rel_name, _ = _store_file(raw, filename if ext else filename + ".csv")
-        elif ext in _PDF_EXT:
-            try:
-                text = receipt_ocr.ocr_pdf_bytes(raw)
-            except receipt_ocr.OcrUnavailable as exc:
-                return jsonify({"error": str(exc)}), 400
-            parsed = receipt_parse.parse_receipt_text(text, prefer_ai=prefer_ai)
-            rel_name, source_type = _store_file(raw, filename)
-        else:
-            try:
-                text = receipt_ocr.ocr_image_bytes(raw, filename)
-            except receipt_ocr.OcrUnavailable as exc:
-                return jsonify({"error": str(exc)}), 400
-            except ValueError as exc:
-                return jsonify({"error": str(exc)}), 400
-            parsed = receipt_parse.parse_receipt_text(text, prefer_ai=prefer_ai)
-            rel_name, source_type = _store_file(raw, filename)
-    except Exception as exc:
-        return jsonify({"error": f"Could not read receipt: {exc}"}), 400
-
-    items = _item_rows(parsed.get("items"))
-    with db_conn() as conn:
-        match = receipt_match.match_receipt(
-            conn, uid, parsed.get("receipt_date"), parsed.get("total")
+        data = receipt_ingest.ingest_receipt_bytes(
+            raw, f.filename, prefer_ai=prefer_ai
         )
-        rid = _insert_receipt(
-            conn, uid,
-            merchant=parsed.get("merchant"),
-            receipt_date=parsed.get("receipt_date"),
-            total=parsed.get("total"),
-            currency=parsed.get("currency") or "EUR",
-            ocr_text=text,
-            source_filename=filename,
-            source_path=rel_name,
-            source_type=source_type,
-            items=items,
-            transaction_id=match["transaction_id"],
-            match_status=match["match_status"],
-        )
-        bump_data_version()
-        row = conn.execute(
-            "SELECT * FROM receipts WHERE id = %s", (rid,)
-        ).fetchone()
-        data = _serialize_receipt(conn, row)
-        data["parser"] = parsed.get("parser")
-        data["candidates"] = match["candidates"]
-        data["ocr_text"] = text
-        return jsonify(data), 201
+    except receipt_ingest.ReceiptIngestError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(data), 201
 
 
 @bp.route("/api/receipts/<int:rid>", methods=["PUT"])
@@ -341,7 +149,6 @@ def update_receipt(rid):
                      item["total_price"], item["sort_order"]),
                 )
 
-        # Re-run match only when still unlinked.
         if row["transaction_id"] is None:
             match = receipt_match.match_receipt(conn, uid, receipt_date, total)
             conn.execute(
@@ -457,6 +264,116 @@ def transaction_receipt(tid):
         return jsonify({"receipt": _serialize_receipt(conn, row)})
 
 
+# ── iPhone inbox (iCloud Drive) ───────────────────────────────────────
+
+@bp.route("/api/receipts/inbox", methods=["GET", "PUT"])
+def receipt_inbox_api():
+    """Opt-in status (GET) or toggle + optional shortcut URL (PUT)."""
+    if request.method == "PUT":
+        body = request.get_json(silent=True) or {}
+        if "enabled" in body:
+            receipt_inbox.set_enabled(bool(body.get("enabled")))
+        if "shortcut_url" in body:
+            url = (body.get("shortcut_url") or "").strip()
+            if url and not (
+                url.startswith("https://www.icloud.com/shortcuts/")
+                or url.startswith("https://icloud.com/shortcuts/")
+            ):
+                return jsonify({
+                    "error": "Paste an iCloud Shortcuts link "
+                             "(https://www.icloud.com/shortcuts/…)"
+                }), 400
+            uid = current_user_id()
+            with db_conn() as conn:
+                conn.execute(
+                    "INSERT INTO receipt_inbox_preferences "
+                    "(user_id, enabled, shortcut_url) VALUES (%s, %s, %s) "
+                    "ON CONFLICT (user_id) DO UPDATE SET "
+                    "shortcut_url = EXCLUDED.shortcut_url",
+                    (uid, 1 if receipt_inbox.is_enabled(uid) else 0, url or None),
+                )
+        data = receipt_inbox.status()
+        data["shortcut_url"] = _shortcut_url()
+        return jsonify(data)
+
+    data = receipt_inbox.status()
+    data["shortcut_url"] = _shortcut_url()
+    return jsonify(data)
+
+
+def _shortcut_url():
+    with db_conn() as conn:
+        row = conn.execute(
+            "SELECT shortcut_url FROM receipt_inbox_preferences WHERE user_id = %s",
+            (current_user_id(),),
+        ).fetchone()
+    return (row["shortcut_url"] if row else None) or None
+
+
+@bp.route("/api/receipts/inbox/scan", methods=["POST"])
+def receipt_inbox_scan():
+    """Scan the inbox now. No-op when the opt-in is off."""
+    if not receipt_inbox.is_enabled():
+        return jsonify({
+            "ok": True,
+            "enabled": False,
+            "results": [],
+            "message": "Receive receipts from iPhone is off.",
+        })
+    results = receipt_inbox.scan_inbox()
+    data = receipt_inbox.status()
+    data["shortcut_url"] = _shortcut_url()
+    data["results"] = results
+    return jsonify(data)
+
+
+@bp.route("/api/receipts/inbox/reveal", methods=["POST"])
+def receipt_inbox_reveal():
+    """Open the Balance Inbox folder in Finder (macOS)."""
+    try:
+        root = receipt_inbox.ensure_inbox()
+    except OSError as exc:
+        return jsonify({"error": f"Could not create inbox: {exc}"}), 500
+    if sys.platform == "darwin":
+        try:
+            subprocess.Popen(["open", root])  # noqa: S603
+        except OSError as exc:
+            return jsonify({"error": str(exc)}), 500
+    return jsonify({"ok": True, "inbox_path": root})
+
+
+@bp.route("/api/receipts/inbox/shortcut")
+def receipt_inbox_shortcut_file():
+    """Serve the unsigned Send to Balance.shortcut (manual / fallback path)."""
+    path = receipt_shortcut.unsigned_recipe_path()
+    if not path or not os.path.isfile(path):
+        return jsonify({
+            "error": "Shortcut file is not in this build. "
+                     "Follow the in-app guide to build it by hand."
+        }), 404
+    return send_file(
+        path,
+        as_attachment=True,
+        download_name="Send to Balance.shortcut",
+        mimetype="application/x-shortcut",
+    )
+
+
+@bp.route("/api/receipts/inbox/setup-shortcut", methods=["POST"])
+def receipt_inbox_setup_shortcut():
+    """Sign the bundled recipe with the local shortcuts CLI and open it.
+
+    Happy path on Julius's Mac: one click → Shortcuts Add Shortcut sheet →
+    iCloud sync to the phone. Failure codes expand the manual steps in the UI.
+    """
+    result = receipt_shortcut.sign_and_open()
+    if not result.get("ok"):
+        # 422: client-actionable setup problem, not a server bug.
+        status = 503 if result.get("error") == "macos_only" else 422
+        return jsonify(result), status
+    return jsonify(result)
+
+
 @bp.route("/api/receipts/items")
 def search_items():
     """Line items matching a free-text query — Balance AI tool endpoint.
@@ -523,7 +440,6 @@ def search_items():
             (*params, limit),
         ).fetchall()
 
-    # Split transactions (÷2): count line items at the user's share by default.
     items = []
     sum_total = 0.0
     any_share = False

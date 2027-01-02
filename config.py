@@ -135,6 +135,29 @@ bar. EasyOCR is available by name but stays out of ``auto``. Vision remains
 the zero-install Mac fallback. Override to force one engine.
 """
 
+
+def _default_balance_inbox_dir():
+    """iCloud Drive folder the iPhone Shortcut drops receipts into."""
+    return os.path.join(
+        os.path.expanduser("~"),
+        "Library",
+        "Mobile Documents",
+        "com~apple~CloudDocs",
+        "Balance Inbox",
+    )
+
+
+BALANCE_INBOX_DIR = (
+    os.environ.get("BALANCE_INBOX_DIR", "").strip() or _default_balance_inbox_dir()
+)
+"""Opt-in iCloud Drive inbox for receipts from the iPhone. Override with
+``BALANCE_INBOX_DIR`` (tests point this at a throwaway folder)."""
+
+BALANCE_INBOX_POLL_SECONDS = float(
+    os.environ.get("BALANCE_INBOX_POLL_SECONDS", "2") or 2
+)
+"""How often the inbox watcher re-scans while the opt-in is on."""
+
 FLASK_SECRET_KEY = os.environ.get("FLASK_SECRET_KEY", "dev-insecure-secret-change-me")
 """Flask session-signing key. Only signs a local cookie on 127.0.0.1."""
 
