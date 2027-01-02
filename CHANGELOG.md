@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.29.1
+
 iPhone inbox fixes: watch the Shortcuts iCloud Documents `Balance Inbox` (where Save File actually writes) as well as CloudDocs; PDF receipts no longer crash the packaged app (`kCGPDFMediaBox` + Flate text extraction); failed inbox files retry after an update or via **Retry failed**; Set up the Shortcut installs as **Send to Balance** (not `.signed`).
 
 ## 1.29.0
