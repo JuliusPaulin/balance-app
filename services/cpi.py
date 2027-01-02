@@ -21,7 +21,7 @@ from services.cpi_math import (
 )
 from services.cpi_products import (
     count_overlap_pairs,
-    observations_from_rows,
+    observations_and_meta,
 )
 from services import cpi_statfin
 
@@ -185,7 +185,8 @@ def compute_personal_cpi(
 ) -> dict:
     """Full Personal CPI payload for the Dashboard card and Trends section."""
     today = today or date.today()
-    requested_as_of = as_of
+    # Always the latest completed calendar month unless the caller pins one —
+    # StatFin lag must not pull the card onto a different month.
     as_of = as_of or last_completed_month(today)
     n = max(int(months), 13)  # need ≥13 for YoY on the window start
     window = month_range_ending(as_of, n)
@@ -207,28 +208,12 @@ def compute_personal_cpi(
         official = {}
         official_error = str(exc)
 
-    # When the caller did not pin as_of, prefer the latest completed month that
-    # actually has an official headline observation (StatFin publishes with a lag).
-    if not requested_as_of:
-        sss = official.get("SSS") or {}
-        candidates = sorted(
-            (m for m, e in sss.items() if e and e.get("point") is not None
-             and m <= last_completed_month(today)),
-            reverse=True,
-        )
-        if candidates and as_of not in sss:
-            as_of = candidates[0]
-            window = month_range_ending(as_of, n)
-            y, m = int(as_of[:4]), int(as_of[5:7])
-            date_from = f"{window[0]}-01"
-            date_to = f"{as_of}-{calendar.monthrange(y, m)[1]:02d}"
-
     finland_yoy = cpi_statfin.official_yoy(official, as_of, "SSS") if official else None
 
     # ── Grocery layer ────────────────────────────────────────────────
     receipt_rows = _receipt_rows(conn, uid, date_from, date_to)
     stats = _receipt_stats(conn, uid, date_from, date_to)
-    grocery_points = observations_from_rows(receipt_rows)
+    grocery_points, product_meta = observations_and_meta(receipt_rows)
     overlap = count_overlap_pairs(grocery_points, month_add(as_of, -12), as_of)
     # Also count overlaps across the carried window for sufficiency.
     if overlap < 5:
@@ -325,23 +310,31 @@ def compute_personal_cpi(
     by_key: dict[str, list] = {}
     for p in grocery_points:
         by_key.setdefault(p.key, []).append(p)
+    grocery_months = {p.month for p in grocery_points}
     for key, pts in sorted(by_key.items(), key=lambda kv: -sum(p.weight for p in kv[1])):
         pts_sorted = sorted(pts, key=lambda p: p.month)
         if len(pts_sorted) < 2:
             continue
         first, last = pts_sorted[0], pts_sorted[-1]
         change = (last.price / first.price - 1.0) * 100.0 if first.price else None
+        meta = product_meta.get(key) or {}
+        unit = meta.get("unit") or last.unit or "pcs"
         products.append({
             "key": key,
-            "label": key,
+            "label": meta.get("label") or key,
+            "unit": unit,
+            "unit_label": f"€/{unit}",
             "first_month": first.month,
             "last_month": last.month,
+            "first_date": meta.get("first_date") or f"{first.month}-01",
+            "last_date": meta.get("last_date") or f"{last.month}-01",
             "first_price": round(first.price, 4),
             "last_price": round(last.price, 4),
             "change_pct": round(change, 2) if change is not None else None,
             "spend": round(sum(p.weight for p in pts_sorted), 2),
             "history": [
-                {"month": p.month, "price": round(p.price, 4), "spend": round(p.weight, 2)}
+                {"month": p.month, "price": round(p.price, 4),
+                 "spend": round(p.weight, 2), "unit": p.unit}
                 for p in pts_sorted
             ],
         })
@@ -352,12 +345,28 @@ def compute_personal_cpi(
         "category prices only — not enough receipt history yet"
     )
 
+    # Chart honesty: only emit a personal index at months that actually have
+    # a native observation (receipts when the grocery layer is on; category
+    # spend otherwise). Levels are still chained through gaps — the value at
+    # the next observation includes the carried price change — but empty
+    # months are null so the line does not invent a monthly path.
     history = []
     for m in window:
+        if use_grocery:
+            observed = m in grocery_months
+        else:
+            observed = bool(spend.get(m))
+        level = personal_levels.get(m)
         history.append({
             "month": m,
+            "observed": observed,
             "personal_index": (
-                round(personal_levels[m], 2) if m in personal_levels else None
+                round(level, 2) if (level is not None and observed) else None
+            ),
+            # Full chained level kept for tooltips / debugging; UI charts the
+            # observation-only series above.
+            "personal_index_chained": (
+                round(level, 2) if level is not None else None
             ),
             "finland_index": (
                 round(finland_levels[m], 2) if m in finland_levels else None

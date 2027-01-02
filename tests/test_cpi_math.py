@@ -167,3 +167,31 @@ def test_overlap_pairs_and_contributors():
 def test_month_add_wraps_year():
     assert month_add("2025-12", 1) == "2026-01"
     assert month_add("2026-01", -1) == "2025-12"
+
+
+def test_new_item_entering_basket_does_not_jump_index():
+    """A product that appears only in the new month must not move the link.
+
+    Chained Laspeyres uses previous-period weights; an entrant has none, so
+    even a huge new price leaves the relative at 1.0 when overlap is flat.
+    """
+    prev = {
+        "milk": PricePoint("milk", "2025-06", price=1.20, weight=50, unit="l"),
+        "oats": PricePoint("oats", "2025-06", price=1.50, weight=50, unit="kg"),
+    }
+    curr = {
+        "milk": PricePoint("milk", "2026-06", price=1.20, weight=50, unit="l"),
+        "oats": PricePoint("oats", "2026-06", price=1.50, weight=50, unit="kg"),
+        # Brand-new luxury item: must be ignored for the link.
+        "caviar": PricePoint("caviar", "2026-06", price=80.0, weight=500, unit="kg"),
+    }
+    link = laspeyres_link(prev, curr)
+    assert link.n_items == 2
+    assert abs(link.relative - 1.0) < 1e-12
+    assert "caviar" not in link.contributions
+
+    months = month_range_ending("2026-06", 13)
+    points = list(prev.values()) + list(curr.values())
+    levels = index_levels_for_months(points, months)
+    # Flat overlapping prices → flat chain despite the entrant.
+    assert abs(levels["2026-06"] - levels["2025-06"]) < 1e-9

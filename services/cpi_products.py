@@ -156,20 +156,28 @@ def observations_from_rows(rows) -> list[PricePoint]:
     and optional share (default 1.0). Unit prices are never share-scaled;
     weights (= spend) are.
     """
-    # Cluster across the whole set so "Barilla Spaghetti" and "BARILLA SPAG"
-    # share a key even when they never co-occur in one month.
+    points, _meta = observations_and_meta(rows)
+    return points
+
+
+def observations_and_meta(rows) -> tuple[list[PricePoint], dict]:
+    """Like :func:`observations_from_rows`, plus per-key unit and date span.
+
+    Meta shape: ``{key: {"unit", "first_date", "last_date", "label"}}``.
+    """
     names = [r["name"] for r in rows if r.get("name")]
     keys = cluster_product_keys(names)
 
-    # (key, month) → list of (price, weight)
-    buckets: dict[tuple[str, str], list[tuple[float, float]]] = defaultdict(list)
+    # (key, month) → list of (price, weight, unit, date)
+    buckets: dict[tuple[str, str], list[tuple[float, float, str, str]]] = defaultdict(list)
+    labels: dict[str, str] = {}
     for r in rows:
         name = r.get("name") or ""
-        date = (r.get("receipt_date") or "")[:10]
-        if len(date) < 7:
+        day = (r.get("receipt_date") or "")[:10]
+        if len(day) < 7:
             continue
-        month = date[:7]
-        price, _unit = unit_price_from_item(
+        month = day[:7]
+        price, unit = unit_price_from_item(
             name=name,
             quantity=r.get("quantity"),
             unit_price=r.get("unit_price"),
@@ -184,17 +192,39 @@ def observations_from_rows(rows) -> list[PricePoint]:
         if weight <= 0:
             continue
         key = keys.get(name) or normalize_product_name(name) or name
-        buckets[(key, month)].append((price, weight))
+        buckets[(key, month)].append((price, weight, unit or "pcs", day))
+        labels.setdefault(key, normalize_product_name(name) or name)
 
-    points = []
+    points: list[PricePoint] = []
+    meta: dict[str, dict] = {}
     for (key, month), samples in buckets.items():
-        # Spend-weighted average unit price within the month.
-        wsum = sum(w for _, w in samples)
+        wsum = sum(w for _, w, _, _ in samples)
         if wsum <= 0:
             continue
-        price = sum(p * w for p, w in samples) / wsum
-        points.append(PricePoint(key=key, month=month, price=price, weight=wsum))
-    return points
+        price = sum(p * w for p, w, _, _ in samples) / wsum
+        # Unit: the one carrying the most spend that month.
+        unit_weights: dict[str, float] = defaultdict(float)
+        for _, w, u, _ in samples:
+            unit_weights[u] += w
+        unit = max(unit_weights.items(), key=lambda kv: kv[1])[0]
+        points.append(PricePoint(
+            key=key, month=month, price=price, weight=wsum, unit=unit,
+        ))
+        dates = [d for _p, _w, _u, d in samples]
+        entry = meta.setdefault(key, {
+            "unit": unit,
+            "first_date": min(dates),
+            "last_date": max(dates),
+            "label": labels.get(key, key),
+        })
+        entry["first_date"] = min(entry["first_date"], min(dates))
+        entry["last_date"] = max(entry["last_date"], max(dates))
+        # Prefer a kg/l unit if any month used one (shrinkflation path).
+        if unit in ("kg", "l"):
+            entry["unit"] = unit
+        elif entry.get("unit") not in ("kg", "l"):
+            entry["unit"] = unit
+    return points, meta
 
 
 def count_overlap_pairs(points: list[PricePoint], month_a: str, month_b: str) -> int:

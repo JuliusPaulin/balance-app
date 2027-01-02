@@ -26,6 +26,7 @@ class PricePoint:
     month: str          # YYYY-MM
     price: float        # unit price or index point figure (> 0)
     weight: float       # expenditure in this month (≥ 0)
+    unit: str = "pcs"   # kg | l | pcs — grocery only; ignored for COICOP
 
 
 @dataclass(frozen=True)
@@ -129,6 +130,7 @@ def _carry_forward_baskets(
             else:
                 basket[key] = PricePoint(
                     key=key, month=month, price=pt.price, weight=pt.weight,
+                    unit=pt.unit,
                 )
         filled[month] = basket
     return filled

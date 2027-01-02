@@ -178,6 +178,18 @@ def test_grocery_layer_and_split_bills(client):
     coffee = [p for p in result["products"] if "coffee" in p["key"]]
     assert coffee, result["products"]
     assert coffee[0]["change_pct"] is not None and coffee[0]["change_pct"] > 0
+    assert coffee[0]["unit"] == "kg"
+    assert coffee[0]["unit_label"] == "€/kg"
+    assert coffee[0]["first_date"]
+    assert coffee[0]["last_date"]
+    # Sparse months: personal_index only on receipt months; chained kept aside.
+    obs = [h for h in result["history"] if h.get("observed")]
+    assert obs
+    for h in result["history"]:
+        if not h["observed"]:
+            assert h["personal_index"] is None
+        elif h["personal_index_chained"] is not None:
+            assert h["personal_index"] == h["personal_index_chained"]
 
 
 def test_api_summary_and_history(client):
@@ -196,6 +208,7 @@ def test_api_summary_and_history(client):
     data = hist.get_json()
     assert isinstance(data["history"], list) and data["history"]
     assert data["method"].startswith("chained Laspeyres")
+    assert all("observed" in row for row in data["history"])
 
     mapping = client.get("/api/cpi/category-map").get_json()
     assert any(i["category"] == "Groceries" and i["coicop"] == "01"
@@ -207,6 +220,24 @@ def test_api_summary_and_history(client):
     assert edited.status_code == 200
     assert any(i["category"] == "Gas" and i["coicop"] == "0722"
                for i in edited.get_json()["items"])
+
+
+def test_as_of_is_last_completed_month_not_statfin_lag(client, monkeypatch):
+    """Dashboard framing follows the calendar, not StatFin's publish lag."""
+    with db_conn() as conn:
+        _seed_cache(conn)
+
+    from datetime import date as date_cls
+    from services import cpi as cpi_service
+
+    with db_conn() as conn:
+        # Fixture has through 2026-12; "today" in Jan 2027 → as_of Dec 2026.
+        result = cpi_service.compute_personal_cpi(
+            conn, config.LOCAL_USER_ID,
+            today=date_cls(2027, 1, 15), offline=True,
+        )
+    assert result["as_of"] == "2026-12"
+    assert result["finland_yoy"] == 1.6
 
 
 def test_schema_has_cpi_tables(client):

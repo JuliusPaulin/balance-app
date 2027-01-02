@@ -15,6 +15,23 @@ function fmtCpiPct(value) {
     })} %`;
 }
 
+function fmtCpiUnitPrice(price, unit) {
+    if (price == null || Number.isNaN(Number(price))) return "—";
+    const n = Number(price).toLocaleString("fi-FI", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    });
+    return unit ? `${n} €/${unit}` : n;
+}
+
+function fmtCpiDay(iso) {
+    if (!iso || iso.length < 10) return iso || "—";
+    const [y, m, d] = iso.slice(0, 10).split("-");
+    return new Date(+y, +m - 1, +d).toLocaleDateString("en-GB", {
+        day: "numeric", month: "short", year: "numeric",
+    });
+}
+
 function openPersonalCpi() {
     const btn = document.querySelector('.nav-item[data-page="trends"]');
     if (btn) btn.click();
@@ -81,6 +98,11 @@ function renderPersonalCpiSection(data) {
 
     const personal = fmtCpiPct(data.personal_yoy);
     const finland = fmtCpiPct(data.finland_yoy);
+    const asOfLabel = data.as_of
+        ? new Date(data.as_of + "-01").toLocaleDateString("en-GB", {
+            month: "short", year: "numeric",
+        })
+        : "—";
     headline.innerHTML = `
         <div class="cpi-kpi">
             <div class="cpi-kpi-label">Personal CPI</div>
@@ -92,7 +114,7 @@ function renderPersonalCpiSection(data) {
         </div>
         <div class="cpi-kpi">
             <div class="cpi-kpi-label">As of</div>
-            <div class="cpi-kpi-value cpi-kpi-small">${escapeHtml(data.as_of || "—")}</div>
+            <div class="cpi-kpi-value cpi-kpi-small">${escapeHtml(asOfLabel)}</div>
         </div>`;
     basis.textContent = data.basis || "";
 
@@ -136,8 +158,14 @@ function renderPersonalCpiSection(data) {
                 ${prods.slice(0, 12).map(p => `
                     <tr>
                         <td>${escapeHtml(p.label || p.key)}</td>
-                        <td class="money">${Number(p.first_price).toLocaleString("fi-FI", { maximumFractionDigits: 2 })}</td>
-                        <td class="money">${Number(p.last_price).toLocaleString("fi-FI", { maximumFractionDigits: 2 })}</td>
+                        <td>
+                            <div class="money">${fmtCpiUnitPrice(p.first_price, p.unit)}</div>
+                            <div class="cpi-date">${escapeHtml(fmtCpiDay(p.first_date))}</div>
+                        </td>
+                        <td>
+                            <div class="money">${fmtCpiUnitPrice(p.last_price, p.unit)}</div>
+                            <div class="cpi-date">${escapeHtml(fmtCpiDay(p.last_date))}</div>
+                        </td>
                         <td class="r ${p.change_pct > 0 ? "cpi-up" : (p.change_pct < 0 ? "cpi-down" : "")}">${
                             p.change_pct == null ? "—" : fmtCpiPct(p.change_pct)
                         }</td>
@@ -154,11 +182,20 @@ function renderPersonalCpiChart(data) {
     if (!canvas || typeof Chart === "undefined") return;
     if (chartsCpi.history) chartsCpi.history.destroy();
     const theme = chartTheme();
-    const rows = (data.history || []).filter(r => r.personal_index != null || r.finland_index != null);
+    const rows = (data.history || []).filter(
+        r => r.personal_index_chained != null || r.personal_index != null || r.finland_index != null
+    );
     const labels = rows.map(r => {
         const [y, m] = r.month.split("-");
         return new Date(+y, +m - 1, 1).toLocaleDateString("en-GB", { month: "short", year: "2-digit" });
     });
+    // Observation months only — nulls break the path; spanGaps + segment
+    // dash draws a dashed bridge across months with no receipt data.
+    const personalObs = rows.map(r => (
+        r.observed ? (r.personal_index_chained ?? r.personal_index) : null
+    ));
+    const pointRadius = rows.map(r => r.observed ? 3 : 0);
+
     chartsCpi.history = new Chart(canvas, {
         type: "line",
         data: {
@@ -166,13 +203,24 @@ function renderPersonalCpiChart(data) {
             datasets: [
                 {
                     label: "Personal CPI",
-                    data: rows.map(r => r.personal_index),
+                    data: personalObs,
                     borderColor: theme.accent || "rgba(0,160,107,1)",
-                    backgroundColor: "transparent",
-                    tension: 0.3,
-                    cubicInterpolationMode: "monotone",
-                    pointRadius: 0,
+                    backgroundColor: theme.accent || "rgba(0,160,107,1)",
+                    tension: 0,
+                    spanGaps: true,
+                    pointRadius,
+                    pointHoverRadius: 5,
                     borderWidth: 2,
+                    // Chart.js styles consecutive index pairs, then merges
+                    // same-styled runs — so a dashed pair that touches a null
+                    // month paints the whole bridge across the gap.
+                    segment: {
+                        borderDash: ctx => {
+                            const v0 = personalObs[ctx.p0DataIndex];
+                            const v1 = personalObs[ctx.p1DataIndex];
+                            return (v0 == null || v1 == null) ? [5, 4] : undefined;
+                        },
+                    },
                 },
                 {
                     label: "Finland CPI",
@@ -200,7 +248,10 @@ function renderPersonalCpiChart(data) {
                         label: ctx => {
                             const v = ctx.parsed && ctx.parsed.y;
                             if (v == null || Number.isNaN(v)) return `${ctx.dataset.label}: —`;
-                            return `${ctx.dataset.label}: ${v.toLocaleString("fi-FI", { maximumFractionDigits: 1 })}`;
+                            const row = rows[ctx.dataIndex];
+                            const note = (ctx.dataset.label === "Personal CPI" && row && !row.observed)
+                                ? " (no receipt this month)" : "";
+                            return `${ctx.dataset.label}: ${v.toLocaleString("fi-FI", { maximumFractionDigits: 1 })}${note}`;
                         },
                     },
                 },

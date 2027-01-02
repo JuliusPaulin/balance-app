@@ -6921,6 +6921,11 @@ input[type=range].pl-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0
     color: var(--text-primary);
 }
 .cpi-product-table .r { text-align: right; }
+.cpi-date {
+    font-size: 11px;
+    color: var(--text-tertiary);
+    margin-top: 2px;
+}
 @media (max-width: 800px) {
     .cpi-split { grid-template-columns: 1fr; }
     .cpi-dash-sep { display: none; }

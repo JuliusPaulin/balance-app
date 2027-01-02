@@ -7,7 +7,15 @@ receipts are dense enough, replaces the grocery sub-index with prices from
 your own till lines.
 
 Views are framed on the **last completed calendar month** (the same convention
-as Trends / Dashboard cards that refuse a half-finished month).
+as Trends / Dashboard cards that refuse a half-finished month). Statistics
+Finland often lags a month; when the official figure for that month is not in
+the cache yet, Finland's YoY shows as unavailable rather than shifting `as_of`.
+
+The Trends chart marks months that have a native receipt (or category-spend)
+observation as points. Empty months are omitted from the personal series;
+`spanGaps` draws a **dashed** bridge across a gap so a carried price change is
+visible without inventing a monthly path. A product that only appears in the
+new month does not move a Laspeyres link (no previous-period weight).
 
 ## Two layers
 
