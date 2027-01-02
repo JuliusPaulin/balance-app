@@ -1,0 +1,83 @@
+{
+  "host": {
+    "platform": "Linux-6.12.120+-x86_64-with-glibc2.39",
+    "machine": "x86_64"
+  },
+  "results": [
+    {
+      "engine": "tesseract",
+      "item_f1": 1.0,
+      "total_accuracy": 1.0,
+      "date_accuracy": 1.0,
+      "seconds_per_receipt": 0.4669427602500491,
+      "cases": [
+        {
+          "id": "kmarket_pasta",
+          "item_f1": 1.0,
+          "total_ok": true,
+          "date_ok": true,
+          "seconds": 0.5664763230001881
+        },
+        {
+          "id": "smarket_basics",
+          "item_f1": 1.0,
+          "total_ok": true,
+          "date_ok": true,
+          "seconds": 0.43552673700014566
+        },
+        {
+          "id": "lidl_mixed",
+          "item_f1": 1.0,
+          "total_ok": true,
+          "date_ok": true,
+          "seconds": 0.45140489599998546
+        },
+        {
+          "id": "prisma_qty",
+          "item_f1": 1.0,
+          "total_ok": true,
+          "date_ok": true,
+          "seconds": 0.4143630849998772
+        }
+      ]
+    },
+    {
+      "engine": "rapidocr",
+      "item_f1": 1.0,
+      "total_accuracy": 1.0,
+      "date_accuracy": 1.0,
+      "seconds_per_receipt": 0.3644135527499657,
+      "cases": [
+        {
+          "id": "kmarket_pasta",
+          "item_f1": 1.0,
+          "total_ok": true,
+          "date_ok": true,
+          "seconds": 0.5565649899999698
+        },
+        {
+          "id": "smarket_basics",
+          "item_f1": 1.0,
+          "total_ok": true,
+          "date_ok": true,
+          "seconds": 0.31074314599982245
+        },
+        {
+          "id": "lidl_mixed",
+          "item_f1": 1.0,
+          "total_ok": true,
+          "date_ok": true,
+          "seconds": 0.3474138039996433
+        },
+        {
+          "id": "prisma_qty",
+          "item_f1": 1.0,
+          "total_ok": true,
+          "date_ok": true,
+          "seconds": 0.24293227100042714
+        }
+      ]
+    }
+  ],
+  "notes": "Vision only runs on macOS CI. docTR / Surya / PaddleOCR / EasyOCR (fi) / VLMs are documented in OCR_BAKEOFF.md \u2014 not all install on this host."
+}

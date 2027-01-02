@@ -1,0 +1,14 @@
+{
+  "merchant": "Alko",
+  "receipt_date": null,
+  "total": 138.5,
+  "items": [
+    {"name": "NORDIC JUNIPER GIN", "total_price": 31.5},
+    {"name": "LAKEVIEW RIESLING", "total_price": 17.4},
+    {"name": "BUBBLE FEST PROSECCO", "total_price": 11.2},
+    {"name": "SUNHILL CAVA BRUT", "total_price": 13.8},
+    {"name": "RIO RED CRIANZA", "total_price": 16.25},
+    {"name": "RIO RED CRIANZA", "total_price": 16.25},
+    {"name": "CELLAR NIGHT SPARKLING", "total_price": 32.1}
+  ]
+}

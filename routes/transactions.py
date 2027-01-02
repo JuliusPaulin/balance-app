@@ -181,6 +181,22 @@ def get_transactions():
     })
 
 
+@bp.route("/api/transactions/<int:t_id>", methods=["GET"])
+def get_transaction(t_id):
+    """One transaction by id — used by every detail opener (list, drilldowns)."""
+    uid = current_user_id()
+    with db_conn() as conn:
+        row = conn.execute(
+            """SELECT t.*, c.name as category_name FROM transactions t
+               JOIN categories c ON t.category_id = c.id
+               WHERE t.id = %s AND t.user_id = %s""",
+            (t_id, uid),
+        ).fetchone()
+    if not row:
+        return jsonify({"error": "Transaction not found"}), 404
+    return jsonify(dict(row))
+
+
 @bp.route("/api/transactions", methods=["POST"])
 def create_transaction():
     uid = current_user_id()
@@ -197,11 +213,20 @@ def create_transaction():
             return jsonify({"error": "Category not found"}), 400
         if data.get("type") != cat["type"]:
             return jsonify({"error": "transaction type must match category type"}), 400
+        original_amount = data.get("original_amount")
+        if original_amount is not None:
+            try:
+                original_amount = float(original_amount)
+            except (TypeError, ValueError):
+                return jsonify({"error": "original_amount must be a number"}), 400
+            if original_amount <= 0:
+                return jsonify({"error": "original_amount must be > 0"}), 400
         cursor = conn.execute(
-            """INSERT INTO transactions (user_id, date, store, category_id, amount, type)
-               VALUES (%s, %s, %s, %s, %s, %s) RETURNING id""",
+            """INSERT INTO transactions
+                   (user_id, date, store, category_id, amount, original_amount, type)
+               VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
             (uid, data["date"], data.get("store", ""), data["category_id"],
-             data["amount"], data["type"]),
+             data["amount"], original_amount, data["type"]),
         )
         new_id = cursor.fetchone()["id"]
         row = conn.execute(
@@ -229,13 +254,30 @@ def update_transaction(t_id):
             return jsonify({"error": "Category not found"}), 400
         if data.get("type") != cat["type"]:
             return jsonify({"error": "transaction type must match category type"}), 400
+        existing = conn.execute(
+            "SELECT original_amount FROM transactions WHERE id = %s AND user_id = %s",
+            (t_id, uid),
+        ).fetchone()
+        if not existing:
+            return jsonify({"error": "Transaction not found"}), 404
+        if "original_amount" in data:
+            original_amount = data.get("original_amount")
+            if original_amount is not None:
+                try:
+                    original_amount = float(original_amount)
+                except (TypeError, ValueError):
+                    return jsonify({"error": "original_amount must be a number"}), 400
+                if original_amount <= 0:
+                    return jsonify({"error": "original_amount must be > 0"}), 400
+        else:
+            original_amount = existing["original_amount"]
         cursor = conn.execute(
             """UPDATE transactions
-               SET date = %s, store = %s, category_id = %s, amount = %s, type = %s,
-                   updated_at = now()
+               SET date = %s, store = %s, category_id = %s, amount = %s,
+                   original_amount = %s, type = %s, updated_at = now()
                WHERE id = %s AND user_id = %s""",
             (data["date"], data.get("store", ""), data["category_id"],
-             data["amount"], data["type"], t_id, uid),
+             data["amount"], original_amount, data["type"], t_id, uid),
         )
         if cursor.rowcount == 0:
             return jsonify({"error": "Transaction not found"}), 404

@@ -1,0 +1,9 @@
+{
+  "merchant": null,
+  "receipt_date": null,
+  "total": 25.3,
+  "items": [
+    {"name": "Cabin Hatch Damper", "total_price": 18.4},
+    {"name": "Toimitus", "total_price": 6.9}
+  ]
+}

@@ -992,6 +992,21 @@ def confirm_imports():
                 if not date:
                     raise ValueError(f"Unrecognized date on item {staging_id}")
 
+                # ÷2 Split costs / category splits: keep the full till amount so
+                # receipt matching can still find the charge. NULL = not split.
+                original_amount = item.get("original_amount")
+                if original_amount is not None:
+                    try:
+                        original_amount = float(original_amount)
+                    except (TypeError, ValueError):
+                        raise ValueError(
+                            f"original_amount must be a number on item {staging_id}"
+                        )
+                    if original_amount <= 0:
+                        raise ValueError(
+                            f"original_amount must be > 0 on item {staging_id}"
+                        )
+
                 # The target category must belong to this user.
                 txn_type = item.get("type") or staging["type"] or "expense"
                 cat = conn.execute(
@@ -1005,9 +1020,10 @@ def confirm_imports():
 
                 conn.execute("""
                     INSERT INTO transactions
-                        (user_id, date, store, category_id, amount, type, import_batch_id, import_fx)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                """, (uid, date, store, item["category_id"], amount,
+                        (user_id, date, store, category_id, amount, original_amount,
+                         type, import_batch_id, import_fx)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """, (uid, date, store, item["category_id"], amount, original_amount,
                       txn_type, batch_id, staging["import_fx"]))
 
                 if staging_id not in confirmed_staging_ids:
