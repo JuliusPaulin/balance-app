@@ -117,7 +117,7 @@ def _iso_date(y, m, d):
 
 
 # K-Ruoka till chrome: register + lane + time + calendar date on one line.
-# The time (17.23) must never win over the trailing 2.12.2026.
+# The HH.MM time must never win over the trailing d.m.yyyy.
 _TILL_HEADER = re.compile(
     r"(?i)^\s*K\d{2,4}\b.*?\bM\d+/\d+"
 )
@@ -136,10 +136,10 @@ def extract_date(text: str) -> str | None:
     """Pick a calendar date from OCR text.
 
     Prefer an explicit ``d.m.yyyy`` on a K-till header (after the HH.MM time)
-    so ``17.23    2.12.2026`` yields 2026-12-02, never 2026-12-17. Fall back
+    so ``12.34    3.4.2026`` yields 2026-04-03, never 2026-04-12. Fall back
     to dotted/ISO/slash dates anywhere in the text before the looser
-    space-separated pattern, which can turn a garbled ``17 12 2026`` into a
-    false day-17 when the real dotted date was lost to OCR.
+    space-separated pattern, which can turn a garbled ``12 4 2026`` into a
+    false day-12 when the real dotted date was lost to OCR.
     """
     text = text or ""
     for line in text.splitlines():
@@ -291,7 +291,7 @@ def parse_receipt_heuristic(text: str) -> dict:
         if _SKIP_LINE.match(s):
             pending_name = None
             continue
-        # Till chrome ("K005  M053133/3768*  17.23  2.12.2026") carries a
+        # Till chrome ("K001  M000000/0000*  12.34  3.4.2026") carries a
         # time that looks like money — never a product line.
         if _TILL_HEADER.match(s) and re.search(r"\d{1,2}\.\d{1,2}\.\d{4}", s):
             pending_name = None
