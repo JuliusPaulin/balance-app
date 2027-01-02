@@ -208,15 +208,21 @@ def _fake_completed(code=0, stderr="", stdout=""):
 
 
 def test_sign_and_open_happy_path(tmp_path):
-    unsigned = tmp_path / "Send to Balance.shortcut"
+    unsigned = tmp_path / "in" / "Send to Balance.shortcut"
+    unsigned.parent.mkdir()
     unsigned.write_bytes(b"unsigned-recipe")
-    signed = tmp_path / "Send to Balance.signed.shortcut"
+    # Canonical basename — Shortcuts takes the Add Shortcut name from this.
+    signed = tmp_path / "out" / "Send to Balance.shortcut"
+    signed.parent.mkdir()
     opened = []
 
     def run(cmd, **kwargs):
         assert cmd[0] == "shortcuts"
         assert "--mode" in cmd and "anyone" in cmd
         assert str(unsigned) in cmd
+        out = cmd[cmd.index("--output") + 1]
+        assert out.endswith("Send to Balance.shortcut")
+        assert ".signed" not in out
         # Mimic the CLI writing the signed file.
         signed.write_bytes(b"signed")
         return _fake_completed(0)
@@ -231,7 +237,106 @@ def test_sign_and_open_happy_path(tmp_path):
     )
     assert result["ok"] is True
     assert result["signed_path"] == str(signed)
+    assert result["shortcut_name"] == "Send to Balance"
     assert opened == [str(signed)]
+
+
+def test_sign_and_open_rewrites_legacy_signed_basename(tmp_path):
+    """Old callers that still pass *.signed.shortcut get a canonical open path."""
+    unsigned = tmp_path / "in.shortcut"
+    unsigned.write_bytes(b"unsigned-recipe")
+    legacy = tmp_path / "Send to Balance.signed.shortcut"
+    opened = []
+
+    def run(cmd, **kwargs):
+        legacy.write_bytes(b"signed")
+        return _fake_completed(0)
+
+    result = receipt_shortcut.sign_and_open(
+        platform="darwin",
+        which=lambda name: "/usr/bin/shortcuts",
+        run=run,
+        open_path=opened.append,
+        unsigned_path=str(unsigned),
+        output_path=str(legacy),
+    )
+    assert result["ok"] is True
+    canonical = tmp_path / "Send to Balance.shortcut"
+    assert result["signed_path"] == str(canonical)
+    assert canonical.is_file()
+    assert opened == [str(canonical)]
+    assert result["shortcut_name"] == "Send to Balance"
+
+
+def test_default_signed_output_basename_is_send_to_balance():
+    path = receipt_shortcut.signed_output_path()
+    assert path.endswith("Send to Balance.shortcut")
+    assert ".signed" not in path
+
+
+def test_inbox_roots_include_shortcuts_documents_when_not_overridden(monkeypatch):
+    monkeypatch.delenv("BALANCE_INBOX_DIR", raising=False)
+    monkeypatch.setattr(
+        config, "BALANCE_INBOX_DIR", receipt_inbox.default_inbox_path()
+    )
+    roots = receipt_inbox.inbox_roots()
+    assert any("com~apple~CloudDocs" in r for r in roots)
+    assert any("iCloud~is~workflow~my~workflows" in r for r in roots)
+
+
+def test_failed_hash_can_be_retried(inbox_dir, monkeypatch):
+    """A prior failed status must not permanently skip the same bytes."""
+    from services import receipt_ingest as ingest_mod
+
+    csv = (
+        b"name,quantity,unit_price,total_price,date,merchant,receipt_total\n"
+        b"Retry Milk,1,1.10,1.10,2026-03-10,Retry Market,1.10\n"
+    )
+    receipt_inbox.set_enabled(True)
+    receipt_inbox.stop_watcher()
+
+    real = ingest_mod.ingest_receipt_bytes
+
+    def boom(*args, **kwargs):
+        raise ingest_mod.ReceiptIngestError("simulated OCR crash")
+
+    monkeypatch.setattr(ingest_mod, "ingest_receipt_bytes", boom)
+    _write(inbox_dir, "will-fail.csv", csv)
+    first = receipt_inbox.scan_inbox(force=True, retry_failed=False)
+    assert first[0]["status"] == "failed"
+    assert any((inbox_dir / "failed").iterdir())
+
+    monkeypatch.setattr(ingest_mod, "ingest_receipt_bytes", real)
+    second = receipt_inbox.retry_failed()
+    assert any(r["status"] == "imported" for r in second)
+    assert not list((inbox_dir / "failed").glob("*.csv"))
+
+
+def test_retry_failed_api(client, inbox_dir, monkeypatch):
+    from services import receipt_ingest as ingest_mod
+
+    csv = (
+        b"name,quantity,unit_price,total_price,date,merchant,receipt_total\n"
+        b"Api Retry,1,2.20,2.20,2026-03-11,Api Market,2.20\n"
+    )
+    client.put("/api/receipts/inbox", json={"enabled": True},
+               content_type="application/json")
+    receipt_inbox.stop_watcher()
+
+    real = ingest_mod.ingest_receipt_bytes
+
+    def boom(*args, **kwargs):
+        raise ingest_mod.ReceiptIngestError("boom")
+
+    monkeypatch.setattr(ingest_mod, "ingest_receipt_bytes", boom)
+    _write(inbox_dir, "api-fail.csv", csv)
+    receipt_inbox.scan_inbox(force=True, retry_failed=False)
+    monkeypatch.setattr(ingest_mod, "ingest_receipt_bytes", real)
+
+    res = client.post("/api/receipts/inbox/retry-failed")
+    assert res.status_code == 200
+    data = res.get_json()
+    assert any(r["status"] == "imported" for r in data["results"])
 
 
 def test_sign_and_open_cli_missing():
@@ -279,9 +384,11 @@ def test_sign_and_open_macos_only():
 
 
 def test_setup_shortcut_api_mocked(client, tmp_path, monkeypatch):
-    unsigned = tmp_path / "Send to Balance.shortcut"
+    unsigned = tmp_path / "in" / "Send to Balance.shortcut"
+    unsigned.parent.mkdir()
     unsigned.write_bytes(b"recipe")
-    signed = tmp_path / "Send to Balance.signed.shortcut"
+    signed = tmp_path / "out" / "Send to Balance.shortcut"
+    signed.parent.mkdir()
     opened = []
     real_sign_and_open = receipt_shortcut.sign_and_open
 
@@ -306,7 +413,9 @@ def test_setup_shortcut_api_mocked(client, tmp_path, monkeypatch):
     data = res.get_json()
     assert data["ok"] is True
     assert data["signed_path"] == str(signed)
+    assert data["shortcut_name"] == "Send to Balance"
     assert opened == [str(signed)]
+    assert not str(signed).endswith(".signed.shortcut")
 
 
 def test_setup_shortcut_api_failure_expands_manual(client, monkeypatch):

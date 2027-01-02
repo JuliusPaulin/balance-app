@@ -7,16 +7,26 @@ no iOS app, no Apple Developer account.
 
 1. **Opt-in** in Settings → Receipts from iPhone (off by default). Manual import
    on the Receipts page is unchanged.
-2. Balance creates **`Balance Inbox`** in iCloud Drive
-   (`~/Library/Mobile Documents/com~apple~CloudDocs/Balance Inbox`) with
-   `processed/` and `failed/` subfolders.
+2. Balance watches **`Balance Inbox`** in two places (and creates them when
+   the opt-in is on):
+   - **Shortcuts Documents** —
+     `~/Library/Mobile Documents/iCloud~is~workflow~my~workflows/Documents/Balance Inbox`
+     (Files app: iCloud Drive → Shortcuts → Balance Inbox). This is where the
+     bundled **Save File** action actually writes on iPhone and Mac.
+   - **iCloud Drive root** —
+     `~/Library/Mobile Documents/com~apple~CloudDocs/Balance Inbox` for manual
+     drops. Both get `processed/` and `failed/` subfolders.
 3. An iOS Shortcut **Send to Balance** accepts images, PDFs and files from the
-   share sheet and saves them into that folder with unique names.
-4. While Balance is running (and once at launch) it watches the inbox, runs each
-   new file through the existing receipts pipeline (OCR → parse → amount/date
-   match ±3 days → picker when several fit), then moves the file to
-   `processed/` or `failed/`.
-5. The same bytes are never imported twice (SHA-256 content hash).
+   share sheet and saves them into the Shortcuts Documents inbox with unique
+   names. Already-installed copies of the shortcut keep working — Balance
+   watches the folder they write to; no reinstall required.
+4. While Balance is running (and once at launch) it watches those folders, runs
+   each new file through the existing receipts pipeline (OCR → parse →
+   amount/date match ±3 days → picker when several fit), then moves the file to
+   `processed/` or `failed/`. Files left in `failed/` are retried after an app
+   update (and via **Retry failed** in Settings).
+5. The same bytes are never imported twice once they have succeeded
+   (SHA-256 content hash). A prior failure is not permanent.
 6. Bonus: Balance.app registers for images and PDFs so AirDrop / Open With feed
    the same pipeline.
 7. Balance also keeps a **content-addressed copy** of every original under the

@@ -202,12 +202,32 @@ def _preprocess_cgimage(image, scale: float = 2.5):
     return CGBitmapContextCreateImage(gctx)
 
 
+def _pdf_media_box_constant():
+    """PDF box selector for ``CGPDFPageGetBoxRect``.
+
+    Apple's public name is ``kCGPDFMediaBox`` (value 0). An older alias
+    ``CGPDFMediaBox`` is missing from the Quartz package PyInstaller collects
+    into Balance.app, which is what blew up every packaged PDF receipt with
+    ``cannot import name 'CGPDFMediaBox' from 'Quartz'``. Prefer the ``k``
+    name; fall back to the bare alias; then to the documented integer.
+    """
+    try:
+        from Quartz import kCGPDFMediaBox
+        return kCGPDFMediaBox
+    except ImportError:
+        pass
+    try:
+        from Quartz import CGPDFMediaBox
+        return CGPDFMediaBox
+    except ImportError:
+        return 0  # kCGPDFMediaBox
+
+
 def ocr_pdf_first_page(path: str) -> str:
     from Foundation import NSURL
     from Quartz import (
         CGPDFDocumentCreateWithURL,
         CGPDFPageGetBoxRect,
-        CGPDFMediaBox,
         CGBitmapContextCreate,
         CGBitmapContextCreateImage,
         CGColorSpaceCreateDeviceRGB,
@@ -220,6 +240,7 @@ def ocr_pdf_first_page(path: str) -> str:
     )
     import os
 
+    media_box = _pdf_media_box_constant()
     url = NSURL.fileURLWithPath_(os.path.abspath(path))
     doc = CGPDFDocumentCreateWithURL(url)
     if doc is None:
@@ -227,7 +248,7 @@ def ocr_pdf_first_page(path: str) -> str:
     if CGPDFDocumentGetNumberOfPages(doc) < 1:
         raise ValueError("PDF has no pages")
     page = CGPDFDocumentGetPage(doc, 1)
-    rect = CGPDFPageGetBoxRect(page, CGPDFMediaBox)
+    rect = CGPDFPageGetBoxRect(page, media_box)
     width = max(int(rect.size.width), 1)
     height = max(int(rect.size.height), 1)
     scale = 2.5

@@ -339,25 +339,39 @@ function renderIphoneInboxSettings() {
     const pathEl = document.getElementById("iphone-inbox-path");
     const hint = document.getElementById("iphone-inbox-hint");
     const urlInput = document.getElementById("iphone-shortcut-url");
+    const retryBtn = document.getElementById("iphone-inbox-retry-failed");
     if (!toggle) return;
     const enabled = !!iphoneInboxState?.enabled;
     toggle.checked = enabled;
     if (actions) actions.hidden = !enabled;
+    if (retryBtn) {
+        const failedN = (iphoneInboxState?.failed_files || 0)
+            + (iphoneInboxState?.failed_count || 0);
+        retryBtn.hidden = !enabled || failedN <= 0;
+    }
     if (pathEl) {
         pathEl.hidden = !enabled;
-        pathEl.textContent = enabled && iphoneInboxState?.inbox_path
-            ? `Watching ${iphoneInboxState.inbox_path}`
-            : "";
+        const paths = (iphoneInboxState?.inbox_paths || []).filter(Boolean);
+        if (enabled && paths.length > 1) {
+            pathEl.textContent = `Watching ${paths.length} folders (Shortcuts + iCloud Drive)`;
+        } else if (enabled && iphoneInboxState?.inbox_path) {
+            pathEl.textContent = `Watching ${iphoneInboxState.inbox_path}`;
+        } else {
+            pathEl.textContent = "";
+        }
     }
     if (hint) {
         if (!enabled) {
             hint.textContent = "Off by default. Manual import on the Receipts page stays as it is.";
         } else if (iphoneInboxState?.needs_choice > 0) {
             hint.textContent = `${iphoneInboxState.needs_choice} receipt${iphoneInboxState.needs_choice === 1 ? "" : "s"} need a match — open Receipts.`;
+        } else if ((iphoneInboxState?.failed_files || 0) > 0
+                   || (iphoneInboxState?.failed_count || 0) > 0) {
+            hint.textContent = "Some receipts failed — Retry failed re-runs them after a fix.";
         } else if (iphoneInboxState?.imported_today > 0) {
             hint.textContent = `${iphoneInboxState.imported_today} imported from the inbox today.`;
         } else {
-            hint.textContent = "Watching Balance Inbox in iCloud Drive.";
+            hint.textContent = "Watching Balance Inbox (Shortcuts share folder + iCloud Drive).";
         }
     }
     if (urlInput && document.activeElement !== urlInput) {
@@ -437,6 +451,32 @@ async function scanIphoneInbox() {
         }
     } catch (e) {
         toast(e.message || "Scan failed");
+    }
+}
+
+async function retryFailedIphoneInbox() {
+    try {
+        const data = await api("/api/receipts/inbox/retry-failed", {
+            method: "POST", body: "{}",
+        });
+        iphoneInboxState = data;
+        renderIphoneInboxSettings();
+        updateReceiptsInboxBadge();
+        const results = data.results || [];
+        const n = results.filter(r => r.status === "imported").length;
+        const failed = results.filter(r => r.status === "failed").length;
+        if (n) {
+            toast(`Retried — imported ${n}`);
+            if (document.getElementById("page-receipts")?.classList.contains("active")) {
+                loadReceipts();
+            }
+        } else if (failed) {
+            toast(`Still failing (${failed})`);
+        } else {
+            toast("Nothing to retry");
+        }
+    } catch (e) {
+        toast(e.message || "Retry failed");
     }
 }
 

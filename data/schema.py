@@ -362,9 +362,12 @@ CREATE INDEX IF NOT EXISTS idx_receipt_items_name ON receipt_items(name);
 
 -- iPhone → iCloud Drive inbox. Opt-in; content-hash makes re-sends idempotent.
 CREATE TABLE IF NOT EXISTS receipt_inbox_preferences (
-    user_id      INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    enabled      INTEGER NOT NULL DEFAULT 0,
-    shortcut_url TEXT
+    user_id               INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    enabled               INTEGER NOT NULL DEFAULT 0,
+    shortcut_url          TEXT,
+    -- App version that last auto-retried files left in failed/. Lets a
+    -- Quartz / OCR fix pick stuck receipts back up after an update.
+    failed_retry_version  TEXT
 );
 
 CREATE TABLE IF NOT EXISTS receipt_inbox_seen (
@@ -461,6 +464,13 @@ def _ensure_sqlite_columns():
                 conn.execute("ALTER TABLE receipts ADD COLUMN content_hash TEXT")
             if "byte_size" not in cols:
                 conn.execute("ALTER TABLE receipts ADD COLUMN byte_size INTEGER")
+        cols = {r["name"] for r in
+                conn.execute("PRAGMA table_info(receipt_inbox_preferences)").fetchall()}
+        if cols and "failed_retry_version" not in cols:
+            conn.execute(
+                "ALTER TABLE receipt_inbox_preferences "
+                "ADD COLUMN failed_retry_version TEXT"
+            )
     _ensure_closed_accounts_zeroed()
 
 

@@ -132,15 +132,90 @@ def _pdf_rasterize_first_page(data: bytes) -> bytes | None:
     return None
 
 
-def _pdf_embedded_text(data: bytes) -> str:
-    """Pull literal strings from a simple PDF. Refuse binary/compressed junk.
+def _pdf_unescape(inner: str) -> str:
+    return (inner.replace(r"\n", "\n").replace(r"\r", "")
+                 .replace(r"\(", "(").replace(r"\)", ")")
+                 .replace(r"\\", "\\"))
 
-    Real bank PDFs often store text in Flate streams — the naive ``(…)`` scrape
-    then returns mojibake that looks non-empty and blocks the image-OCR
-    fallback. Require a minimum of letters + a money or total keyword.
+
+def _pdf_strings_from_content(content: str) -> list[str]:
+    """Pull show-text operands (Tj / TJ / ') out of a PDF content stream."""
+    import re
+
+    out: list[str] = []
+    for m in re.finditer(r"\((?:\\.|[^\\)])*\)\s*Tj", content):
+        raw = m.group(0)
+        inner = raw[1:raw.rfind(")")]
+        s = _pdf_unescape(inner)
+        if s.strip():
+            out.append(s)
+    for m in re.finditer(r"\[(.*?)\]\s*TJ", content, re.S):
+        for sm in re.finditer(r"\((?:\\.|[^\\)])*\)", m.group(1)):
+            s = _pdf_unescape(sm.group(0)[1:-1])
+            if s.strip():
+                out.append(s)
+    for m in re.finditer(r"\((?:\\.|[^\\)])*\)\s*'", content):
+        raw = m.group(0)
+        s = _pdf_unescape(raw[1:raw.rfind(")")])
+        if s.strip():
+            out.append(s)
+    return out
+
+
+def _pdf_inflate_streams(data: bytes) -> list[bytes]:
+    """Decompress FlateDecode ``stream…endstream`` bodies."""
+    import re
+    import zlib
+
+    out: list[bytes] = []
+    for m in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", data, re.S):
+        blob = m.group(1)
+        try:
+            out.append(zlib.decompress(blob))
+        except Exception:
+            continue
+    return out
+
+
+def _pdf_text_quality_ok(text: str) -> bool:
+    import re
+
+    letters = sum(1 for c in text if c.isalpha())
+    if letters < 40:
+        return False
+    if not re.search(r"\d+[.,]\d{2}", text) and not re.search(
+            r"(?i)yhteens|summa|total|€|eur", text):
+        return False
+    return True
+
+
+def _pdf_embedded_text(data: bytes) -> str:
+    """Pull selectable text from a PDF, including Flate-compressed streams.
+
+    The naive ``(…)`` scrape of the raw file only works for uncompressed
+    content. Real supermarket PDFs (and Julius's failing K-receipt) keep the
+    page stream under ``/FlateDecode`` — so the old path returned empty, fell
+    through to Vision's PDF rasteriser, and then crashed in the packaged app
+    on the missing ``CGPDFMediaBox`` symbol. Inflating the streams first is
+    what the packaged path needs for text PDFs, and it runs the same on Linux
+    so tests can cover it without Quartz.
     """
     import re
 
+    # 1) Inflated content streams (Tj/TJ) — the real receipt path.
+    pieces: list[str] = []
+    for blob in _pdf_inflate_streams(data):
+        try:
+            content = blob.decode("latin-1", errors="ignore")
+        except Exception:
+            continue
+        pieces.extend(_pdf_strings_from_content(content))
+    text = "\n".join(pieces)
+    if _pdf_text_quality_ok(text):
+        return text
+
+    # 2) Fallback: literal strings anywhere in the file (uncompressed PDFs /
+    # synthetic fixtures). Refuse binary junk with the same quality gate.
     try:
         raw = data.decode("latin-1", errors="ignore")
     except Exception:
@@ -148,20 +223,13 @@ def _pdf_embedded_text(data: bytes) -> str:
     parts = re.findall(r"\((?:\\.|[^\\)])*\)", raw)
     out = []
     for part in parts:
-        inner = part[1:-1]
-        inner = (inner.replace(r"\n", "\n").replace(r"\r", "")
-                      .replace(r"\(", "(").replace(r"\)", ")")
-                      .replace(r"\\", "\\"))
+        inner = _pdf_unescape(part[1:-1])
         if inner.strip():
             out.append(inner)
     text = "\n".join(out)
-    letters = sum(1 for c in text if c.isalpha())
-    if letters < 40:
-        return ""
-    if not re.search(r"\d+[.,]\d{2}", text) and not re.search(
-            r"(?i)yhteens|summa|total|€|eur", text):
-        return ""
-    return text
+    if _pdf_text_quality_ok(text):
+        return text
+    return ""
 
 
 __all__ = [

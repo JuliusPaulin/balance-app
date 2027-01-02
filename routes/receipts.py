@@ -345,7 +345,11 @@ def _shortcut_url():
 
 @bp.route("/api/receipts/inbox/scan", methods=["POST"])
 def receipt_inbox_scan():
-    """Scan the inbox now. No-op when the opt-in is off."""
+    """Scan the inbox now. No-op when the opt-in is off.
+
+    Also retries ``failed/`` when this app version has not yet done so (so a
+    PDF-parser fix after an update picks stuck receipts back up).
+    """
     if not receipt_inbox.is_enabled():
         return jsonify({
             "ok": True,
@@ -360,19 +364,49 @@ def receipt_inbox_scan():
     return jsonify(data)
 
 
+@bp.route("/api/receipts/inbox/retry-failed", methods=["POST"])
+def receipt_inbox_retry_failed():
+    """Re-process every file sitting in watched ``failed/`` folders."""
+    if not receipt_inbox.is_enabled():
+        return jsonify({
+            "ok": True,
+            "enabled": False,
+            "results": [],
+            "message": "Receive receipts from iPhone is off.",
+        })
+    results = receipt_inbox.retry_failed()
+    data = receipt_inbox.status()
+    data["shortcut_url"] = _shortcut_url()
+    data["results"] = results
+    return jsonify(data)
+
+
 @bp.route("/api/receipts/inbox/reveal", methods=["POST"])
 def receipt_inbox_reveal():
-    """Open the Balance Inbox folder in Finder (macOS)."""
+    """Open watched Balance Inbox folder(s) in Finder (macOS).
+
+    Prefer the Shortcuts Documents inbox when present — that is where the
+    bundled Save File action actually writes — and also open CloudDocs.
+    """
     try:
-        root = receipt_inbox.ensure_inbox()
+        roots = receipt_inbox.ensure_inboxes() or [receipt_inbox.ensure_inbox()]
     except OSError as exc:
         return jsonify({"error": f"Could not create inbox: {exc}"}), 500
     if sys.platform == "darwin":
+        # Shortcuts path first so Julius lands on the folder shares actually use.
+        ordered = sorted(
+            roots,
+            key=lambda p: (0 if "iCloud~is~workflow~my~workflows" in p else 1, p),
+        )
         try:
-            subprocess.Popen(["open", root])  # noqa: S603
+            subprocess.Popen(["open", *ordered])  # noqa: S603
         except OSError as exc:
             return jsonify({"error": str(exc)}), 500
-    return jsonify({"ok": True, "inbox_path": root})
+    return jsonify({
+        "ok": True,
+        "inbox_path": roots[0],
+        "inbox_paths": roots,
+    })
 
 
 @bp.route("/api/receipts/inbox/shortcut")

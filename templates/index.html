@@ -1269,6 +1269,7 @@
                     <button type="button" class="btn btn-primary btn-sm" onclick="openIphoneInboxGuide()">Set up the Shortcut</button>
                     <button type="button" class="btn btn-secondary btn-sm" onclick="revealIphoneInbox()">Show Balance Inbox</button>
                     <button type="button" class="btn btn-secondary btn-sm" onclick="scanIphoneInbox()">Scan now</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="iphone-inbox-retry-failed" onclick="retryFailedIphoneInbox()" hidden>Retry failed</button>
                 </div>
                 <p class="hint" id="iphone-inbox-path" hidden></p>
             </div>
@@ -1568,7 +1569,7 @@
                     <summary>More info</summary>
                     <ul class="iphone-guide-list">
                         <li>Same Apple ID on Mac and iPhone, with iCloud Drive on. Nothing goes to a Balance server.</li>
-                        <li>While this is on, Balance watches <strong>Balance Inbox</strong> and scans it when it opens.</li>
+                        <li>While this is on, Balance watches <strong>Balance Inbox</strong> under Shortcuts’ iCloud folder (where the Shortcut saves) and under iCloud Drive itself (manual drops), and scans when it opens.</li>
                         <li>Each file is OCR’d, matched to a bank charge (amount + date ±3 days), then moved to <code>processed/</code> or <code>failed/</code>.</li>
                         <li>Duplicates are skipped (content hash). Half-synced <code>.icloud</code> placeholders wait until they finish.</li>
                         <li>If iOS blocks an import, enable <strong>Allow Untrusted Shortcuts</strong> under Settings → Shortcuts.</li>
@@ -1586,7 +1587,7 @@
                     <ol class="iphone-guide-list numbered">
                         <li>Open <strong>Shortcuts</strong> on this Mac → New → name it <strong>Send to Balance</strong>.</li>
                         <li>Details → <strong>Use with Share Sheet</strong> (Images, PDFs, Files).</li>
-                        <li><strong>Repeat with Each</strong> over Shortcut Input → inside, <strong>Save File</strong> to iCloud Drive path <code>/Balance Inbox/</code> (Ask Where off).</li>
+                        <li><strong>Repeat with Each</strong> over Shortcut Input → inside, <strong>Save File</strong> to iCloud Drive path <code>/Balance Inbox/</code> (Ask Where off). That lands in Shortcuts → Balance Inbox; Balance watches that folder.</li>
                         <li>On the iPhone, share a photo → <strong>Send to Balance</strong>.</li>
                     </ol>
                     <h3>Or sign the file yourself</h3>

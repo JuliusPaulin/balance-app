@@ -1,12 +1,27 @@
 """iCloud Drive inbox for receipts sent from an iPhone.
 
-Opt-in. When enabled, Balance watches ``Balance Inbox`` in iCloud Drive
-(default ``~/Library/Mobile Documents/com~apple~CloudDocs/Balance Inbox``),
-ingests each new photo/PDF through the same pipeline as the Receipts page,
-and moves the file to ``processed/`` or ``failed/``.
+Opt-in. When enabled, Balance watches ``Balance Inbox`` folders that the
+iPhone Shortcut (or a manual drop) can write into, ingests each new photo/PDF
+through the same pipeline as the Receipts page, and moves the file to
+``processed/`` or ``failed/``.
 
-Idempotency is by content hash: the same bytes are never imported twice,
-even if the phone sends them again under a new name.
+Why two folders: Shortcuts' **Save File** action with
+``WFFileStorageService = iCloud Drive`` and path ``/Balance Inbox/…`` does
+**not** write to the user's iCloud Drive root
+(``com~apple~CloudDocs``). It writes into the Shortcuts app's own iCloud
+container:
+
+``~/Library/Mobile Documents/iCloud~is~workflow~my~workflows/Documents/Balance Inbox``
+
+which appears in Files as **iCloud Drive → Shortcuts → Balance Inbox**.
+Balance therefore watches that Shortcuts Documents path (what the bundled
+recipe actually hits on iPhone and Mac) **and** the CloudDocs path (manual
+drops / older assumptions). An env override (``BALANCE_INBOX_DIR``) stays a
+single root — tests use that.
+
+Idempotency is by content hash: the same bytes are never imported twice once
+they have succeeded. A prior **failed** attempt is not terminal — the same
+file can be retried after a fix, on an app update, or via Retry failed.
 """
 
 from __future__ import annotations
@@ -17,7 +32,6 @@ import os
 import shutil
 import threading
 import time
-from datetime import datetime, timezone
 
 import config
 from core import current_user_id
@@ -40,6 +54,7 @@ _SIZE_PROBE_GAP = 0.4
 
 
 def default_inbox_path() -> str:
+    """CloudDocs iCloud Drive root — manual drops and AirDrop copies land here."""
     return os.path.join(
         os.path.expanduser("~"),
         "Library",
@@ -49,13 +64,50 @@ def default_inbox_path() -> str:
     )
 
 
+def shortcuts_documents_inbox_path() -> str:
+    """Where Shortcuts' Save File (iCloud Drive) actually writes Balance Inbox.
+
+    Path relative to the Shortcuts iCloud container Documents folder — not
+    ``com~apple~CloudDocs``. Existing installed shortcuts keep working because
+    we watch this location rather than asking users to reinstall.
+    """
+    return os.path.join(
+        os.path.expanduser("~"),
+        "Library",
+        "Mobile Documents",
+        "iCloud~is~workflow~my~workflows",
+        "Documents",
+        INBOX_FOLDER_NAME,
+    )
+
+
 def inbox_path() -> str:
-    # config.BALANCE_INBOX_DIR already honours BALANCE_INBOX_DIR from the env
-    # (and conftest can point it at a throwaway folder before import).
+    """Primary inbox root (CloudDocs, or ``BALANCE_INBOX_DIR`` override)."""
     configured = getattr(config, "BALANCE_INBOX_DIR", None)
     if configured:
         return configured
     return default_inbox_path()
+
+
+def inbox_roots() -> list[str]:
+    """Every folder the watcher scans.
+
+    A ``BALANCE_INBOX_DIR`` override is exclusive (tests / custom installs).
+    Otherwise CloudDocs + the Shortcuts Documents container.
+    """
+    if os.environ.get("BALANCE_INBOX_DIR", "").strip():
+        return [inbox_path()]
+    roots = [default_inbox_path(), shortcuts_documents_inbox_path()]
+    # Preserve order, drop duplicates (same path via symlink / expanduser).
+    out: list[str] = []
+    seen: set[str] = set()
+    for root in roots:
+        key = os.path.normpath(root)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(root)
+    return out
 
 
 def processed_path(root: str | None = None) -> str:
@@ -67,7 +119,7 @@ def failed_path(root: str | None = None) -> str:
 
 
 def ensure_inbox(root: str | None = None) -> str:
-    """Create the inbox + processed/failed subfolders. Returns the root."""
+    """Create one inbox + processed/failed subfolders. Returns the root."""
     root = root or inbox_path()
     os.makedirs(root, exist_ok=True)
     os.makedirs(processed_path(root), exist_ok=True)
@@ -88,6 +140,18 @@ def ensure_inbox(root: str | None = None) -> str:
         except OSError:
             pass
     return root
+
+
+def ensure_inboxes() -> list[str]:
+    """Create every watched inbox root that we can."""
+    created = []
+    for root in inbox_roots():
+        try:
+            ensure_inbox(root)
+            created.append(root)
+        except OSError as exc:
+            log.warning("could not create Balance Inbox at %s: %s", root, exc)
+    return created
 
 
 def is_enabled(user_id: int | None = None) -> bool:
@@ -111,16 +175,13 @@ def set_enabled(enabled: bool, user_id: int | None = None) -> dict:
             (uid, flag),
         )
     if enabled:
-        try:
-            ensure_inbox()
-        except OSError as exc:
-            log.warning("could not create Balance Inbox: %s", exc)
+        ensure_inboxes()
     # Start/stop the watcher to match.
     if enabled:
         start_watcher()
     else:
         stop_watcher()
-    return status(user_id=uid)
+    return status(uid)
 
 
 def content_hash(data: bytes) -> str:
@@ -130,26 +191,18 @@ def content_hash(data: bytes) -> str:
 def content_hash_path(path: str) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as fh:
-        while True:
-            chunk = fh.read(1024 * 1024)
-            if not chunk:
-                break
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
             h.update(chunk)
     return h.hexdigest()
 
 
 def _is_skippable_name(name: str) -> bool:
-    if name in ("README.txt", PROCESSED, FAILED):
+    if name in (PROCESSED, FAILED, "README.txt"):
+        return True
+    if name.startswith(_SKIP_PREFIXES):
         return True
     lower = name.lower()
-    if any(lower.startswith(p) for p in _SKIP_PREFIXES):
-        return True
-    if any(lower.endswith(s) for s in _SKIP_SUFFIXES):
-        return True
-    # iCloud's "not downloaded" marker is often ".<name>.icloud".
-    if ".icloud" in lower:
-        return True
-    return False
+    return any(lower.endswith(suf) for suf in _SKIP_SUFFIXES)
 
 
 def is_placeholder_or_partial(path: str) -> bool:
@@ -157,13 +210,12 @@ def is_placeholder_or_partial(path: str) -> bool:
     name = os.path.basename(path)
     if _is_skippable_name(name):
         return True
-    if not os.path.isfile(path):
+    # iCloud's "not downloaded" marker is often ".<name>.icloud".
+    if name.startswith(".") and name.endswith(".icloud"):
         return True
     try:
         size1 = os.path.getsize(path)
     except OSError:
-        return True
-    if size1 <= 0:
         return True
     time.sleep(_SIZE_PROBE_GAP)
     try:
@@ -173,25 +225,19 @@ def is_placeholder_or_partial(path: str) -> bool:
         return True
     if size1 != size2:
         return True
-    # Still being written if touched within the stable window.
-    if (time.time() - mtime) < _STABLE_SECONDS and size1 == size2:
-        # Size held across the probe — give one more beat for slow writers.
-        time.sleep(_SIZE_PROBE_GAP)
-        try:
-            if os.path.getsize(path) != size2:
-                return True
-        except OSError:
-            return True
+    if (time.time() - mtime) < _STABLE_SECONDS:
+        return True
     return False
 
 
 def _unique_dest(folder: str, filename: str) -> str:
     base, ext = os.path.splitext(filename)
     dest = os.path.join(folder, filename)
-    if not os.path.exists(dest):
-        return dest
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    return os.path.join(folder, f"{base}-{stamp}{ext}")
+    n = 1
+    while os.path.exists(dest):
+        dest = os.path.join(folder, f"{base}-{n}{ext}")
+        n += 1
+    return dest
 
 
 def _move(path: str, folder: str) -> str:
@@ -215,7 +261,7 @@ def _move(path: str, folder: str) -> str:
 
 def _already_seen(conn, uid: int, digest: str):
     return conn.execute(
-        "SELECT content_hash, receipt_id, status FROM receipt_inbox_seen "
+        "SELECT content_hash, receipt_id, status, error FROM receipt_inbox_seen "
         "WHERE user_id = %s AND content_hash = %s",
         (uid, digest),
     ).fetchone()
@@ -237,11 +283,52 @@ def _record_seen(conn, uid: int, digest: str, filename: str,
     )
 
 
+def _failed_retry_version(conn, uid: int) -> str | None:
+    row = conn.execute(
+        "SELECT failed_retry_version FROM receipt_inbox_preferences "
+        "WHERE user_id = %s",
+        (uid,),
+    ).fetchone()
+    return (row["failed_retry_version"] if row else None) or None
+
+
+def _set_failed_retry_version(conn, uid: int, version: str):
+    # Preserve enabled if the row already exists; default off on first insert.
+    conn.execute(
+        "INSERT INTO receipt_inbox_preferences "
+        "(user_id, enabled, failed_retry_version) VALUES (%s, 0, %s) "
+        "ON CONFLICT (user_id) DO UPDATE SET "
+        "failed_retry_version = EXCLUDED.failed_retry_version",
+        (uid, version),
+    )
+
+
+def needs_failed_retry(user_id: int | None = None) -> bool:
+    """True when this app version has not yet retried files left in failed/."""
+    uid = user_id if user_id is not None else current_user_id()
+    version = getattr(config, "APP_VERSION", "") or ""
+    with db_conn() as conn:
+        prior = _failed_retry_version(conn, uid)
+    return bool(version) and prior != version
+
+
+def mark_failed_retry_done(user_id: int | None = None):
+    uid = user_id if user_id is not None else current_user_id()
+    version = getattr(config, "APP_VERSION", "") or ""
+    with db_conn() as conn:
+        _set_failed_retry_version(conn, uid, version)
+
+
 def ingest_inbox_file(path: str, *, user_id: int | None = None,
-                      root: str | None = None) -> dict:
+                      root: str | None = None,
+                      allow_failed_retry: bool = True) -> dict:
     """Ingest one file from the inbox. Moves it to processed/ or failed/.
 
     Returns a result dict: ``{status, filename, receipt?, error?}``.
+
+    A content hash previously recorded as ``failed`` is retried when
+    ``allow_failed_retry`` is true (the default). Successful imports and
+    duplicates still short-circuit.
     """
     uid = user_id if user_id is not None else current_user_id()
     root = root or inbox_path()
@@ -273,7 +360,7 @@ def ingest_inbox_file(path: str, *, user_id: int | None = None,
     digest = content_hash(raw)
     with db_conn() as conn:
         prior = _already_seen(conn, uid, digest)
-        if prior:
+        if prior and prior["status"] in ("imported", "duplicate"):
             dest = _move(path, processed_path(root))
             result.update(
                 status="duplicate",
@@ -283,6 +370,15 @@ def ingest_inbox_file(path: str, *, user_id: int | None = None,
             )
             _record_seen(conn, uid, digest, filename, "duplicate",
                          receipt_id=prior["receipt_id"])
+            return result
+        if prior and prior["status"] == "failed" and not allow_failed_retry:
+            dest = _move(path, failed_path(root))
+            result.update(
+                status="failed",
+                content_hash=digest,
+                error=prior.get("error") or "previously_failed",
+                moved_to=dest,
+            )
             return result
 
     try:
@@ -342,33 +438,95 @@ def list_inbox_candidates(root: str | None = None) -> list[str]:
     return sorted(out)
 
 
+def list_failed_candidates(root: str | None = None) -> list[str]:
+    """Receipt files currently sitting in failed/ (retry fodder)."""
+    folder = failed_path(root)
+    if not os.path.isdir(folder):
+        return []
+    out = []
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return []
+    for name in names:
+        if _is_skippable_name(name):
+            continue
+        path = os.path.join(folder, name)
+        if not os.path.isfile(path):
+            continue
+        if not receipt_ingest.safe_ext(name):
+            continue
+        out.append(path)
+    return sorted(out)
+
+
 def scan_inbox(*, user_id: int | None = None, root: str | None = None,
-               force: bool = False) -> list[dict]:
-    """Process every ready file in the inbox. No-op when opt-in is off
-    (unless ``force`` — used by tests)."""
+               force: bool = False, retry_failed: bool | None = None) -> list[dict]:
+    """Process every ready file in the watched inbox roots.
+
+    No-op when opt-in is off (unless ``force`` — used by tests).
+
+    ``retry_failed``: re-process files in ``failed/``. ``None`` means
+    "retry when this app version has not done so yet" (so a Quartz fix in
+    1.29.1 picks Julius's stuck PDFs back up without a click). Explicit
+    ``True``/``False`` override that.
+    """
     uid = user_id if user_id is not None else current_user_id()
     if not force and not is_enabled(uid):
         return []
-    root = root or inbox_path()
-    try:
-        ensure_inbox(root)
-    except OSError as exc:
-        log.warning("inbox missing and could not be created: %s", exc)
-        return []
+
+    if root is not None:
+        roots = [root]
+    else:
+        roots = inbox_roots()
+
+    do_retry = needs_failed_retry(uid) if retry_failed is None else bool(retry_failed)
 
     results = []
-    for path in list_inbox_candidates(root):
+    for one in roots:
         try:
-            results.append(ingest_inbox_file(path, user_id=uid, root=root))
-        except Exception as exc:
-            log.exception("inbox ingest crashed on %s: %s", path, exc)
-            results.append({
-                "filename": os.path.basename(path),
-                "path": path,
-                "status": "failed",
-                "error": str(exc),
-            })
+            ensure_inbox(one)
+        except OSError as exc:
+            log.warning("inbox missing and could not be created: %s", exc)
+            continue
+
+        for path in list_inbox_candidates(one):
+            try:
+                results.append(ingest_inbox_file(path, user_id=uid, root=one))
+            except Exception as exc:
+                log.exception("inbox ingest crashed on %s: %s", path, exc)
+                results.append({
+                    "filename": os.path.basename(path),
+                    "path": path,
+                    "status": "failed",
+                    "error": str(exc),
+                })
+
+        if do_retry:
+            for path in list_failed_candidates(one):
+                try:
+                    results.append(
+                        ingest_inbox_file(
+                            path, user_id=uid, root=one, allow_failed_retry=True
+                        )
+                    )
+                except Exception as exc:
+                    log.exception("failed/ retry crashed on %s: %s", path, exc)
+                    results.append({
+                        "filename": os.path.basename(path),
+                        "path": path,
+                        "status": "failed",
+                        "error": str(exc),
+                    })
+
+    if do_retry:
+        mark_failed_retry_done(uid)
     return results
+
+
+def retry_failed(*, user_id: int | None = None) -> list[dict]:
+    """Force a pass over every watched failed/ folder."""
+    return scan_inbox(user_id=user_id, force=True, retry_failed=True)
 
 
 def recent_events(limit: int = 20, user_id: int | None = None) -> list[dict]:
@@ -404,25 +562,48 @@ def attention_counts(user_id: int | None = None) -> dict:
             """,
             (uid,),
         ).fetchone()["n"]
+        failed = conn.execute(
+            """
+            SELECT COUNT(*) AS n FROM receipt_inbox_seen
+            WHERE user_id = %s AND status = 'failed'
+            """,
+            (uid,),
+        ).fetchone()["n"]
     return {
         "needs_choice": int(needs or 0),
         "imported_today": int(recent or 0),
+        "failed_count": int(failed or 0),
     }
 
 
 def status(user_id: int | None = None) -> dict:
     uid = user_id if user_id is not None else current_user_id()
-    root = inbox_path()
-    exists = os.path.isdir(root)
+    roots = inbox_roots()
+    primary = inbox_path()
+    exists = any(os.path.isdir(r) for r in roots)
+    pending = 0
+    failed_files = 0
+    for root in roots:
+        if os.path.isdir(root):
+            pending += len(list_inbox_candidates(root))
+            failed_files += len(list_failed_candidates(root))
     counts = attention_counts(uid)
     return {
         "enabled": is_enabled(uid),
-        "inbox_path": root,
+        "inbox_path": primary,
+        "inbox_paths": roots,
+        "shortcuts_inbox_path": (
+            None if os.environ.get("BALANCE_INBOX_DIR", "").strip()
+            else shortcuts_documents_inbox_path()
+        ),
         "inbox_exists": exists,
         "watching": _watcher.is_running(),
-        "pending_files": len(list_inbox_candidates(root)) if exists else 0,
+        "pending_files": pending,
+        "failed_files": failed_files,
         "needs_choice": counts["needs_choice"],
         "imported_today": counts["imported_today"],
+        "failed_count": counts["failed_count"],
+        "needs_failed_retry": needs_failed_retry(uid) or failed_files > 0,
         "events": recent_events(10, uid),
         "shortcut_filename": "Send to Balance.shortcut",
     }
@@ -461,7 +642,8 @@ class _InboxWatcher:
 
     def _loop(self):
         interval = float(getattr(config, "BALANCE_INBOX_POLL_SECONDS", 2.0) or 2.0)
-        # First pass right away (covers "files waiting since last quit").
+        # First pass right away (covers "files waiting since last quit" and
+        # failed/ retries after an app update).
         while not self._stop.is_set():
             try:
                 if is_enabled():
@@ -478,10 +660,7 @@ _watcher = _InboxWatcher()
 
 def start_watcher():
     if is_enabled():
-        try:
-            ensure_inbox()
-        except OSError as exc:
-            log.warning("inbox ensure failed at watcher start: %s", exc)
+        ensure_inboxes()
         _watcher.start()
 
 
@@ -493,8 +672,8 @@ def ingest_open_files(paths: list[str]) -> list[dict]:
     """Copy Open-with / AirDrop files into the inbox and ingest them.
 
     Works even when the opt-in is off — dropping a file on Balance.app is an
-    explicit action, not background watching. Files still land in the inbox
-    folders so the audit trail stays in one place.
+    explicit action, not background watching. Files still land in the primary
+    inbox folder so the audit trail stays in one place.
     """
     root = ensure_inbox()
     results = []
@@ -511,6 +690,10 @@ def ingest_open_files(paths: list[str]) -> list[dict]:
         dest = _unique_dest(root, name)
         try:
             shutil.copy2(src, dest)
+            # Explicit drops are complete files — don't wait out the iCloud
+            # stability window the watcher uses for half-synced placeholders.
+            past = time.time() - (_STABLE_SECONDS + 1.0)
+            os.utime(dest, (past, past))
         except OSError as exc:
             results.append({
                 "filename": name, "status": "failed",
