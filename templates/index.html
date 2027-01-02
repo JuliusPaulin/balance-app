@@ -1405,13 +1405,24 @@
                 <article class="iphone-guide-visual-card">
                     <div class="iphone-guide-visual" aria-hidden="true">
                         <div class="ig-mock ig-mock-share">
-                            <div class="ig-mock-phone">
+                            <div class="ig-mock-phone ig-mock-phone-receipt">
                                 <div class="ig-mock-phone-notch"></div>
-                                <div class="ig-mock-share-sheet">
-                                    <div class="ig-mock-share-row">Messages</div>
-                                    <div class="ig-mock-share-row">Mail</div>
-                                    <div class="ig-mock-share-row is-highlight">Send to Balance</div>
-                                    <div class="ig-mock-share-row">Save Image</div>
+                                <div class="ig-mock-receipt-preview">
+                                    <div class="ig-mock-receipt-bar"></div>
+                                    <div class="ig-mock-receipt-bar short"></div>
+                                    <div class="ig-mock-receipt-bar"></div>
+                                    <div class="ig-mock-receipt-total"></div>
+                                </div>
+                                <div class="ig-mock-toolbar">
+                                    <span class="ig-mock-tool"></span>
+                                    <span class="ig-mock-share-hit is-pulse" title="Share">
+                                        <svg class="ig-share-icon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M12 4v11"/>
+                                            <path d="M8 8l4-4 4 4"/>
+                                            <path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>
+                                        </svg>
+                                    </span>
+                                    <span class="ig-mock-tool"></span>
                                 </div>
                             </div>
                         </div>
@@ -1427,6 +1438,95 @@
                 <button type="button" class="btn btn-primary btn-lg" id="iphone-setup-shortcut-btn" onclick="setupIphoneShortcut()">Set up the Shortcut</button>
                 <p class="hint iphone-guide-status" id="iphone-setup-shortcut-status" role="status" aria-live="polite" hidden></p>
             </div>
+
+            <section class="iphone-how" id="iphone-how" aria-label="How it works">
+                <h3 class="iphone-how-heading">How it works</h3>
+                <div class="iphone-how-stage">
+                    <button type="button" class="iphone-how-nav prev" onclick="iphoneHowStep(-1)" aria-label="Previous">‹</button>
+                    <div class="iphone-how-viewport" id="iphone-how-viewport">
+                        <figure class="iphone-how-slide is-active" data-how="0">
+                            <div class="iphone-how-art" aria-hidden="true">
+                                <div class="ig-mock-phone ig-how-phone">
+                                    <div class="ig-mock-phone-notch"></div>
+                                    <div class="ig-how-photo">
+                                        <div class="ig-how-photo-lines">
+                                            <span></span><span class="short"></span><span></span><span class="mid"></span>
+                                        </div>
+                                        <div class="ig-how-photo-total"></div>
+                                    </div>
+                                    <div class="ig-mock-toolbar">
+                                        <span class="ig-mock-tool"></span>
+                                        <span class="ig-mock-share-hit is-pulse">
+                                            <svg class="ig-share-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M8 8l4-4 4 4"/><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>
+                                        </span>
+                                        <span class="ig-mock-tool"></span>
+                                    </div>
+                                </div>
+                            </div>
+                            <figcaption>Open a receipt, tap Share</figcaption>
+                        </figure>
+                        <figure class="iphone-how-slide" data-how="1" hidden>
+                            <div class="iphone-how-art" aria-hidden="true">
+                                <div class="ig-mock-phone ig-how-phone">
+                                    <div class="ig-mock-phone-notch"></div>
+                                    <div class="ig-how-sheet-lift">
+                                        <div class="ig-mock-share-row">Copy</div>
+                                        <div class="ig-mock-share-row">Messages</div>
+                                        <div class="ig-mock-share-row">Mail</div>
+                                        <div class="ig-mock-share-row is-highlight">Send to Balance</div>
+                                        <div class="ig-mock-share-row">Save Image</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <figcaption>Pick Send to Balance</figcaption>
+                        </figure>
+                        <figure class="iphone-how-slide" data-how="2" hidden>
+                            <div class="iphone-how-art" aria-hidden="true">
+                                <div class="ig-mock-phone ig-how-phone">
+                                    <div class="ig-mock-phone-notch"></div>
+                                    <div class="ig-how-saved">
+                                        <div class="ig-how-check">✓</div>
+                                        <div class="ig-how-saved-title">Saved to Balance Inbox</div>
+                                        <div class="ig-how-saved-sub">iCloud Drive</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <figcaption>Saved to Balance Inbox</figcaption>
+                        </figure>
+                        <figure class="iphone-how-slide" data-how="3" hidden>
+                            <div class="iphone-how-art" aria-hidden="true">
+                                <div class="ig-mock-window ig-how-mac">
+                                    <div class="ig-mock-titlebar"><span></span><span></span><span></span></div>
+                                    <div class="ig-how-mac-body">
+                                        <div class="ig-how-nav">
+                                            <span class="ig-how-nav-item">Dashboard</span>
+                                            <span class="ig-how-nav-item is-active">Receipts<span class="ig-how-badge">1</span></span>
+                                            <span class="ig-how-nav-item">Trends</span>
+                                        </div>
+                                        <div class="ig-how-mac-main">
+                                            <div class="ig-how-tx">
+                                                <span class="ig-how-tx-store"></span>
+                                                <span class="ig-how-tx-amt"></span>
+                                            </div>
+                                            <div class="ig-how-items">
+                                                <span></span><span></span><span class="short"></span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <figcaption>Balance matches it on your Mac</figcaption>
+                        </figure>
+                    </div>
+                    <button type="button" class="iphone-how-nav next" onclick="iphoneHowStep(1)" aria-label="Next">›</button>
+                </div>
+                <div class="iphone-how-dots" id="iphone-how-dots" role="tablist" aria-label="How it works steps">
+                    <button type="button" class="iphone-how-dot is-active" role="tab" aria-selected="true" onclick="iphoneHowGo(0)" aria-label="Step 1"></button>
+                    <button type="button" class="iphone-how-dot" role="tab" aria-selected="false" onclick="iphoneHowGo(1)" aria-label="Step 2"></button>
+                    <button type="button" class="iphone-how-dot" role="tab" aria-selected="false" onclick="iphoneHowGo(2)" aria-label="Step 3"></button>
+                    <button type="button" class="iphone-how-dot" role="tab" aria-selected="false" onclick="iphoneHowGo(3)" aria-label="Step 4"></button>
+                </div>
+            </section>
 
             <div class="iphone-guide-toggles">
                 <details class="iphone-guide-fold" id="iphone-guide-more">

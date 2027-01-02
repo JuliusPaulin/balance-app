@@ -22,16 +22,18 @@ no iOS app, no Apple Developer account.
 
 ## Shortcut setup (happy path)
 
-The in-app guide is three visual steps and one primary button:
+The in-app guide is three visual setup cards and one primary button, plus a
+**How it works** carousel (share on phone → Send to Balance → saved → matched
+on the Mac):
 
 1. Click **Set up the Shortcut** (Balance signs the bundled recipe with
    `shortcuts sign --mode anyone` and opens it).
 2. Click **Add Shortcut** in Shortcuts.
 3. On the iPhone, share a receipt → **Send to Balance**.
 
-iCloud requirements, Untrusted Shortcuts, and “what Balance does” sit under
-**More info**. If signing fails (no iCloud sign-in, missing `shortcuts` CLI,
-non-Mac), the guide expands **Set up manually**.
+iCloud requirements, Untrusted Shortcuts, and details sit under **More info**.
+If signing fails (no iCloud sign-in, missing `shortcuts` CLI, non-Mac), the
+guide expands **Set up manually**.
 
 What we ship:
 

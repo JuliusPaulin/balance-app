@@ -6414,6 +6414,71 @@ input[type=range].pl-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0
     border-radius: 999px;
     background: var(--separator-opaque);
 }
+.ig-mock-phone-receipt {
+    display: flex; flex-direction: column; gap: 8px;
+}
+.ig-mock-receipt-preview {
+    flex: 1;
+    min-height: 72px;
+    padding: 10px 8px;
+    border-radius: 10px;
+    background: var(--bg-tertiary);
+    display: flex; flex-direction: column; gap: 6px;
+}
+.ig-mock-receipt-bar {
+    height: 5px; border-radius: 3px;
+    background: var(--separator-opaque);
+    width: 100%;
+}
+.ig-mock-receipt-bar.short { width: 55%; }
+.ig-mock-receipt-total {
+    margin-top: auto;
+    height: 7px; width: 42%;
+    border-radius: 3px;
+    background: var(--accent);
+    opacity: 0.55;
+    align-self: flex-end;
+}
+.ig-mock-toolbar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 6px; padding: 2px 2px 0;
+}
+.ig-mock-tool {
+    width: 14px; height: 4px; border-radius: 2px;
+    background: var(--separator-opaque);
+}
+.ig-mock-share-hit {
+    position: relative;
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 28px; height: 28px;
+    border-radius: 999px;
+    color: var(--accent);
+    background: var(--accent-soft);
+}
+.ig-mock-share-hit.is-pulse::before,
+.ig-mock-share-hit::before {
+    content: "";
+    position: absolute; inset: -3px;
+    border-radius: 999px;
+    border: 1.5px solid var(--accent);
+    opacity: 0.55;
+    pointer-events: none;
+}
+.ig-mock-share-hit.is-pulse::after {
+    content: "";
+    position: absolute; inset: -3px;
+    border-radius: 999px;
+    border: 1.5px solid var(--accent);
+    animation: ig-share-pulse 1.8s ease-out infinite;
+    pointer-events: none;
+}
+@keyframes ig-share-pulse {
+    0% { transform: scale(1); opacity: 0.55; }
+    70% { transform: scale(1.55); opacity: 0; }
+    100% { transform: scale(1.55); opacity: 0; }
+}
+.ig-share-icon { display: block; }
+
 .ig-mock-share-sheet {
     display: flex; flex-direction: column; gap: 4px;
 }
@@ -6436,6 +6501,191 @@ input[type=range].pl-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0
 :root[data-theme="dark"] .ig-mock-sheet,
 :root[data-theme="dark"] .ig-mock-phone {
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+/* How it works carousel */
+.iphone-how {
+    margin: 20px 0 4px;
+    padding: 14px 14px 12px;
+    border-radius: 16px;
+    background: var(--bg-grouped);
+    border: 0.5px solid var(--separator);
+}
+.iphone-how-heading {
+    margin: 0 0 12px !important;
+    text-align: center;
+    font-size: var(--text-subhead) !important;
+    font-weight: 650 !important;
+    color: var(--text-secondary);
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+}
+.iphone-how-stage {
+    display: grid;
+    grid-template-columns: 36px 1fr 36px;
+    gap: 4px;
+    align-items: center;
+}
+.iphone-how-viewport {
+    position: relative;
+    min-height: 248px;
+}
+.iphone-how-slide {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+}
+.iphone-how-slide[hidden] { display: none; }
+.iphone-how-slide.is-active { display: flex; }
+.iphone-how-art {
+    display: flex; align-items: center; justify-content: center;
+    min-height: 200px;
+    width: 100%;
+}
+.iphone-how-slide figcaption {
+    margin: 0;
+    font-size: var(--text-subhead);
+    color: var(--text-primary);
+    font-weight: 600;
+    text-align: center;
+}
+.iphone-how-nav {
+    appearance: none; border: none;
+    width: 32px; height: 32px;
+    border-radius: 999px;
+    background: var(--bg);
+    color: var(--text-secondary);
+    border: 0.5px solid var(--separator);
+    font-size: 20px; line-height: 1;
+    cursor: pointer;
+}
+.iphone-how-nav:hover {
+    color: var(--accent);
+    border-color: var(--accent-ring);
+    background: var(--accent-soft);
+}
+.iphone-how-dots {
+    display: flex; justify-content: center; gap: 8px;
+    margin-top: 12px;
+}
+.iphone-how-dot {
+    appearance: none; border: none; padding: 0;
+    width: 8px; height: 8px; border-radius: 999px;
+    background: var(--separator-opaque);
+    cursor: pointer;
+}
+.iphone-how-dot.is-active {
+    background: var(--accent);
+    width: 18px;
+}
+
+.ig-how-phone { width: 132px; padding-bottom: 10px; }
+.ig-how-photo {
+    min-height: 110px;
+    padding: 12px 10px;
+    border-radius: 10px;
+    background: var(--bg-tertiary);
+    display: flex; flex-direction: column; gap: 8px;
+    margin-bottom: 10px;
+}
+.ig-how-photo-lines {
+    display: flex; flex-direction: column; gap: 6px;
+}
+.ig-how-photo-lines span {
+    display: block; height: 6px; border-radius: 3px;
+    background: var(--separator-opaque); width: 100%;
+}
+.ig-how-photo-lines span.short { width: 48%; }
+.ig-how-photo-lines span.mid { width: 72%; }
+.ig-how-photo-total {
+    margin-top: auto; align-self: flex-end;
+    width: 40%; height: 8px; border-radius: 3px;
+    background: var(--accent); opacity: 0.6;
+}
+.ig-how-sheet-lift {
+    display: flex; flex-direction: column; gap: 4px;
+    margin-top: 28px;
+    padding: 8px 6px 4px;
+    border-radius: 12px 12px 8px 8px;
+    background: var(--bg-tertiary);
+    box-shadow: 0 -6px 16px rgba(0, 0, 0, 0.08);
+}
+.ig-how-saved {
+    min-height: 140px;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 8px; text-align: center; padding: 16px 8px;
+}
+.ig-how-check {
+    width: 40px; height: 40px; border-radius: 999px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--accent-soft); color: var(--accent);
+    font-size: 20px; font-weight: 700;
+}
+.ig-how-saved-title {
+    font-size: 11px; font-weight: 650; color: var(--text-primary);
+}
+.ig-how-saved-sub {
+    font-size: 10px; color: var(--text-tertiary);
+}
+.ig-how-mac {
+    width: min(280px, 100%);
+    max-width: 280px;
+}
+.ig-how-mac-body {
+    display: grid;
+    grid-template-columns: 78px 1fr;
+    min-height: 132px;
+}
+.ig-how-nav {
+    display: flex; flex-direction: column; gap: 6px;
+    padding: 10px 8px;
+    background: var(--bg-secondary);
+    border-right: 0.5px solid var(--separator);
+}
+.ig-how-nav-item {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 4px;
+    font-size: 8px; color: var(--text-tertiary);
+    padding: 4px 5px; border-radius: 6px;
+}
+.ig-how-nav-item.is-active {
+    background: var(--accent-soft); color: var(--accent); font-weight: 650;
+}
+.ig-how-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 12px; height: 12px; padding: 0 3px;
+    border-radius: 999px;
+    background: var(--accent); color: var(--on-accent, #fff);
+    font-size: 8px; font-weight: 700;
+}
+.ig-how-mac-main { padding: 12px 10px; }
+.ig-how-tx {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 8px; margin-bottom: 10px;
+}
+.ig-how-tx-store {
+    flex: 1; height: 8px; border-radius: 3px; background: var(--text-tertiary); opacity: 0.35;
+}
+.ig-how-tx-amt {
+    width: 36px; height: 8px; border-radius: 3px; background: var(--accent); opacity: 0.7;
+}
+.ig-how-items {
+    display: flex; flex-direction: column; gap: 6px;
+    padding: 8px;
+    border-radius: 8px;
+    background: var(--bg-tertiary);
+}
+.ig-how-items span {
+    display: block; height: 5px; border-radius: 3px;
+    background: var(--separator-opaque); width: 100%;
+}
+.ig-how-items span.short { width: 60%; }
+
+:root[data-theme="dark"] .ig-how-sheet-lift {
+    box-shadow: 0 -6px 16px rgba(0, 0, 0, 0.35);
 }
 
 .iphone-guide-primary {

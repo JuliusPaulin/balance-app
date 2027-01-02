@@ -337,6 +337,11 @@ async function scanIphoneInbox() {
     }
 }
 
+let iphoneHowIndex = 0;
+let iphoneHowTimer = null;
+const IPHONE_HOW_COUNT = 4;
+const IPHONE_HOW_MS = 3400;
+
 function openIphoneInboxGuide() {
     const el = document.getElementById("iphone-inbox-guide");
     if (!el) return;
@@ -347,11 +352,65 @@ function openIphoneInboxGuide() {
         if (fold) fold.open = false;
     }
     renderIphoneInboxSettings();
+    iphoneHowGo(0);
+    startIphoneHowCarousel();
 }
 
 function closeIphoneInboxGuide() {
+    stopIphoneHowCarousel();
     const el = document.getElementById("iphone-inbox-guide");
     if (el) el.style.display = "none";
+}
+
+function iphoneHowGo(index) {
+    const n = ((index % IPHONE_HOW_COUNT) + IPHONE_HOW_COUNT) % IPHONE_HOW_COUNT;
+    iphoneHowIndex = n;
+    const slides = document.querySelectorAll("#iphone-how-viewport .iphone-how-slide");
+    slides.forEach((slide) => {
+        const i = Number(slide.dataset.how);
+        const on = i === n;
+        slide.classList.toggle("is-active", on);
+        slide.hidden = !on;
+    });
+    const dots = document.querySelectorAll("#iphone-how-dots .iphone-how-dot");
+    dots.forEach((dot, i) => {
+        const on = i === n;
+        dot.classList.toggle("is-active", on);
+        dot.setAttribute("aria-selected", on ? "true" : "false");
+    });
+}
+
+function iphoneHowStep(delta) {
+    iphoneHowGo(iphoneHowIndex + delta);
+    startIphoneHowCarousel(); // reset timer after manual move
+}
+
+function startIphoneHowCarousel() {
+    stopIphoneHowCarousel();
+    const root = document.getElementById("iphone-how");
+    if (!root) return;
+    if (!root.dataset.howHoverBound) {
+        root.dataset.howHoverBound = "1";
+        root.addEventListener("mouseenter", stopIphoneHowCarousel);
+        root.addEventListener("mouseleave", startIphoneHowCarousel);
+        root.addEventListener("focusin", stopIphoneHowCarousel);
+        root.addEventListener("focusout", (ev) => {
+            if (!root.contains(ev.relatedTarget)) startIphoneHowCarousel();
+        });
+    }
+    iphoneHowTimer = setInterval(() => {
+        // Pause while the guide is hidden or the tab is in the background.
+        const guide = document.getElementById("iphone-inbox-guide");
+        if (!guide || guide.style.display === "none" || document.hidden) return;
+        iphoneHowGo(iphoneHowIndex + 1);
+    }, IPHONE_HOW_MS);
+}
+
+function stopIphoneHowCarousel() {
+    if (iphoneHowTimer) {
+        clearInterval(iphoneHowTimer);
+        iphoneHowTimer = null;
+    }
 }
 
 function setIphoneSetupStatus(message, { error = false } = {}) {
