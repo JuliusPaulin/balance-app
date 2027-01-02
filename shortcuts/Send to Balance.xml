@@ -179,6 +179,8 @@
 			</dict>
 		</dict>
 	</array>
+	<key>WFWorkflowName</key>
+	<string>Send to Balance</string>
 	<key>WFWorkflowClientVersion</key>
 	<string>4030.0.2</string>
 	<key>WFWorkflowHasOutputFallback</key>

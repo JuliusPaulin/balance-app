@@ -10,7 +10,10 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 INPUT="${1:-$ROOT/shortcuts/Send to Balance.shortcut}"
-OUTPUT="${2:-$ROOT/shortcuts/Send to Balance.signed.shortcut}"
+# Basename must be exactly "Send to Balance.shortcut" — Shortcuts names the
+# import from the file. Write beside a build/ dir so we never overwrite the
+# unsigned recipe in shortcuts/.
+OUTPUT="${2:-$ROOT/build/Send to Balance.shortcut}"
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
   echo "Signing only works on macOS (the shortcuts CLI talks to iCloud)." >&2
@@ -26,7 +29,9 @@ if [[ ! -f "$INPUT" ]]; then
   exit 1
 fi
 
+mkdir -p "$(dirname "$OUTPUT")"
 echo "Signing $INPUT → $OUTPUT (mode: anyone)…"
 shortcuts sign --mode anyone --input "$INPUT" --output "$OUTPUT"
 echo "Done. AirDrop '$OUTPUT' to your iPhone, or Share → Copy iCloud Link"
 echo "from Shortcuts and paste that link into Balance → Settings."
+echo "Import name will be: Send to Balance"

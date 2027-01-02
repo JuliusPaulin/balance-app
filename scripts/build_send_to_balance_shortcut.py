@@ -9,7 +9,9 @@ This script only writes the unsigned binary plist that ``scripts/sign_shortcut.s
 What the shortcut does
 ----------------------
 From the share sheet it accepts images, PDFs and generic files, then for each
-one saves into iCloud Drive at ``/Balance Inbox/<timestamp>-<original name>``
+one saves into the Shortcuts iCloud Documents folder at
+``/Balance Inbox/<timestamp>-<original name>`` (Files: iCloud Drive →
+Shortcuts → Balance Inbox — not ``com~apple~CloudDocs``)
 with overwrite off, so two receipts never clobber each other.
 """
 
@@ -130,6 +132,11 @@ def build() -> dict:
         },
         # Save File → iCloud Drive /Balance Inbox/<stamp>-<name>
         # Ask Where = false, Overwrite = false.
+        #
+        # Important: WFFileStorageService "iCloud Drive" is the Shortcuts app's
+        # own iCloud container (…/iCloud~is~workflow~my~workflows/Documents/),
+        # NOT com~apple~CloudDocs. Balance watches that Shortcuts Documents
+        # path so already-installed shortcuts keep working without a reinstall.
         {
             "WFWorkflowActionIdentifier": "is.workflow.actions.documentpicker.save",
             "WFWorkflowActionParameters": {
@@ -169,6 +176,9 @@ def build() -> dict:
     return {
         "WFQuickActionSurfaces": [],
         "WFWorkflowActions": actions,
+        # Display name for the recipe; Add Shortcut still mainly follows the
+        # .shortcut basename, which sign_and_open keeps as "Send to Balance".
+        "WFWorkflowName": "Send to Balance",
         "WFWorkflowClientVersion": "4030.0.2",
         "WFWorkflowHasOutputFallback": False,
         "WFWorkflowHasShortcutInputVariables": True,

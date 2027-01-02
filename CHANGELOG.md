@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+iPhone inbox fixes: watch the Shortcuts iCloud Documents `Balance Inbox` (where Save File actually writes) as well as CloudDocs; PDF receipts no longer crash the packaged app (`kCGPDFMediaBox` + Flate text extraction); failed inbox files retry after an update or via **Retry failed**; Set up the Shortcut installs as **Send to Balance** (not `.signed`).
+
 ## 1.29.0
 
 Personal CPI: Dashboard and Trends show your own year-on-year inflation beside Finland's official CPI. When grocery receipts are dense enough, till unit prices drive the grocery part (pack-size changes included); otherwise Balance reweights Statistics Finland sub-indices to your category spending. Balance AI can answer the same figures.

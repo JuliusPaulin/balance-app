@@ -20,7 +20,11 @@ from typing import Callable
 import config
 
 SHORTCUT_FILENAME = "Send to Balance.shortcut"
-SIGNED_FILENAME = "Send to Balance.signed.shortcut"
+# Must be exactly this basename: Shortcuts' Add Shortcut sheet takes the
+# import name from the file (minus .shortcut). "Send to Balance.signed"
+# was what Julius got when the signed copy kept a ".signed" infix.
+SIGNED_FILENAME = "Send to Balance.shortcut"
+SHORTCUT_DISPLAY_NAME = "Send to Balance"
 
 # Injected in tests. Production uses shutil.which / subprocess.run / open.
 _Which = Callable[[str], str | None]
@@ -44,7 +48,12 @@ def unsigned_recipe_path() -> str | None:
 
 
 def signed_output_path() -> str:
-    """Writable signed copy beside the database (Application Support)."""
+    """Writable signed copy beside the database (Application Support).
+
+    Lives in a different directory from the bundled unsigned recipe, so the
+    shared ``Send to Balance.shortcut`` basename is safe and is what Shortcuts
+    shows as the install name.
+    """
     base = os.path.dirname(os.path.abspath(config.SQLITE_PATH))
     os.makedirs(base, exist_ok=True)
     return os.path.join(base, SIGNED_FILENAME)
@@ -199,24 +208,41 @@ def sign_and_open(
             ),
         }
 
+    # Defence in depth: if a caller still passed a "*.signed.shortcut" path,
+    # copy to the canonical basename before opening so Add Shortcut never
+    # offers "Send to Balance.signed". The watcher never looks the Shortcut
+    # up by name — renamed / leftover ".signed" installs keep working.
+    open_dest = dest
+    base = os.path.basename(dest)
+    if base != SIGNED_FILENAME and base.lower().endswith(".shortcut"):
+        canonical = os.path.join(os.path.dirname(dest) or ".", SIGNED_FILENAME)
+        if os.path.abspath(canonical) != os.path.abspath(dest):
+            try:
+                shutil.copy2(dest, canonical)
+                open_dest = canonical
+            except OSError:
+                open_dest = dest
+
     try:
-        open_fn(dest)
+        open_fn(open_dest)
     except OSError as exc:
         return {
             "ok": False,
             "error": "open_failed",
             "message": (
                 f"Signed, but could not open Shortcuts ({exc}). "
-                f"Open this file yourself: {dest}"
+                f"Open this file yourself: {open_dest}"
             ),
-            "signed_path": dest,
+            "signed_path": open_dest,
         }
 
     return {
         "ok": True,
-        "signed_path": dest,
+        "signed_path": open_dest,
+        "shortcut_name": SHORTCUT_DISPLAY_NAME,
         "message": (
-            "Shortcuts should ask you to Add Shortcut. After that it syncs "
+            "Shortcuts should ask you to Add Shortcut as "
+            f"“{SHORTCUT_DISPLAY_NAME}”. After that it syncs "
             "to your iPhone when Shortcuts iCloud sync is on."
         ),
     }
